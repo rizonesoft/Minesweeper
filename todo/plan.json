@@ -1,8 +1,10 @@
 {
-  "title": "Implementation plan",
-  "acceptance": null,
+  "title": "Minesweeper implementation plan",
+  "acceptance": "A mine-finding logic puzzle whose boards never need a guess, with our own look, boards and sounds.",
   "phases": {
     "0": "Repository and tooling",
+    "1": "Engine",
+    "2": "Window",
     "99": "Manual, operator only"
   }
 }
