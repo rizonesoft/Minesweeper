@@ -56,7 +56,7 @@ Boards of any shape in our own sizes, opening, flags, opening around a satisfied
 - [ ] Support square and hexagonal boards through one neighbour table. Done when: both pass the same tests. Cheaper substitute: squares only.
 - [ ] Commit: `engine: board and rules`
 
-**Test checkpoint:** `python3 ../ImpossibleSDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
+**Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
 
 ## 2. Reasoning solver
 
@@ -76,7 +76,7 @@ What follows from what is seen: single numbers, overlaps and exact counting, eac
 - [ ] Return each conclusion with the squares it comes from. Done when: a test rebuilds it from those squares alone. Cheaper substitute: the result.
 - [ ] Commit: `engine: reasoning`
 
-**Test checkpoint:** `python3 ../ImpossibleSDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
+**Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
 
 ## 3. Boards without guessing
 
@@ -96,7 +96,7 @@ Generate from a seed and repair until reasoning alone finishes the board from it
 - [ ] Keep within a time budget or say so. Done when: the hardest size is made within its budget for 1,000 seeds. Cheaper substitute: waiting.
 - [ ] Commit: `engine: boards without guessing`
 
-**Test checkpoint:** `python3 ../ImpossibleSDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
+**Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
 
 ## 4. Board window
 
@@ -120,7 +120,7 @@ Our own look and motion, play by pointer, touch and keyboard, and a hint that sh
 - [ ] Show a hint's squares and reason. Done when: the test reads them back. Cheaper substitute: the answer.
 - [ ] Commit: `minesweeper: the board`
 
-**Test checkpoint:** `python3 ../ImpossibleSDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
+**Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
 
 ## 5. Settings and what is kept
 
@@ -144,7 +144,7 @@ The board in progress, times and choices is kept between runs in the user's fold
 - [ ] Show the settings and their effect at once. Done when: each setting has a test that reads it back. Cheaper substitute: a restart to apply.
 - [ ] Commit: `settings and what is kept`
 
-**Test checkpoint:** `python3 ../ImpossibleSDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
+**Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
 
 ## Verification
 
