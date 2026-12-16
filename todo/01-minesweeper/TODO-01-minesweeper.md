@@ -14,6 +14,7 @@ title: "TODO-01 -- Minesweeper"
 
 ## Inputs
 
+- [Approved visual contract](../../design/SPEC.md), [playable preview](../../design/minesweeper.html) and eight reference frames.
 - Impossible SDK `docs/specs/2026-11-23-interface-and-apps-design.md`: where a feature belongs.
 - `sdk.json`: the SDK commit. Windows use Impossible UI as its controls arrive, and the window sample's drawing until then.
 
@@ -35,8 +36,8 @@ title: "TODO-01 -- Minesweeper"
 | 1 | §1 | Board and rules | -- | [ ] |
 | 2 | §2 | Reasoning solver | §1 | [ ] |
 | 3 | §3 | Boards without guessing | §2 | [ ] |
-| 4 | §4 | Board window | §3 | [ ] |
-| 5 | §5 | Settings and what is kept | §4 | [ ] |
+| 4 | §4 | Board window and pixel parity | §3 | [ ] |
+| 5 | §5 | Settings, theme and restored board parity | §4 | [ ] |
 
 ## 1. Board and rules
 
@@ -54,6 +55,7 @@ Boards of any shape in our own sizes, opening, flags, opening around a satisfied
 - [ ] Model the board and its moves in `engine/board.c`. Done when: a million random moves match a plain model. Cheaper substitute: a fixed size.
 - [ ] Open connected empty squares without recursion. Done when: a 500 by 500 empty board opens inside a fixed memory bound. Cheaper substitute: recursion.
 - [ ] Support square and hexagonal boards through one neighbour table. Done when: both pass the same tests. Cheaper substitute: squares only.
+- [ ] Implement the three square presets and move transitions in `engine/board.c` per `design/SPEC.md` Controls and persistence. Done when: tests cover first reveal safety, flag and question states, matched and mismatched neighbour opens, wrong flags, automatic final flags and terminal input lock. Cheaper substitute: click-only play.
 - [ ] Commit: `engine: board and rules`
 
 **Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
@@ -98,17 +100,17 @@ Generate from a seed and repair until reasoning alone finishes the board from it
 
 **Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
 
-## 4. Board window
+## 4. Board window and pixel parity
 
 Our own look and motion, play by pointer, touch and keyboard, and a hint that shows its reason.
 
 **Phase:** 2
 **Needs:** windows-host, display-session
 **Surface:** yes
-**Fidelity:** WinUI's controls and spacing through Impossible UI; own drawing only where the program is its own picture.
+**Fidelity:** `design/SPEC.md` Board and Shared symbols and Pixel acceptance, `design/frames/playing-dark.png` and companion frames.
 **Job:** reason a board open without ever guessing.
-**Treatment:** WinUI's controls through Impossible UI where there are controls; its own drawing elsewhere.
-**Chrome:** title bar, board and one small line of counts.
+**Treatment:** Native Impossible UI, shared SDK symbols and the approved tile geometry and palette.
+**Chrome:** identity, theme and flag controls, counters, reset, board and footer.
 
 **Build order:**
 
@@ -117,23 +119,26 @@ Our own look and motion, play by pointer, touch and keyboard, and a hint that sh
 
 - [ ] Draw our own board in `src/view.c`, in light, dark and contrast, readable without colour. Done when: reference frames match at 100 to 300 percent. Cheaper substitute: colour alone.
 - [ ] Open, flag and open around by pointer, touch and keyboard. Done when: a whole board is finished with each. Cheaper substitute: pointer only.
-- [ ] Show a hint's squares and reason. Done when: the test reads them back. Cheaper substitute: the answer.
+- [ ] Show a hint's squares and reason in practice mode. Done when: the test reads them back. Cheaper substitute: the answer.
 - [ ] Raise the program from tier 0 to tier 1 in `app.json` and `CMakeLists.txt` with the first window call. Done when: the build's measured tier equals the declared one. The SDK refuses a program that declares more than it uses (2026-12-16).
+- [ ] Bind the five shared controls in `src/view.c` per `design/SPEC.md` Shared symbols. Done when: `python3 design/check_symbols.py` passes and the native sun, moon, clock, flags and reset match their SDK IDs and style at each scale. Cheaper substitute: local icon paths.
+- [ ] Exercise the controls in `src/main.c` per `design/SPEC.md` Controls and persistence. Done when: the clock, counter, flag mode, first reveal, F2, chord gestures, cancellation, win and loss follow recorded pointer, touch and keyboard walks. Cheaper substitute: test only a win.
+- [ ] Implement `tools/check_frames.py` per `design/SPEC.md` Pixel acceptance. Done when: all eight 96 DPI native captures match exactly, a missing frame, wrong size or one changed pixel fails, and the report identifies the candidate and stores diffs. Cheaper substitute: visual inspection.
 - [ ] Commit: `minesweeper: the board`
 
-**Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
+**Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted. Run `python3 tools/check_frames.py --actual build/native-frames` on the candidate captures per `design/SPEC.md` and require zero mismatches.
 
-## 5. Settings and what is kept
+## 5. Settings, theme and restored board parity
 
 The board in progress, times and choices is kept between runs in the user's folder, safely.
 
 **Phase:** 2
 **Needs:** windows-host, display-session
 **Surface:** yes
-**Fidelity:** WinUI's controls and spacing through Impossible UI; own drawing only where the program is its own picture.
+**Fidelity:** `design/SPEC.md` Controls and persistence and Pixel acceptance, `design/frames/ready-light.png` and companion frames.
 **Job:** reason a board open without ever guessing.
-**Treatment:** WinUI's controls through Impossible UI where there are controls; its own drawing elsewhere.
-**Chrome:** title bar, board and one small line of counts.
+**Treatment:** Native Impossible UI, shared SDK symbols and the approved tile geometry and palette.
+**Chrome:** identity, theme and flag controls, counters, reset, board and footer.
 
 **Build order:**
 
@@ -143,9 +148,11 @@ The board in progress, times and choices is kept between runs in the user's fold
 - [ ] Save with a version and a checksum in `src/store.c`. Done when: killing the program at any moment leaves the old or the new file. Cheaper substitute: writing in place.
 - [ ] Set a damaged file aside and start. Done when: every cut-off prefix of the file starts cleanly. Cheaper substitute: deleting it.
 - [ ] Show the settings and their effect at once. Done when: each setting has a test that reads it back. Cheaper substitute: a restart to apply.
+- [ ] Bind the theme, difficulty, flag mode and question controls in `src/main.c` per `design/SPEC.md` Controls and persistence. Done when: each setting can be changed back, only difficulty resets play, and the toolbar and footer match both themes after restart. Cheaper substitute: preferences without live feedback.
+- [ ] Restore the playing fixture via `src/store.c` per `design/SPEC.md` Pixel acceptance. Done when: the restored board, marks, timer and counters match both Playing frames with the test clock frozen and the clean profile remains empty. Cheaper substitute: read back settings alone.
 - [ ] Commit: `settings and what is kept`
 
-**Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
+**Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted. Run `python3 tools/check_frames.py --actual build/native-frames` on the candidate captures per `design/SPEC.md` and require zero mismatches.
 
 ## Verification
 

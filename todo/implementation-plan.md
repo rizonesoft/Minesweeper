@@ -8,23 +8,23 @@ Format and rules: `todo/README.md`. Run sections with the `process-plan`, `proce
 
 ### Phase 1: Engine
 
-Sections: 3 | Checklist items: 12
+Sections: 3 | Checklist items: 13
 
 | Status | Reference  | Deliverable             | Needs | Items |
 | ------ | ---------- | ----------------------- | ----- | ----- |
-| [ ]    | D01 T01 §1 | Board and rules         | none  | 4     |
+| [ ]    | D01 T01 §1 | Board and rules         | none  | 5     |
 | [ ]    | D01 T01 §2 | Reasoning solver        | none  | 4     |
 | [ ]    | D01 T01 §3 | Boards without guessing | none  | 4     |
 
 ### Phase 2: Window
 
-Sections: 2 | Checklist items: 9
+Sections: 2 | Checklist items: 14
 
-| Status | Reference  | Deliverable               | Needs                         | Items |
-| ------ | ---------- | ------------------------- | ----------------------------- | ----- |
-| [ ]    | D01 T01 §4 | Board window              | windows-host, display-session | 5     |
-| [ ]    | D01 T01 §5 | Settings and what is kept | windows-host, display-session | 4     |
+| Status | Reference  | Deliverable                               | Needs                         | Items |
+| ------ | ---------- | ----------------------------------------- | ----------------------------- | ----- |
+| [ ]    | D01 T01 §4 | Board window and pixel parity             | windows-host, display-session | 8     |
+| [ ]    | D01 T01 §5 | Settings, theme and restored board parity | windows-host, display-session | 6     |
 
 Progress: 0/5 verified sections, 1 ready to run now.
 
-Checklist: 0/21 items completed (includes Commit items).
+Checklist: 0/27 items completed (includes Commit items).

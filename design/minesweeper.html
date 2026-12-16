@@ -1,0 +1,115 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Impossible Minesweeper</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;background:linear-gradient(125deg,#cedfea,#eaf0f5 50%,#c2d5df);font:15px Lato,Segoe UI,sans-serif;color:var(--ink);padding:12px}
+article{color:var(--ink);--ink:#edf6ff;--bg:#1e2936;--edge:#ffffff16;--dim:#b3c5d6;--cyan:#6be4fb;--flag:#ffa252;--base:#15212d;--open:#233241;--top:#495e73;--bottom:#354759;--shade:#253344;--one:#68dafe;--two:#7cdfac;--three:#ff9287;--four:#c1abff;background:var(--bg);border-radius:16px;padding:14px;box-shadow:0 18px 38px -10px #12263950,0 2px 5px #15293920,0 0 0 1px #1324431a;max-width:calc(100vw - 24px);user-select:none}
+.light{--ink:#182839;--bg:#edf2f6;--edge:#11253e19;--dim:#54667a;--cyan:#007896;--flag:#c45008;--base:#cad5df;--open:#dfe7ee;--top:#fff;--bottom:#f2f5f9;--shade:#a4b5c6;--one:#006aaf;--two:#09764c;--three:#b82e26;--four:#6248ab}
+header,nav,footer,span{display:flex;align-items:center;gap:8px}header{font-size:13px}button,select{font:inherit;color:inherit;background:none;border:0;cursor:pointer;border-radius:7px;touch-action:manipulation}button{display:grid;place-items:center;padding:5px}button:hover{background-color:var(--edge)}select{font-weight:700;padding:5px 0}option{background:var(--bg)}header button{height:29px;width:29px;padding:0}
+nav{justify-content:space-between;margin:15px 3px 18px;font-size:23px;font-weight:700;font-variant-numeric:tabular-nums}nav span{min-width:78px}nav svg{width:20px;height:20px;color:var(--cyan)}nav .flag svg{color:var(--flag)}nav span:last-child{justify-content:flex-end}
+#reset{border-radius:50%;padding:11px;background:var(--edge);color:var(--cyan)}#reset:hover{outline:1px solid var(--cyan)}#reset:active{transform:scale(.94)}
+#wrap{overflow:auto;border-radius:11px;background:var(--base)}main{display:grid;width:max-content;gap:3px;padding:6px;--s:clamp(28px,calc((100vw - 100px)/10),36px)}
+main button{width:var(--s);height:var(--s);font-size:calc(var(--s)*.55);font-weight:800;padding:0;border-radius:6px;background:linear-gradient(var(--top),var(--bottom));box-shadow:inset 0 1px #ffffff30,inset 0 -3px var(--shade)}
+main button:hover{filter:brightness(1.14);outline:1px solid var(--cyan)}main button:active,main .down,main .open{background:var(--open);box-shadow:none}main button:focus-visible{outline:2px solid var(--cyan)}main .hit{background:#be3f39;color:white}.flag{color:var(--flag)}footer{font-size:13px;color:var(--dim);padding:12px 3px 0;justify-content:space-between}#status{font-weight:700;color:var(--cyan)}#theme{margin-left:auto}#flagMode[aria-pressed=true]{background:var(--flag);color:var(--bg)}
+@media(max-width:400px){main{--s:26px}}
+</style>
+<article><header><img width=20 src="data:image/png;base64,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" alt="">Minesweeper<button id=theme aria-label="Switch theme"></button><button id=flagMode title="Tap to flag" aria-pressed=false aria-label="Flag mode"></button></header>
+<nav><span><i class=flag style="display:flex"></i><b id=count></b></span><button id=reset title="New game (F2)" aria-label="New game"></button><span><i id=clock style="display:flex"></i><b id=time>000</b></span></nav>
+<div id=wrap><main aria-label="Game board"></main></div><footer><select aria-label="Difficulty"><option>Easy</option><option>Medium</option><option>Hard</option></select><div id=status role=status>Ready</div><label><input type=checkbox checked> ? marks</label></footer></article>
+<script>
+const $=s=>document.querySelector(s)
+/* Impossible Symbols
+MIT License
+
+Copyright (c) 2026 Rizonesoft
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+const Brightness = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="20" height="20"><path d="M6.5 9.5A3 3 0 0 1 12.5 9.5A3 3 0 0 1 6.5 9.5Z" fill="none" stroke="currentColor" stroke-width="1.0" stroke-linejoin="round"/><path d="M9.5 1.4L9.5 4.6" fill="none" stroke="currentColor" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.5 14.4L9.5 17.6" fill="none" stroke="currentColor" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M1.4 9.5L4.6 9.5" fill="none" stroke="currentColor" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.4 9.5L17.6 9.5" fill="none" stroke="currentColor" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.7121 5.7121L3.2879 3.2879" fill="none" stroke="currentColor" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.2879 5.7121L15.7121 3.2879" fill="none" stroke="currentColor" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.7121 13.2879L3.2879 15.7121" fill="none" stroke="currentColor" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.2879 13.2879L15.7121 15.7121" fill="none" stroke="currentColor" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+const QuietHours = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="20" height="20"><path d="M9.3576 1.5243A8.5 8.5 0 1 0 18.4757 10.6424A6.5 6.5 0 0 1 9.3576 1.5243Z" fill="none" stroke="currentColor" stroke-width="1.0" stroke-linejoin="round"/></svg>'
+const Clock = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="20" height="20"><path d="M1.5 10A8.5 8.5 0 0 1 18.5 10A8.5 8.5 0 0 1 1.5 10Z" fill="none" stroke="currentColor" stroke-width="1.0" stroke-linejoin="round"/><path d="M9.5 5.4L9.5 10.5L13.6 10.5" fill="none" stroke="currentColor" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+const Refresh = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="20" height="20"><path d="M16.5 12A6.5 6.5 0 1 1 10 5.5L13.6 5.5" fill="none" stroke="currentColor" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.2879 1.2879L14.5 5.5L10.2879 9.7121M14.55 5.5L14.45 5.5" fill="none" stroke="currentColor" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+const Flag = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="20" height="20"><path d="M2.5 11.5L2.5 18.6" fill="none" stroke="currentColor" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.5 1.5L16.4597 1.5A0.5 0.5 0 0 1 16.8501 2.3123L13.5 6.5L16.8501 10.6877A0.5 0.5 0 0 1 16.4597 11.5L2.5 11.5Z" fill="currentColor" stroke="currentColor" stroke-width="1.0" stroke-linejoin="round"/></svg>'
+const flag=Flag
+$('.flag').innerHTML=$('#flagMode').innerHTML=flag
+$('#clock').innerHTML=Clock
+$('#reset').innerHTML=Refresh
+function theme(){ $('#theme').innerHTML=$('article').classList.contains('light')?QuietHours:Brightness }
+$('#theme').onclick=()=>{$('article').classList.toggle('light');theme()};theme()
+let w,h,n,cells,start,state,hit,flagging=false,combo=-1,hold,skip=false
+const board=$('main'),pad=v=>String(v).padStart(3,'0')
+function near(i){let r=[];for(let y=Math.max(0,Math.floor(i/w)-1);y<=Math.min(h-1,Math.floor(i/w)+1);y++)for(let x=Math.max(0,i%w-1);x<=Math.min(w-1,i%w+1);x++)if(y*w+x!==i)r.push(y*w+x);return r}
+function reset(){
+ ;[w,h,n]=[[10,10,14],[15,13,34],[24,16,81]][$('select').selectedIndex]
+ state='Ready';start=null;hit=-1;combo=-1;skip=false;clearTimeout(hold);$('#time').textContent='000'
+ board.replaceChildren();board.style.gridTemplateColumns='repeat('+w+',var(--s))'
+ cells=Array.from({length:w*h},(_,i)=>{
+ const b=document.createElement('button');board.append(b)
+ b.oncontextmenu=e=>e.preventDefault()
+ b.onpointerdown=e=>{
+ skip=false
+ if(e.pointerType==='touch'){hold=setTimeout(()=>{mark(i);skip=true},470);return}
+ if(e.buttons===3||e.button===1){combo=i;skip=true;near(i).forEach(j=>{if(!cells[j].mark)cells[j].b.classList.add('down')})}
+ else if(e.button===2)mark(i)
+ }
+ b.onpointerup=e=>{clearTimeout(hold);if(combo>=0){let j=combo;combo=-1;if(j===i)chord(i);render()}}
+ b.onclick=e=>{if(skip){skip=false;return}if(flagging)mark(i);else if(cells[i].open&&e.detail>=2)chord(i);else reveal(i)}
+ b.onkeydown=e=>{let delta={ArrowRight:1,ArrowLeft:-1,ArrowDown:w,ArrowUp:-w}[e.key];if(delta){e.preventDefault();cells[i+delta]?.b.focus()}else if(e.key.toLowerCase()==='f')mark(i);else if(e.key==='Enter'&&cells[i].open){e.preventDefault();chord(i)}}
+ return {b,mark:0,open:false,mine:false,num:0}
+ });render()
+}
+function init(i){
+ let ids=cells.map((_,j)=>j).filter(j=>j!==i)
+ for(let k=0;k<n;k++)cells[ids.splice(Math.floor(Math.random()*ids.length),1)[0]].mine=true
+ cells.forEach((c,j)=>c.num=near(j).filter(k=>cells[k].mine).length)
+ start=Date.now();state='Playing';tick()
+}
+function tick(){if(state==='Playing')$('#time').textContent=pad(Math.min(999,1+Math.floor((Date.now()-start)/1000)))}
+setInterval(tick,200)
+function over(){return state==='Cleared'||state==='Game over'}
+function mark(i){let c=cells[i];if(c.open||over())return;c.mark=(c.mark+1)%($('input').checked?3:2);render()}
+function reveal(i){
+ if(over()||cells[i].open||cells[i].mark===1)return
+ if(!start)init(i)
+ let queue=[i]
+ while(queue.length){let j=queue.pop(),c=cells[j];if(c.open||c.mark===1)continue
+ c.mark=0;c.open=true
+ if(c.mine){hit=j;state='Game over';break}
+ if(!c.num)queue.push(...near(j))}
+ if(!over()&&cells.every(c=>c.open||c.mine)){state='Cleared';cells.forEach(c=>{if(c.mine)c.mark=1})}
+ render()
+}
+function chord(i){let c=cells[i];if(!c.open||!c.num||over())return;let adj=near(i);if(adj.filter(j=>cells[j].mark===1).length===c.num)adj.forEach(reveal)}
+function render(){
+ let left=n-cells.filter(c=>c.mark===1).length
+ $('#count').textContent=left<0?'−'+String(-left).padStart(2,'0'):pad(left);$('#status').textContent=state
+ cells.forEach((c,i)=>{
+ let b=c.b;b.style.color='';b.className='';let label='Covered'
+ if(state==='Game over'&&c.mark===1&&!c.mine){b.textContent='✕';b.style.color='var(--three)';label='Incorrect flag'}
+ else if(c.mark===1){b.innerHTML=flag;b.className='flag';label='Flag'}
+ else if(state==='Game over'&&c.mine){b.textContent='✹';b.className=i===hit?'open hit':'open';label='Mine'}
+ else if(c.open){b.textContent=c.num||'';b.className='open';b.style.color='var(--'+['ink','one','two','three','four','flag','cyan','ink','dim'][c.num]+')';label=c.num||'Empty'}
+ else{b.textContent=c.mark?'?':'';if(c.mark)label='Question'}
+ b.setAttribute('aria-label',(Math.floor(i/w)+1)+','+(i%w+1)+' '+label)
+ })
+}
+$('#flagMode').onclick=()=>{$('#flagMode').setAttribute('aria-pressed',flagging=!flagging)}
+$('select').onchange=reset;$('#reset').onclick=reset;document.onkeydown=e=>{if(e.key==='F2'){e.preventDefault();reset()}}
+document.addEventListener('pointercancel',()=>{clearTimeout(hold);combo=-1;render()})
+document.addEventListener('pointerup',()=>{clearTimeout(hold);if(combo>=0){combo=-1;render()}})
+reset()
+</script></html>
