@@ -118,6 +118,7 @@ Our own look and motion, play by pointer, touch and keyboard, and a hint that sh
 - [ ] Draw our own board in `src/view.c`, in light, dark and contrast, readable without colour. Done when: reference frames match at 100 to 300 percent. Cheaper substitute: colour alone.
 - [ ] Open, flag and open around by pointer, touch and keyboard. Done when: a whole board is finished with each. Cheaper substitute: pointer only.
 - [ ] Show a hint's squares and reason. Done when: the test reads them back. Cheaper substitute: the answer.
+- [ ] Raise the program from tier 0 to tier 1 in `app.json` and `CMakeLists.txt` with the first window call. Done when: the build's measured tier equals the declared one. The SDK refuses a program that declares more than it uses (2026-12-16).
 - [ ] Commit: `minesweeper: the board`
 
 **Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
