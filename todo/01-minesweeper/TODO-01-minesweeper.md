@@ -36,7 +36,7 @@ title: "TODO-01 -- Minesweeper"
 | 1 | §1 | Board and rules | -- | [ ] |
 | 2 | §2 | Reasoning solver | §1 | [ ] |
 | 3 | §3 | Boards without guessing | §2 | [ ] |
-| 4 | §4 | Board window and pixel parity | §3 | [ ] |
+| 4 | §4 | Windows 11 window and board pixel parity | §3 | [ ] |
 | 5 | §5 | Settings, theme and restored board parity | §4 | [ ] |
 
 ## 1. Board and rules
@@ -100,7 +100,7 @@ Generate from a seed and repair until reasoning alone finishes the board from it
 
 **Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
 
-## 4. Board window and pixel parity
+## 4. Windows 11 window and board pixel parity
 
 Our own look and motion, play by pointer, touch and keyboard, and a hint that shows its reason.
 
@@ -110,13 +110,17 @@ Our own look and motion, play by pointer, touch and keyboard, and a hint that sh
 **Fidelity:** `design/SPEC.md` Board and Shared symbols and Pixel acceptance, `design/frames/playing-dark.png` and companion frames.
 **Job:** reason a board open without ever guessing.
 **Treatment:** Native Impossible UI, shared SDK symbols and the approved tile geometry and palette.
-**Chrome:** identity, theme and flag controls, counters, reset, board and footer.
+**Chrome:** SDK Windows 11 window per `design/SPEC.md` Windows 11 window contract. Retain approved app controls.
 
 **Build order:**
 
 1. Write `src/main.c`. Done when: a recorded game gives the expected frames
 2. Walk it by keyboard alone. Done when: the walk in `tests/` passes.
 
+3. Integrate the delivered SDK title bar. Done when: the client, caption and assembled window pass the Windows 11 window contract in `design/SPEC.md`.
+
+- [ ] Adopt the verified SDK D05 T01 §27 delivery in `sdk.json` and the window host per `design/SPEC.md`. Done when: one SDK caption owns every window, the approved app controls retain their design and the theme actions clear drag and system buttons at every tested DPI. Cheaper substitute: a preview title drawn inside the client.
+- [ ] Test the Windows 11 window contract in `tools/check_frames.py` per `design/SPEC.md`. Done when: independently referenced client, chrome and assembled captures pass, a shifted seam or duplicate caption fails and native resize, focus, caption commands and DPI changes work. Cheaper substitute: checking content only.
 - [ ] Draw our own board in `src/view.c`, in light, dark and contrast, readable without colour. Done when: reference frames match at 100 to 300 percent. Cheaper substitute: colour alone.
 - [ ] Open, flag and open around by pointer, touch and keyboard. Done when: a whole board is finished with each. Cheaper substitute: pointer only.
 - [ ] Show a hint's squares and reason in practice mode. Done when: the test reads them back. Cheaper substitute: the answer.
@@ -138,7 +142,7 @@ The board in progress, times and choices is kept between runs in the user's fold
 **Fidelity:** `design/SPEC.md` Controls and persistence and Pixel acceptance, `design/frames/ready-light.png` and companion frames.
 **Job:** reason a board open without ever guessing.
 **Treatment:** Native Impossible UI, shared SDK symbols and the approved tile geometry and palette.
-**Chrome:** identity, theme and flag controls, counters, reset, board and footer.
+**Chrome:** SDK Windows 11 window per `design/SPEC.md` Windows 11 window contract. Retain approved app controls.
 
 **Build order:**
 

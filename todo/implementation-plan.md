@@ -18,13 +18,13 @@ Sections: 3 | Checklist items: 13
 
 ### Phase 2: Window
 
-Sections: 2 | Checklist items: 14
+Sections: 2 | Checklist items: 16
 
 | Status | Reference  | Deliverable                               | Needs                         | Items |
 | ------ | ---------- | ----------------------------------------- | ----------------------------- | ----- |
-| [ ]    | D01 T01 §4 | Board window and pixel parity             | windows-host, display-session | 8     |
+| [ ]    | D01 T01 §4 | Windows 11 window and board pixel parity  | windows-host, display-session | 10    |
 | [ ]    | D01 T01 §5 | Settings, theme and restored board parity | windows-host, display-session | 6     |
 
 Progress: 0/5 verified sections, 1 ready to run now.
 
-Checklist: 0/27 items completed (includes Commit items).
+Checklist: 0/29 items completed (includes Commit items).
