@@ -39,7 +39,7 @@ title: "TODO-01 -- Minesweeper"
 | 5 | §5 | Practice: hints and undo | §2 | [ ] |
 | 6 | §6 | Statistics and the kept game | §1 | [ ] |
 | 7 | §7 | Native frames and layouts against the design | -- | [x] |
-| 8 | §8 | Selenium UI and the colours of the contract | §7 | [ ] |
+| 8 | §8 | Selenium UI and the colours of the contract | §7 | [x] |
 | 9 | §9 | Window, first row and pages | §7, §8, §4 | [ ] |
 | 10 | §10 | Windows 11 title bar | §9 | [ ] |
 | 11 | §11 | Square board | §9 | [ ] |
@@ -273,9 +273,12 @@ One typeface and one table of colours, so that no page brings its own.
 - [x] Write the colours and gradients of `design/SPEC.md` "Colours" for dark, light and contrast in `src/colours.c`. Done when: a test finds no colour value in any other file of `src/`. Cheaper substitute: a colour where it is used.
 - [x] Draw the window's surface over Mica, and whole when transparency is off or the window is inactive, in `src/surface.c`. Done when: all forms equal the contract's fill at 20 points. Cheaper substitute: a flat grey.
 - [x] Follow the system's theme, contrast and accent while running in `src/colours.c`. Done when: each change is in the next frame and nothing typed or played is lost. Cheaper substitute: a restart.
-- [ ] Commit: `window: typeface, colours and surface`
+- [x] Commit: `window: typeface, colours and surface`
 
 **Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
+
+> **Verified:** 2026-12-17 | §8 | efdbd2812427ab4d8b01a29e4a0fc23f5a835f5a
+> **Review:** `docs/reviews/d01-t01-s8.json`
 
 ## 9. Window, first row and pages
 
