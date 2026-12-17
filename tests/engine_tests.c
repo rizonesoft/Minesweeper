@@ -25,6 +25,15 @@ static int unchanged(void) {
     return 1;
 }
 
+static int corrupted;
+
+static int move_checked(int index, Move move, int questions, uint64_t now) {
+    snapshot();
+    int accepted = board_move(&b,index,move,questions,now);
+    if (!accepted && !unchanged()) corrupted = 1;
+    return accepted;
+}
+
 static int limits(void) {
     const int levels[][3] = {{10,10,14},{15,13,34},{24,16,81}};
     for (int i = 0; i < 3; i++) {
@@ -41,7 +50,7 @@ static int limits(void) {
         }
     }
     CHECK(board_init(&b,500,500,cells,250000,mines,250000));
-    CHECK(board_move(&b,0,OPEN,0,0) && b.state == CLEARED && b.safe == 0);
+    CHECK(move_checked(0,OPEN,0,0) && b.state == CLEARED && b.safe == 0);
     snapshot();
     CHECK(!board_init(&b,500,500,cells,249999,mines,250000));
     CHECK(!board_init(&b,500,500,cells,250000,mines,249999));
@@ -59,21 +68,21 @@ static int marking(void) {
     mines[0] = 1;
     for (int questions = 0; questions < 2; questions++) for (int mark = 0; mark < 3; mark++) {
         CHECK(board_init(&b,3,3,cells,9,mines,9));
-        for (int i = 0; i < mark; i++) CHECK(board_move(&b,1,MARK,1,0));
-        CHECK(board_move(&b,1,MARK,questions,0));
+        for (int i = 0; i < mark; i++) CHECK(move_checked(1,MARK,1,0));
+        CHECK(move_checked(1,MARK,questions,0));
         CHECK(cells[1].mark == next[questions][mark]);
     }
     CHECK(board_init(&b,3,3,cells,9,mines,9));
-    CHECK(board_move(&b,1,MARK,1,0) && board_move(&b,8,OPEN,1,10));
+    CHECK(move_checked(1,MARK,1,0) && move_checked(8,OPEN,1,10));
     CHECK(b.safe == 1 && b.state == PLAYING && cells[1].mark == FLAG && !cells[1].open);
-    CHECK(!board_move(&b,8,MARK,1,11) && !board_move(&b,8,CHORD,1,11));
-    CHECK(!board_move(&b,1,OPEN,1,11) && !board_move(&b,1,CHORD,1,11));
+    CHECK(!move_checked(8,MARK,1,11) && !move_checked(8,CHORD,1,11));
+    CHECK(!move_checked(1,OPEN,1,11) && !move_checked(1,CHORD,1,11));
     CHECK(board_pause(&b,1,11));
     snapshot();
-    CHECK(!board_move(&b,0,OPEN,1,12) && !board_move(&b,4,CHORD,1,12));
+    CHECK(!move_checked(0,OPEN,1,12) && !move_checked(4,CHORD,1,12));
     CHECK(unchanged());
-    CHECK(board_pause(&b,0,13) && board_move(&b,1,MARK,1,13));
-    CHECK(board_move(&b,1,OPEN,1,14) && b.state == CLEARED && cells[1].mark == NONE);
+    CHECK(board_pause(&b,0,13) && move_checked(1,MARK,1,13));
+    CHECK(move_checked(1,OPEN,1,14) && b.state == CLEARED && cells[1].mark == NONE);
     mines[0] = 0;
     return 0;
 }
@@ -84,28 +93,28 @@ static int examples(void) {
     for (int win = 0; win < 2; win++) {
         CHECK(board_init(&b,10,10,cells,100,mines,100));
         CHECK(board_seconds(&b,8000) == 0);
-        CHECK(board_move(&b,44,OPEN,0,1000));
-        for (int i = 0; i < 4; i++) CHECK(board_move(&b,mf[i],MARK,0,1100));
+        CHECK(move_checked(44,OPEN,0,1000));
+        for (int i = 0; i < 4; i++) CHECK(move_checked(mf[i],MARK,0,1100));
         if (win) {
-            for (int i = 0; i < 100; i++) if (!mines[i]) board_move(&b,i,OPEN,0,42000);
+            for (int i = 0; i < 100; i++) if (!mines[i]) move_checked(i,OPEN,0,42000);
             CHECK(b.state == CLEARED && b.safe == 0 && b.left == 0);
             for (int i = 0; i < 100; i++) CHECK(mines[i] ? cells[i].mark == FLAG : cells[i].open);
         } else {
-            CHECK(board_move(&b,47,OPEN,0,42000) && b.state == LOST && b.hit == 47);
+            CHECK(move_checked(47,OPEN,0,42000) && b.state == LOST && b.hit == 47);
             CHECK(board_face(&b,47) == HIT && board_face(&b,91) == MINE);
         }
         CHECK(board_seconds(&b,90000) == 42);
         snapshot();
         for (int i = 0; i < 100; i++) for (int m = OPEN; m <= CHORD; m++)
-            CHECK(!board_move(&b,i,m,1,90000) && unchanged());
+            CHECK(!move_checked(i,m,1,90000) && unchanged());
     }
     CHECK(board_init(&b,10,10,cells,100,mines,100));
-    for (int i = 0; i < 15; i++) CHECK(board_move(&b,i,MARK,1,0));
-    CHECK(b.left == -1 && !board_move(&b,0,OPEN,1,1000));
-    CHECK(board_move(&b,0,MARK,1,2000) && b.left == 0 && cells[0].mark == QUESTION);
+    for (int i = 0; i < 15; i++) CHECK(move_checked(i,MARK,1,0));
+    CHECK(b.left == -1 && !move_checked(0,OPEN,1,1000));
+    CHECK(move_checked(0,MARK,1,2000) && b.left == 0 && cells[0].mark == QUESTION);
     CHECK(board_seconds(&b,3000) == 0);
-    CHECK(board_move(&b,0,OPEN,1,3000) && cells[0].mark == NONE);
-    CHECK(board_pause(&b,1,3900) && !board_move(&b,1,MARK,1,4200));
+    CHECK(move_checked(0,OPEN,1,3000) && cells[0].mark == NONE);
+    CHECK(board_pause(&b,1,3900) && !move_checked(1,MARK,1,4200));
     CHECK(board_seconds(&b,6000) == 1 && board_pause(&b,0,6000));
     CHECK(board_seconds(&b,6099) == 1 && board_seconds(&b,6100) == 2);
     CHECK(board_seconds(&b,2000000) == 999 && board_elapsed(&b,2000000) == 1994900);
@@ -113,9 +122,9 @@ static int examples(void) {
     mines[0] = 1;
     for (int flag = 0; flag <= 1; flag++) {
         CHECK(board_init(&b,3,3,cells,9,mines,9));
-        CHECK(!board_move(&b,9,OPEN,0,1) && !board_move(&b,-1,OPEN,0,1));
-        CHECK(board_move(&b,4,OPEN,0,1) && !board_move(&b,4,CHORD,0,1));
-        CHECK(board_move(&b,flag,MARK,0,1) && board_move(&b,4,CHORD,0,2));
+        CHECK(!move_checked(9,OPEN,0,1) && !move_checked(-1,OPEN,0,1));
+        CHECK(move_checked(4,OPEN,0,1) && !move_checked(4,CHORD,0,1));
+        CHECK(move_checked(flag,MARK,0,1) && move_checked(4,CHORD,0,2));
         CHECK(b.state == (flag ? LOST : CLEARED));
         if (flag) CHECK(b.hit == 0 && board_face(&b,1) == WRONG);
     }
@@ -154,7 +163,7 @@ static int model(void) {
             hit = -1;
         }
         int k = pick(n), action = pick(3), questions = pick(2);
-        board_move(&b,k,action,questions,step);
+        move_checked(k,action,questions,step);
         if (action == MARK && !visible[k]) mark[k] = (mark[k]+1) % (questions ? 3 : 2);
         int flags = 0;
         for (int i = 0; i < n; i++) flags += adjacent(k,i,w) && mark[i] == FLAG;
@@ -195,5 +204,6 @@ int im_main(void) {
     int result = limits();
     if (!result) result = marking();
     if (!result) result = examples();
-    return result ? result : model();
+    if (!result) result = model();
+    return result ? result : corrupted;
 }
