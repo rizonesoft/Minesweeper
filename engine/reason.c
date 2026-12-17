@@ -186,7 +186,7 @@ static Rule easiest(const Position *p, ReasonWork *w, Conclusion *out) {
         }
         if (out->targets) {
             out->mine = mine;
-            for (int i = 0; i < n; i++) if (p->visible[i] >= 0) out->source[out->clues++] = i;
+            for (int i = 0; i < n; i++) if (w->fact[i].count) out->source[out->clues++] = i;
             return EXACT;
         }
     }

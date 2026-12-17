@@ -29,6 +29,30 @@ static int number(unsigned mask, int width, int i) {
 static int replay(const Position *p, const Conclusion *s) {
     int n = p->width*p->height;
     if (!s->targets || !s->kind || s->total != p->mines) return 0;
+    int remaining = p->mines, groups = 0;
+    unsigned links[16] = {0};
+    for (int i = 0; i < n; i++) {
+        if (p->visible[i] == PROVEN) remaining--;
+        if (p->visible[i] < 0) continue;
+        unsigned border = 0;
+        for (int j = 0; j < n; j++)
+            if (p->visible[j] < 0 && p->visible[j] != PROVEN && near(i,j,p->width)) border |= 1u<<j;
+        for (int j = 0; j < n; j++) if (border>>j&1) links[j] |= border;
+    }
+    if (remaining != s->remaining) return 0;
+    for (int k = 0; k < n; k++) for (int i = 0; i < n; i++)
+        if (links[i]>>k&1) links[i] |= links[k];
+    for (int i = 0; i < n; i++) {
+        if (!links[i]) {
+            if (s->group[i] != -1) return 0;
+            continue;
+        }
+        int first = 0;
+        while (!(links[i]>>first&1)) first++;
+        int group = first == i ? groups++ : s->group[first];
+        if (s->group[i] != group) return 0;
+    }
+    if (s->groups != groups) return 0;
     unsigned forced = (1u<<n)-1, possible = 0, worlds = 0;
     for (int i = 0; i < n; i++) if (s->visible[i] != p->visible[i]) return 0;
     for (unsigned m = 0; m < (1u<<n); m++) {
@@ -121,7 +145,12 @@ static int disconnected(void) {
 static int ordering(void) {
     Position p = {4,2,1,view,8};
     for (int i = 0; i < 8; i++) view[i] = UNKNOWN;
-    view[0] = view[1] = 1;
+    view[1] = 1;
+    view[2] = p.mines = 3;
+    REQUIRE(reason(&p,&work,1000,&step) == DEDUCED && step.kind == OVERLAP && !step.mine);
+    REQUIRE(step.targets == 2 && step.target[0] == 0 && step.target[1] == 4);
+    view[2] = UNKNOWN;
+    view[0] = view[1] = p.mines = 1;
     REQUIRE(reason(&p,&work,1000,&step) == DEDUCED && step.kind == OVERLAP);
     REQUIRE(step.clues == 2 && step.source[0] == 0 && step.source[1] == 1 && !step.mine);
     REQUIRE(step.targets == 2 && step.target[0] == 2 && step.target[1] == 6 && replay(&p,&step));
@@ -145,6 +174,16 @@ int reason_tests(void) {
     int adjacent[8];
     REQUIRE(!neighbours(0,1,0,adjacent) && !neighbours(1,1,-1,adjacent));
     REQUIRE(!neighbours(2,3,0,adjacent) && !neighbours(2,4,4,adjacent));
+    Position border = {8,8,9,view,64};
+    for (int i = 0; i < 64; i++) {
+        int x = i%8;
+        view[i] = x < 3 ? 0 : x == 3 ? (i == 3 || i == 59 ? 2 : 3) : x == 4 ? PROVEN : UNKNOWN;
+    }
+    view[30] = 1;
+    REQUIRE(reason(&border,&work,1000,&step) == DEDUCED && step.kind == EXACT);
+    REQUIRE(step.clues == 1 && step.source[0] == 30 && step.remaining == 1 && step.targets == 15);
+    view[7] = PLAYER_FLAG;
+    REQUIRE(reason(&border,&work,1000,&step) == CONFLICT);
     int failure = disconnected();
     if (!failure) failure = ordering();
     if (failure) return failure;
@@ -195,6 +234,7 @@ int reason_tests(void) {
             view[i] = (m>>i&1) ? (mode == 0 ? PROVEN : UNKNOWN) :
                       mode < 4 ? number(m,4,i) : mode == 4 ? UNSURE : UNKNOWN;
         }
+        if (trial % 3 == 0 && view[trial%8] < 0) view[trial%8] = PLAYER_FLAG;
         int failure = oracle(&p);
         if (failure) return failure;
     }
