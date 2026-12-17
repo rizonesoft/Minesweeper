@@ -249,8 +249,11 @@ The design is in `design/`. This is the tool that will judge the built program. 
 > **Review:** `docs/reviews/d01-t01-s7.json`
 
 ## 8. Selenium UI and the colours of the contract
+> **Started:** 2026-12-17T03:12:24Z
 
 One typeface and one table of colours, so that no page brings its own.
+
+**Corrected 2026-12-17 after plan review:** Measure each layout character with the approved browser faces at every used size, including Light and the 900 request resolved to Bold. Check digit widths for changing counters. Exercise the production faces, named SDK resources, every app token, primary gradient and contrast mapping in the Windows test host. Compare 20 or more pixels per theme for active Mica (premultiplied 80 percent), active opaque, inactive solid and contrast, including reactivation. Contrast overrides manual and automatic themes. Preserve system accent slots for SDK controls and fixed app accents for the board. The host drives successive appearance snapshots here. Section 9 wires the window, section 17 tests typed dimensions and section 20 persists the choice.
 
 **Phase:** 2
 **Needs:** display-session
@@ -268,13 +271,15 @@ One typeface and one table of colours, so that no page brings its own.
 
 - [ ] Embed Selenium UI Light, Regular, Semibold and Bold from Impossible Fonts with its licence in `assets/fonts/`. Done when: the advance of every character in `design/layout.json` is within a quarter pixel of the page's. Cheaper substitute: a system font.
 - [ ] Write the colours and gradients of `design/SPEC.md` "Colours" for dark, light and contrast in `src/colours.c`. Done when: a test finds no colour value in any other file of `src/`. Cheaper substitute: a colour where it is used.
-- [ ] Draw the window's surface over Mica, and whole when transparency is off or the window is inactive, in `src/surface.c`. Done when: both forms equal the contract's fill at 20 points. Cheaper substitute: a flat grey.
+- [ ] Draw the window's surface over Mica, and whole when transparency is off or the window is inactive, in `src/surface.c`. Done when: all forms equal the contract's fill at 20 points. Cheaper substitute: a flat grey.
 - [ ] Follow the system's theme, contrast and accent while running in `src/colours.c`. Done when: each change is in the next frame and nothing typed or played is lost. Cheaper substitute: a restart.
 - [ ] Commit: `window: typeface, colours and surface`
 
 **Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
 
 ## 9. Window, first row and pages
+
+**Integration:** Feed live appearance, activation (SDK request 1797477114792535-092eba) and backdrop changes into the §8 renderer. Verify the next frame without losing play. Use the embedded faces for every label.
 
 The frame of every state: the row with the level, the counters, the board's place and the foot.
 
@@ -487,6 +492,8 @@ The clock stops and the board cannot be studied.
 **Test checkpoint:** `python3 tools/check_native.py "Paused" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
 
 ## 17. Custom board
+
+**Integration:** A live appearance change while typing must preserve the unfinished dimensions and focus.
 
 Any board between the limits.
 
