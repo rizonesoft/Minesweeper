@@ -21,7 +21,7 @@ Sections: 6 | Checklist items: 38
 | Status | Reference  | Deliverable                    | Needs | Items |
 | ------ | ---------- | ------------------------------ | ----- | ----- |
 | [x]    | D01 T01 §1 | Board and rules                | none  | 8     |
-| [ ]    | D01 T01 §2 | Reasoning solver               | none  | 6     |
+| [x]    | D01 T01 §2 | Reasoning solver               | none  | 6     |
 | [ ]    | D01 T01 §3 | Hexagon boards                 | none  | 5     |
 | [ ]    | D01 T01 §4 | Boards that never need a guess | none  | 6     |
 | [ ]    | D01 T01 §5 | Practice: hints and undo       | none  | 5     |
@@ -69,6 +69,6 @@ Sections: 1 | Checklist items: 3
 | ------ | ----------- | ------------------- | -------- | ----- |
 | [ ]    | D01 T01 §28 | The operator's look | operator | 3     |
 
-Progress: 3/28 verified sections, 2 ready to run now.
+Progress: 4/28 verified sections, 3 ready to run now.
 
-Checklist: 24/163 items completed (includes Commit items).
+Checklist: 25/163 items completed (includes Commit items).

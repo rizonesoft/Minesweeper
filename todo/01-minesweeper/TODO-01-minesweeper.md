@@ -33,7 +33,7 @@ title: "TODO-01 -- Minesweeper"
 | Order | Section | Deliverable | Depends On | Status |
 | ----- | ------- | ----------- | ---------- | ------ |
 | 1 | §1 | Board and rules | -- | [x] |
-| 2 | §2 | Reasoning solver | §1 | [ ] |
+| 2 | §2 | Reasoning solver | §1 | [x] |
 | 3 | §3 | Hexagon boards | §1, §2 | [ ] |
 | 4 | §4 | Boards that never need a guess | §2, §3 | [ ] |
 | 5 | §5 | Practice: hints and undo | §2 | [ ] |
@@ -117,9 +117,12 @@ Order by single clue, overlapping pair then exact total, with row-major clues an
 - [x] Count exactly by groups with the mines left, within a budget. Done when: small groups agree with trying every case. Cheaper substitute: estimates.
 - [x] Return each conclusion with its squares, its numbers and its kind. Done when: a test rebuilds it from those squares alone. Cheaper substitute: the result.
 - [x] Give the easiest conclusion first. Done when: no step is given while an easier one exists. Cheaper substitute: any.
-- [ ] Commit: `engine: reasoning`
+- [x] Commit: `engine: reasoning`
 
 **Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
+
+> **Verified:** 2026-12-17 | §2 | ab3758a1b7b410a3f7baf551b6eac64edabc0c80
+> **Review:** `docs/reviews/d01-t01-s2.json`
 
 ## 3. Hexagon boards
 
