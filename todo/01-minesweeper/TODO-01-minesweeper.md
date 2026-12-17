@@ -155,8 +155,15 @@ Share integer tile bounds between §12 drawing and hit testing. Use the approved
 > **Review:** `docs/reviews/d01-t01-s3.json`
 
 ## 4. Boards that never need a guess
+> **Started:** 2026-12-17T04:57:37Z
 
 The promise in the window, "No guessing needed", is made here.
+
+**Corrected 2026-12-17:** The original counts could pass without a usable first opening or proof. Register the generator and executable tests. Supply checked shape, level, size, seed, first cell and capacity with caller-owned work storage. §13 uses the first-open API for new games and practice reopens. Preserve existing marks, refuse a flagged first cell, start the clock only on acceptance and leave Ready untouched on refusal.
+
+Replay from the actual first opening using visible §2 deductions only, exclusively SINGLE for Easy. A stall or any non-proof refuses publication. Bound the number of placements, local relocations and complete replays, with a deterministic constructive recovery for presets. For custom offers search downwards one count at a time within the shared attempt limit. Retain the highest proved lower layout for explicit acceptance without regeneration. On no proof return no board. Test exhaustion, refusal, decline, lower counts and acceptance at the same cell.
+
+Verify exact settings, clues, protected neighbourhood and both shape parities independently. Replay 10,000 seeds per shape and preset to completion. Include fixed seed vectors, layout diversity, forced preset recovery on every first square and an ambiguous placement repaired by identifiable mine relocation. Compile faults in each guarantee. On Windows time whole operations for 100 seeds at each level and shape including crowded custom boards, proof and fallback. Check the specified 99th sample after sorting, report worst observations as well. The freestanding engine bounds work without reading a host clock.
 
 **Phase:** 1
 **Needs:** none
