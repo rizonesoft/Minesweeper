@@ -38,3 +38,7 @@ ReasonResult reason(const Position *position, ReasonWork *work, uint32_t budget,
 
 /* Only after DEDUCED and for an unknown cell in that position. */
 int reason_certain_mine(const ReasonWork *work, int index);
+
+/* Single-clue proof for a consistent position containing only revealed
+   clues, UNKNOWN and already proven mines. Returns -1 when undecided. */
+int reason_single(int need, int covered);

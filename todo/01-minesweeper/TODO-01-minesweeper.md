@@ -175,11 +175,11 @@ Verify exact settings, clues, protected neighbourhood and both shape parities in
 1. Write `engine/make.c`. Done when: every board is finished by reasoning alone.
 2. Time it. Done when: the hardest size is inside its budget.
 
-- [ ] Make a board from a seed and the first square, which is free with all its neighbours. Done when: the same seed and square give the same board on every machine. Cheaper substitute: the system's random numbers.
-- [ ] Repair a board that needs a guess by moving mines. Done when: 10,000 boards of each level and shape are finished by reasoning alone. Cheaper substitute: throwing boards away.
-- [ ] Keep Easy to one number at a time. Done when: no Easy board needs more in 10,000. Cheaper substitute: fewer mines.
-- [ ] Take under 100 ms for each level, and at most 2 seconds for a custom board. Done when: the 99th of 100 seeds of each is in time. Cheaper substitute: waiting.
-- [ ] Give no board rather than one that was not proved, with the largest number of mines that can be. Done when: a custom board of 40 x 24 with 211 mines ends inside the budget with one or the other. Cheaper substitute: playing an unproved one.
+- [x] Make a board from a seed and the first square, which is free with all its neighbours. Done when: the same seed and square give the same board on every machine. Cheaper substitute: the system's random numbers.
+- [x] Repair a board that needs a guess by moving mines. Done when: 10,000 boards of each level and shape are finished by reasoning alone. Cheaper substitute: throwing boards away.
+- [x] Keep Easy to one number at a time. Done when: no Easy board needs more in 10,000. Cheaper substitute: fewer mines.
+- [x] Take under 100 ms for each level, and at most 2 seconds for a custom board. Done when: the 99th of 100 seeds of each is in time. Cheaper substitute: waiting.
+- [x] Give no board rather than one that was not proved, with the largest number of mines that can be. Done when: a custom board of 40 x 24 with 211 mines ends inside the budget with one or the other. Cheaper substitute: playing an unproved one.
 - [ ] Commit: `engine: boards without guessing`
 
 **Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.

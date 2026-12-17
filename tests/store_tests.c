@@ -91,10 +91,10 @@ int store_tests(void) {
         CHECK(game_decode(&loaded,bytes,n) != SAVE_OK);
         bytes[i] ^= 128;
     }
-    bytes[4] += 2;
+    bytes[4] += 3;
     seal(n);
     CHECK(game_decode(&loaded,bytes,n) == SAVE_UNSUPPORTED);
-    bytes[4] -= 2;
+    bytes[4] -= 3;
     int bad[] = {5,6,7,8,9,10,11,12,13,14,15,16,17,26,n-9,n-7};
     for (unsigned i = 0; i < sizeof bad/sizeof *bad; i++) {
         int at = bad[i];

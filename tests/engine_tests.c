@@ -209,6 +209,8 @@ static int model(void) {
 int reason_tests(Shape shape);
 int hex_tests(void);
 int practice_tests(void);
+int make_tests(void);
+int make_timings(void);
 int store_tests(void);
 
 static int rules(void) {
@@ -226,5 +228,10 @@ int im_main(void) {
     int result = hex_tests();
     for (shape = SQUARE; !result && shape <= HEXAGON; shape++) result = rules();
     if (!result) result = store_tests();
-    return result ? result : practice_tests();
+    if (!result) result = practice_tests();
+    if (!result) result = make_tests();
+#ifdef _WIN32
+    if (!result) result = make_timings();
+#endif
+    return result;
 }

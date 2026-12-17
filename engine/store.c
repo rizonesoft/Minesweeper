@@ -10,6 +10,20 @@ static int valid_size(Level l, int level) {
     return l.width == fixed.width && l.height == fixed.height && l.mines == fixed.mines;
 }
 
+int game_ready(Game *g, Level l, int level, Shape shape, int practice) {
+    if (!g || (unsigned)shape > HEXAGON || (unsigned)practice > 1 || !valid_size(l,level)) return 0;
+    int count = l.width*l.height;
+    for (int i = 0; i < count; i++) g->cells[i] = (Cell){0};
+    g->board = (Board){.cells=g->cells, .width=l.width, .count=count, .shape=shape,
+                       .safe=count-l.mines, .left=l.mines, .hit=-1};
+    g->level = level;
+    g->practice = practice;
+    g->needs_layout = 2;
+    g->entries = 0;
+    g->revision++;
+    return 1;
+}
+
 int game_start(Game *g, Level l, int level, int shape, int practice, const uint8_t *map, int n) {
     if (!g || !map || (unsigned)shape > 1 || (unsigned)practice > 1 ||
         !valid_size(l,level) || n != l.width*l.height) return 0;
@@ -40,6 +54,7 @@ static int record(Game *g, const int16_t *indices, int count, Move move, int que
 
 int game_move(Game *g, int index, Move move, uint64_t now) {
     if (!g || (unsigned)g->board.shape > HEXAGON || (unsigned)g->level > CUSTOM) return 0;
+    if (g->needs_layout && move != MARK) return 0;
     if (g->practice) {
         if (index < 0 || index >= g->board.count) return 0;
         int16_t one = (int16_t)index;
@@ -60,7 +75,7 @@ int game_move(Game *g, int index, Move move, uint64_t now) {
 }
 
 /* Little endian. Fixed header, eight scores, optional practice log
-   (3 with history, 4 awaiting a new layout, otherwise 2), one byte per current cell,
+   (3 with history, 4 after undo, 5 before placement, otherwise 2), one byte per current cell,
    optional (nonzero tag, u16 length, payload) records and a trailing CRC. */
 enum { HEADER = 26, SCORE_BYTES = 28, FIXED = HEADER+8*SCORE_BYTES };
 
@@ -131,13 +146,14 @@ static int record(Game *g, const int16_t *indices, int count, Move move, int que
 }
 
 int game_reopen(Game *g, int first, const uint8_t *map, int n, uint64_t now) {
-    if (!valid_game(g) || !g->needs_layout || !g->practice || g->board.state != READY ||
+    if (!valid_game(g) || !g->needs_layout || g->board.state != READY ||
         !map || n != g->board.count || first < 0 || first >= n || g->cells[first].mark == FLAG ||
-        !room(g,1)) return 0;
+        game_full(g)) return 0;
     Board next;
     int w = g->board.width;
     if (!board_init(&next,g->board.shape,w,n/w,g->scratch,960,map,n) ||
-        next.safe != g->board.safe || next.cells[first].mine || next.cells[first].number) return 0;
+        (next.safe != g->board.safe && (g->level != CUSTOM || next.safe < g->board.safe || n-next.safe < 5)) ||
+        next.cells[first].mine || next.cells[first].number) return 0;
     for (int i = 0; i < n; i++) {
         next.cells[i].mark = g->cells[i].mark;
         next.left -= next.cells[i].mark == FLAG;
@@ -202,6 +218,10 @@ int game_undo(Game *g, uint64_t now) {
     Cell *cells = g->scratch;
     if (!replay(&prior,cells,l,b->shape,g->log,end)) return 0;
     for (int i = 0; i < b->count; i++) g->cells[i] = cells[i];
+    if (g->needs_layout == 2) {
+        prior.left += b->count-b->safe;
+        prior.safe = b->safe;
+    }
     prior.cells = g->cells;
     prior.elapsed = get(last+2,8);
     prior.resumed = prior.state == PLAYING ? now : 0;
@@ -233,11 +253,11 @@ int game_encode(const Game *g, uint64_t now, uint8_t *p, int capacity) {
         g->board.width < 8 || g->board.width > 40 || g->board.count % g->board.width ||
         !settings_ok(g->settings) || !extensions(g->extra,g->extra_length)) return 0;
     const Board *b = &g->board;
-    if (g->entries && (!g->practice || !room(g,0))) return 0;
+    if ((g->entries && !g->practice) || ((g->entries || g->needs_layout) && !room(g,0))) return 0;
     int offset = FIXED+((g->entries || g->needs_layout) ? 2+b->count+ENTRY_SIZE*g->entries : 0);
     int n = offset+b->count+g->extra_length+4;
     if (capacity < n) return 0;
-    p[0]='M'; p[1]='S'; p[2]='W'; p[3]='P'; p[4]=g->needs_layout ? 4 : g->entries ? 3 : 2;
+    p[0]='M'; p[1]='S'; p[2]='W'; p[3]='P'; p[4]=g->needs_layout == 2 ? 5 : g->needs_layout ? 4 : g->entries ? 3 : 2;
     if (g->entries || g->needs_layout) {
         put(p+FIXED,g->entries,2);
         for (int i = FIXED+2; i < offset; i++) p[i] = g->entries ? g->log[i-FIXED-2] : pack(g->cells[i-FIXED-2]);
@@ -250,7 +270,7 @@ int game_encode(const Game *g, uint64_t now, uint8_t *p, int capacity) {
         mines += c.mine;
         p[offset+i] = pack(c);
     }
-    put(p+10,mines,2);
+    put(p+10,g->needs_layout == 2 ? b->count-b->safe : mines,2);
     p[12]=b->state;
     p[13]=g->settings.theme; p[14]=g->settings.questions; p[15]=g->settings.timer;
     p[16]=g->settings.sounds; p[17]=g->settings.animations;
@@ -276,7 +296,7 @@ static int valid_score(Score r) {
 
 Decode game_decode(Game *g, const uint8_t *p, int n) {
     if (!g || !p || n < 5 || p[0]!='M' || p[1]!='S' || p[2]!='W' || p[3]!='P') return SAVE_DAMAGED;
-    if (p[4] > 4 || n > SAVE_LIMIT) return SAVE_UNSUPPORTED;
+    if (p[4] > 5 || n > SAVE_LIMIT) return SAVE_UNSUPPORTED;
     if (!p[4] || n < FIXED+4 || im_crc32(p,n-4) != get(p+n-4,4)) return SAVE_DAMAGED;
     /* Version 1 used square adjacency even for shape 1. Protect these
        incompatible records instead of silently changing their clues. */
@@ -285,9 +305,12 @@ Decode game_decode(Game *g, const uint8_t *p, int n) {
     Settings settings = {p[13],p[14],p[15],p[16],p[17]};
     if (!valid_size(l,p[5]) || p[6] > 1 || p[7] > 1 || !settings_ok(settings)) return SAVE_DAMAGED;
     int count = l.width*l.height, offset = FIXED, entries = 0;
+    int unplaced = p[4] == 5 ? l.mines : 0;
+    l.mines -= unplaced;
     if (p[4] >= 3) {
         entries = (int)get(p+FIXED,2);
-        if (!p[7] || (p[4] == 3 && !entries) || (p[4] == 4 && p[12] != READY) || entries > HISTORY_LIMIT) return SAVE_DAMAGED;
+        if ((!p[7] && (entries || p[4] != 5)) || (p[4] == 3 && !entries) ||
+            (p[4] >= 4 && p[12] != READY) || entries > HISTORY_LIMIT) return SAVE_DAMAGED;
         offset += 2+count+ENTRY_SIZE*entries;
         if (offset+count+4 > n) return SAVE_DAMAGED;
         Board result;
@@ -317,7 +340,9 @@ Decode game_decode(Game *g, const uint8_t *p, int n) {
         }
     }
     if (!board_restore(&g->board,(Shape)p[6],g->cells,l,(State)p[12],get(p+18,8),p+offset,count)) return SAVE_DAMAGED;
-    g->needs_layout = p[4] == 4;
+    g->board.left += unplaced;
+    g->board.safe -= unplaced;
+    g->needs_layout = unplaced ? 2 : p[4] == 4;
     g->entries = (uint16_t)entries;
     for (int i = FIXED+2; i < offset; i++) g->log[i-FIXED-2] = p[i];
     g->revision++;

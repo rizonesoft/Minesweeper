@@ -145,12 +145,18 @@ static int append(const Position *p, Conclusion *out, const Fact *a, const Fact 
     return out->targets;
 }
 
+int reason_single(int need, int covered) {
+    if (covered < 1 || covered > 8 || (need && need != covered)) return -1;
+    return need != 0;
+}
+
 static Rule easiest(const Position *p, ReasonWork *w, Conclusion *out) {
     int n = p->width*p->height;
     for (int i = 0; i < n; i++) {
         Fact *f = &w->fact[i];
-        if (!f->count || (f->need && f->need != f->count)) continue;
-        if (append(p,out,f,0,f->need != 0)) {
+        int mine = reason_single(f->need,f->count);
+        if (mine < 0) continue;
+        if (append(p,out,f,0,mine)) {
             out->source[out->clues++] = i;
             return SINGLE;
         }

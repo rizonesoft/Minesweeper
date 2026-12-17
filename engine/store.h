@@ -15,7 +15,8 @@ typedef struct {
     Cell cells[960], scratch[960];
     Settings settings;
     Score scores[2][4];
-    int level, practice, needs_layout;
+    int level, practice;
+    int needs_layout; /* 0 dealt, 1 after undo, 2 before placement */
     uint64_t revision;
     uint16_t entries;
     /* Initial packed cells followed by ten bytes per accepted submove. */
@@ -28,6 +29,9 @@ typedef enum { SAVE_OK, SAVE_DAMAGED, SAVE_UNSUPPORTED } Decode;
 uint32_t average_time(const Score *score);
 uint32_t win_percent(const Score *score);
 /* Start with a zero-initialized Game. Starting another board retains scores and settings. */
+/* New games have no mine positions until game_first. game_start loads
+   an already supplied bitmap for replay and fixtures. */
+int game_ready(Game *g, Level size, int level, Shape shape, int practice);
 int game_start(Game *g, Level size, int level, int shape, int practice, const uint8_t *map, int n);
 /* After undoing the first opening, supply a freshly proved layout for
    the new first cell. Existing pre-opening marks and undo remain live. */
