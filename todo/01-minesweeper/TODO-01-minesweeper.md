@@ -22,7 +22,7 @@ title: "TODO-01 -- Minesweeper"
 
 - Every board is finished by reasoning alone, in squares and in hexagons.
 - Every state of `design/` passes against the built program in both themes.
-- A game, its settings and its statistics survive a restart and a damaged file.
+- A game, its settings and its statistics survive a restart. Damage leaves the original bytes archived and starts a clean game (Keeping, design/SPEC.md).
 
 **Adjacency:** list=not-applicable (there is one board, not a collection); document=not-applicable (nothing is printed or sent); settings=applicable @ D01 T01 §20; reporting=applicable @ D01 T01 §19; notifications=not-applicable (a game never interrupts); permissions=not-applicable (it reads and writes only its own file in the user's folder); audit=not-applicable (no shared record exists); exchange=not-applicable (no data is worth moving); reverse=applicable @ D01 T01 §5
 
@@ -192,8 +192,17 @@ Where to look, then why, then the move. It teaches, so it is not counted.
 **Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
 
 ## 6. Statistics and the kept game
+> **Started:** 2026-12-17T03:48:54Z
 
 What is counted, and the bytes that keep it.
+
+**Corrected 2026-12-17:** The outcome previously implied recovery of corrupt values. Keeping requires preserving the damaged bytes, warning once and starting clean. Count terminal transitions once through the production move path. Abandoning a board has no effect. Compare 500 mixed finishes against a model for each shape and level and chronological shape totals, including empty values, win percentage and winning seconds only. Restart, reload, repeated events, practice and custom games must not add results.
+
+Use checked lengths, version and CRC with bounded extensions. Reject every truncation and inconsistent state including checksum-valid mutations before publishing. Preserve unknown fields through edit and restart. Protect unsupported versions and oversized data from replacement. Restore a running game paused with a new clock origin. §3 integrates hex neighbours in restore and §5 integrates undo history. §21 connects the per-user SDK folder, window position, saved move acknowledgement after replacement, one warning per quarantine and a retryable unsaved warning.
+
+Use the SDK on Windows with a private ordinary directory and fixed filename. Serialize each load including recovery and each save across processes, never the whole game. Refuse special objects. A unique SDK part file records an unfinished write. Only its writer may discard it on failure. Leave abandoned parts alone. Under the guard recheck ownership and compatibility before replacement, archive damage without overwriting earlier evidence and report missing, unreadable, failed quarantine and failed writes separately. SDK request 1797479294276426-fab1f9 covers the guard and folder.
+
+Register engine and adapter in production and run both test targets. Check first and subsequent saves, real kills around replacement with byte comparisons and a succeeding retry, opposite close orders, concurrent recovery, repeated damage and unreadable or unwritable files. Exercise short writes, flush and disk failures at the SDK write boundary. Check user and working directory isolation on folder integration. Plant faults to verify rejection.
 
 **Phase:** 1
 **Needs:** none
