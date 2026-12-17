@@ -1,4 +1,5 @@
 #include "make.h"
+#include "fixture.h"
 
 #define CHECK(x) do { if (!(x)) return __LINE__; } while (0)
 static Maker work;
@@ -91,6 +92,31 @@ static int openings(int shape) {
     return 0;
 }
 
+static int safety(void) {
+    Level small = {8,8,5};
+    CHECK(game_ready(&game,(Level){8,8,6},CUSTOM,SQUARE,1));
+    /* An altered offer cannot install a stalled layout, even at a safe first cell. */
+    offer = (Opening){.owner=&game,.revision=game.revision,
+                      .layout={.size=small,.level=CUSTOM,.first=63,.shape=SQUARE,
+                               .map={1,1,[9]=1,[16]=1,[17]=1}}};
+    CHECK(!game_accept(&game,&work,&offer,1) && game.board.state == READY);
+    game.extra_length = EXTRA_LIMIT;
+    game.extra[0] = 1;
+    game.extra[1] = (EXTRA_LIMIT-3)%256;
+    game.extra[2] = (EXTRA_LIMIT-3)/256;
+    game.extra[EXTRA_LIMIT-1] = 23;
+    CHECK(fixture_start(&game,small,CUSTOM,SQUARE,0,offer.layout.map,64));
+    int previous = game_encode(&game,0,bytes,sizeof bytes);
+    CHECK(previous && game_decode(&game,bytes,previous) == SAVE_OK);
+    CHECK(game_ready(&game,(Level){40,24,211},CUSTOM,HEXAGON,1));
+    for (int i = 0; i < HISTORY_LIMIT; i++) CHECK(game_move(&game,0,MARK,i));
+    int n = game_encode(&game,5000,bytes,sizeof bytes);
+    CHECK(n == SAVE_LIMIT && game_decode(&loaded,bytes,n) == SAVE_OK);
+    CHECK(loaded.extra_length == EXTRA_LIMIT && loaded.extra[EXTRA_LIMIT-1] == 23 && loaded.entries == HISTORY_LIMIT);
+    game.extra_length = 0;
+    return 0;
+}
+
 static int custom(void) {
     Level l = {8,8,14};
     CHECK(game_ready(&game,l,CUSTOM,SQUARE,1));
@@ -100,6 +126,9 @@ static int custom(void) {
     CHECK(game_first(&game,&work,&offer,12,0,2,1) == OFFER);
     CHECK(game.board.state == READY && game.revision == prior && game.board.left == 14);
     CHECK(work.attempts == 2 && work.reduced == 1 && offer.layout.size.mines == 13);
+    game_decline(&offer);
+    CHECK(!game_accept(&game,&work,&offer,1) && game.revision == prior && game.board.left == 14);
+    CHECK(game_first(&game,&work,&offer,12,0,2,1) == OFFER);
     CHECK(game_move(&game,63,MARK,1) && !game_accept(&game,&work,&offer,2));
     CHECK(game_move(&game,63,MARK,2));
     CHECK(game_first(&game,&work,&offer,12,0,2,3) == OFFER);
@@ -117,12 +146,14 @@ int make_tests(void) {
         int result = openings(shape);
         if (result) return result;
     }
-    int result = custom();
+    int result = safety();
+    if (!result) result = custom();
     if (result) return result;
     for (int shape = 0; shape < 2; shape++) for (int level = EASY; level <= HARD; level++) {
         Level l = board_level(level);
         int count = l.width*l.height;
-        int changes = 0;
+        uint32_t hashes[100];
+        int distinct = 0;
         for (int first = 0; first < count; first++) {
             CHECK(make_board(&work,&layout,960,l,level,shape,first,UINT32_MAX,0) == MADE && work.recovery);
             int failure = verify(l,level,shape,first);
@@ -132,11 +163,16 @@ int make_tests(void) {
             int first = seed < 100 ? 0 : seed%count;
             CHECK(make_board(&work,&layout,960,l,level,shape,first,seed,MAKE_LIMIT) == MADE);
             if (!seed) CHECK(hash(count) == vectors[shape][level]);
-            if (seed < 100 && hash(count) != vectors[shape][level]) changes++;
+            if (seed < 100) {
+                uint32_t key = hash(count);
+                int i = 0;
+                while (i < distinct && hashes[i] != key) i++;
+                if (i == distinct) hashes[distinct++] = key;
+            }
             int failure = verify(l,level,shape,first);
             if (failure) return failure;
         }
-        CHECK(changes >= 95);
+        CHECK(distinct >= 95);
     }
     Level l = board_level(EASY);
     CHECK(make_board(&work,&layout,960,l,EASY,SQUARE,6,6,MAKE_LIMIT) == MADE);

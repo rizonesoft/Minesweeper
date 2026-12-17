@@ -1,3 +1,4 @@
+#include "fixture.h"
 #include "engine.h"
 #include "store.h"
 
@@ -96,8 +97,8 @@ int hex_tests(void) {
     if (failure) return failure;
     uint8_t map[64] = {1,1,1,1,1};
     Level l = {8,8,5};
-    CHECK(!game_start(&g,l,CUSTOM,2,0,map,64));
-    CHECK(game_start(&g,l,CUSTOM,HEXAGON,0,map,64));
+    CHECK(!fixture_start(&g,l,CUSTOM,2,0,map,64));
+    CHECK(fixture_start(&g,l,CUSTOM,HEXAGON,0,map,64));
     CHECK(g.cells[12].number == 1 && game_move(&g,12,OPEN,10));
     int n = game_encode(&g,20,data,sizeof data);
     CHECK(n && game_decode(&copy,data,n) == SAVE_OK && copy.board.shape == HEXAGON);

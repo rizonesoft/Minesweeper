@@ -24,20 +24,6 @@ int game_ready(Game *g, Level l, int level, Shape shape, int practice) {
     return 1;
 }
 
-int game_start(Game *g, Level l, int level, int shape, int practice, const uint8_t *map, int n) {
-    if (!g || !map || (unsigned)shape > 1 || (unsigned)practice > 1 ||
-        !valid_size(l,level) || n != l.width*l.height) return 0;
-    int mines = 0;
-    for (int i = 0; i < n; i++) mines += map[i];
-    if (mines != l.mines || !board_init(&g->board,(Shape)shape,l.width,l.height,g->cells,960,map,n)) return 0;
-    g->revision++;
-    g->entries = 0;
-    g->needs_layout = 0;
-    g->level = level;
-    g->practice = practice;
-    return 1;
-}
-
 static void finish(Score *s, int win, uint32_t seconds) {
     s->games++;
     if (!win) {
@@ -143,27 +129,6 @@ static int record(Game *g, const int16_t *indices, int count, Move move, int que
     g->entries += used;
     g->revision++;
     return 1;
-}
-
-int game_reopen(Game *g, int first, const uint8_t *map, int n, uint64_t now) {
-    if (!valid_game(g) || !g->needs_layout || g->board.state != READY ||
-        !map || n != g->board.count || first < 0 || first >= n || g->cells[first].mark == FLAG ||
-        game_full(g)) return 0;
-    Board next;
-    int w = g->board.width;
-    if (!board_init(&next,g->board.shape,w,n/w,g->scratch,960,map,n) ||
-        (next.safe != g->board.safe && (g->level != CUSTOM || next.safe < g->board.safe || n-next.safe < 5)) ||
-        next.cells[first].mine || next.cells[first].number) return 0;
-    for (int i = 0; i < n; i++) {
-        next.cells[i].mark = g->cells[i].mark;
-        next.left -= next.cells[i].mark == FLAG;
-        g->cells[i] = next.cells[i];
-        if (g->entries) g->log[i] = (g->log[i] & ~1) | map[i];
-    }
-    next.cells = g->cells;
-    g->board = next;
-    g->needs_layout = 0;
-    return game_move(g,first,OPEN,now);
 }
 
 /* Replay against the saved initial view. Old practice saves can begin

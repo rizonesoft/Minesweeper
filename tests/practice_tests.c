@@ -1,4 +1,9 @@
+#include "fixture.h"
 #include "practice.h"
+#include "make.h"
+
+static Maker maker;
+static Opening opening;
 #include "checksum.h"
 
 #define CHECK(x) do { if (!(x)) return __LINE__; } while (0)
@@ -15,7 +20,7 @@ static int equal(const char *a, const char *b) {
 
 static int start(int shape, int practice) {
     for (int i = 0; i < 64; i++) map[i] = i < 5;
-    return game_start(&g,size,CUSTOM,shape,practice,map,64);
+    return fixture_start(&g,size,CUSTOM,shape,practice,map,64);
 }
 
 static int history(int shape) {
@@ -49,7 +54,7 @@ static int history(int shape) {
     CHECK(game_undo(&restored,3) && restored.board.state == PLAYING && restored.board.hit == -1);
     CHECK(!restored.cells[0].open && restored.cells[12].open && board_elapsed(&restored.board,13) == 70);
     CHECK(game_undo(&restored,14) && restored.board.state == READY && restored.board.safe == 59);
-    CHECK(game_reopen(&restored,63,map,64,15));
+    CHECK(game_first(&restored,&maker,&opening,63,42,MAKE_LIMIT,15) == MADE);
     bytes[26+8*28+2+64+1] = 255;
     uint32_t crc = im_crc32(bytes,n-4);
     for (int i = 0; i < 4; i++) bytes[n-4+i] = (uint8_t)(crc >> (8*i));
@@ -73,7 +78,7 @@ static int refusals(int shape) {
     const int mines[] = {3,7,33,19,24};
     for (int i = 0; i < 64; i++) map[i] = 0;
     for (int i = 0; i < 5; i++) map[mines[i]] = 1;
-    CHECK(game_start(&g,size,CUSTOM,shape,1,map,64));
+    CHECK(fixture_start(&g,size,CUSTOM,shape,1,map,64));
     CHECK(game_move(&g,63,OPEN,10));
     CHECK(practice_ask(&g,&work,10000,&h) == HINT_LOOK && !h.targets);
     CHECK(practice_why(&g,&work,&h) == HINT_ACTION && h.targets);
@@ -84,7 +89,7 @@ static int refusals(int shape) {
     CHECK(practice_why(&g,&work,&h) == HINT_ACTION);
     CHECK(game_move(&g,3,MARK,11));
     CHECK(!practice_apply(&g,&work,&h,12) && !h.targets);
-    CHECK(game_start(&g,size,CUSTOM,shape,1,map,64));
+    CHECK(fixture_start(&g,size,CUSTOM,shape,1,map,64));
     CHECK(game_move(&g,63,OPEN,1));
     CHECK(practice_ask(&g,&work,10000,&h) == HINT_LOOK);
     CHECK(practice_why(&g,&work,&h) == HINT_ACTION && h.mine && h.targets == 1);
@@ -99,7 +104,7 @@ static int refusals(int shape) {
         CHECK(start(shape,1));
         map[4] = map[5] = 0;
         map[5+layout] = 1;
-        CHECK(game_start(&g,size,CUSTOM,shape,1,map,64));
+        CHECK(fixture_start(&g,size,CUSTOM,shape,1,map,64));
         CHECK(game_move(&g,13,OPEN,0));
         CHECK(practice_ask(&g,&work,10000,&h) == AMBIGUOUS && !h.targets);
         CHECK(game_move(&g,6,MARK,1));
@@ -123,7 +128,7 @@ static int mixed(int shape) {
     const int ids[] = {3,7,33,19,24};
     for (int i = 0; i < 64; i++) map[i] = 0;
     for (int i = 0; i < 5; i++) map[ids[i]] = 1;
-    CHECK(game_start(&g,size,CUSTOM,shape,1,map,64));
+    CHECK(fixture_start(&g,size,CUSTOM,shape,1,map,64));
     g.settings.questions = 1;
     for (int i = 0; i < 1000; i++) {
         struct Snapshot *s = before+i;
@@ -167,9 +172,9 @@ static int repairs(int shape) {
     int n = game_encode(&g,4,bytes,sizeof bytes);
     CHECK(n && game_decode(&restored,bytes,n) == SAVE_OK);
     CHECK(!game_move(&restored,3,OPEN,1));
-    CHECK(!game_reopen(&restored,3,map,64,1));
-    for (int i = 0; i < 64; i++) map[i] = i >= 59;
-    CHECK(game_reopen(&restored,3,map,64,1) && restored.cells[3].open && restored.cells[6].mark == FLAG);
+    CHECK(game_first(&restored,&maker,&opening,3,42,0,1) == UNPROVED && restored.needs_layout);
+    CHECK(game_first(&restored,&maker,&opening,3,42,MAKE_LIMIT,1) == MADE);
+    CHECK(restored.cells[3].open && !restored.cells[3].number && restored.cells[6].mark == FLAG);
     CHECK(game_undo(&restored,2) && game_undo(&restored,3) && restored.cells[6].mark == NONE);
     CHECK(start(shape,1));
     g.settings.questions = 1;
@@ -198,7 +203,7 @@ static int seen[4], buttons[2][2];
 
 static int walk(Level l, int shape, uint8_t *layout, int undo) {
     int n = l.width*l.height;
-    CHECK(game_start(&g,l,CUSTOM,shape,1,layout,n));
+    CHECK(fixture_start(&g,l,CUSTOM,shape,1,layout,n));
     CHECK(game_move(&g,n-1,OPEN,1) && g.board.state == PLAYING);
     for (int j = 0; j < n && g.board.state == PLAYING; j++) {
         CHECK(practice_ask(&g,&work,100000,&h) == HINT_LOOK && !h.targets && !h.action);
@@ -244,7 +249,7 @@ static int lesson(void) {
     const uint8_t mf[] = {1,2,30,41,47,50,52,58,65,66,68,71,80,91};
     uint8_t layout[100] = {0};
     for (int i = 0; i < 14; i++) layout[mf[i]] = 1;
-    CHECK(game_start(&g,board_level(EASY),EASY,SQUARE,1,layout,100));
+    CHECK(fixture_start(&g,board_level(EASY),EASY,SQUARE,1,layout,100));
     CHECK(game_move(&g,44,OPEN,1));
     for (int i = 0; i < 4; i++) CHECK(game_move(&g,mf[i],MARK,1));
     CHECK(practice_ask(&g,&work,100000,&h) == HINT_LOOK && h.source[0] == 11);

@@ -1,3 +1,4 @@
+#include "fixture.h"
 #include "store.h"
 #include "checksum.h"
 
@@ -14,7 +15,7 @@ static int start(int level, int shape, int practice) {
     Level l = level == CUSTOM ? board_custom(8,8,5) : board_level(level);
     int n = l.width*l.height;
     for (int i = 0; i < n; i++) map[i] = i < l.mines;
-    return game_start(&game,l,level,shape,practice,map,n);
+    return fixture_start(&game,l,level,shape,practice,map,n);
 }
 
 static int scores(void) {

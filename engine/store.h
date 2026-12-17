@@ -2,7 +2,9 @@
 #include "engine.h"
 
 enum { HISTORY_LIMIT = 4096, ENTRY_SIZE = 10 };
-enum { CUSTOM = 3, ALL_LEVELS = 3, SAVE_LIMIT = 65536, EXTRA_LIMIT = 64000 };
+enum { CUSTOM = 3, ALL_LEVELS = 3, EXTRA_LIMIT = 64000 };
+/* Header and scores, log count, initial and current cells, actions, extensions, CRC. */
+enum { SAVE_LIMIT = 250+2+2*960+ENTRY_SIZE*HISTORY_LIMIT+EXTRA_LIMIT+4 };
 typedef struct {
     uint32_t games, wins, streak, longest, best;
     uint64_t seconds;
@@ -29,13 +31,8 @@ typedef enum { SAVE_OK, SAVE_DAMAGED, SAVE_UNSUPPORTED } Decode;
 uint32_t average_time(const Score *score);
 uint32_t win_percent(const Score *score);
 /* Start with a zero-initialized Game. Starting another board retains scores and settings. */
-/* New games have no mine positions until game_first. game_start loads
-   an already supplied bitmap for replay and fixtures. */
+/* New games have no mine positions until game_first. */
 int game_ready(Game *g, Level size, int level, Shape shape, int practice);
-int game_start(Game *g, Level size, int level, int shape, int practice, const uint8_t *map, int n);
-/* After undoing the first opening, supply a freshly proved layout for
-   the new first cell. Existing pre-opening marks and undo remain live. */
-int game_reopen(Game *g, int first, const uint8_t *map, int n, uint64_t now);
 int game_move(Game *g, int index, Move move, uint64_t now);
 int game_full(const Game *g);
 int game_undo(Game *g, uint64_t now);

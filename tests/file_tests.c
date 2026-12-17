@@ -1,3 +1,4 @@
+#include "fixture.h"
 #include "store_file.h"
 #include <impossible/base.h>
 
@@ -15,7 +16,7 @@ int im_main(void) {
         return 0;
     }
     for (int i = 0; i < 14; i++) map[i] = 1;
-    if (!game_start(&game,board_level(EASY),EASY,0,0,map,100) || !game_move(&game,14,OPEN,10)) return 21;
+    if (!fixture_start(&game,board_level(EASY),EASY,0,0,map,100) || !game_move(&game,14,OPEN,10)) return 21;
     game.settings.theme = im_has_argument(L"new");
     game.extra_length = EXTRA_LIMIT;
     game.extra[0] = 1;

@@ -34,3 +34,4 @@ typedef struct {
 } Opening;
 Made game_first(Game *g, Maker *work, Opening *offer, int first, uint32_t seed, int attempts, uint64_t now);
 int game_accept(Game *g, Maker *work, Opening *offer, uint64_t now);
+void game_decline(Opening *offer);

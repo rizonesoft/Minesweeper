@@ -169,6 +169,25 @@ static int ready(const Game *g, int first) {
            first >= 0 && first < g->board.count && g->cells[first].mark != FLAG && !game_full(g);
 }
 
+static int install(Game *g, int first, const uint8_t *map, int n, uint64_t now) {
+    if (!ready(g,first) || n != g->board.count) return 0;
+    Board next;
+    int w = g->board.width;
+    if (!board_init(&next,g->board.shape,w,n/w,g->scratch,960,map,n) ||
+        (next.safe != g->board.safe && (g->level != CUSTOM || next.safe < g->board.safe || n-next.safe < 5)) ||
+        next.cells[first].mine || next.cells[first].number) return 0;
+    for (int i = 0; i < n; i++) {
+        next.cells[i].mark = g->cells[i].mark;
+        next.left -= next.cells[i].mark == FLAG;
+        g->cells[i] = next.cells[i];
+        if (g->entries) g->log[i] = (g->log[i] & ~1) | map[i];
+    }
+    next.cells = g->cells;
+    g->board = next;
+    g->needs_layout = 0;
+    return game_move(g,first,OPEN,now);
+}
+
 Made game_first(Game *g, Maker *w, Opening *offer, int first, uint32_t seed, int attempts, uint64_t now) {
     if (!offer) return BAD_REQUEST;
     offer->owner = 0;
@@ -176,7 +195,7 @@ Made game_first(Game *g, Maker *w, Opening *offer, int first, uint32_t seed, int
     Board *b = &g->board;
     Level l = {b->width,b->count/b->width,b->count-b->safe};
     Made result = make_board(w,&offer->layout,LIMIT,l,g->level,b->shape,first,seed,attempts);
-    if (result == MADE && !game_reopen(g,first,offer->layout.map,b->count,now)) return BAD_REQUEST;
+    if (result == MADE && !install(g,first,offer->layout.map,b->count,now)) return BAD_REQUEST;
     if (result == OFFER) {
         offer->owner = g;
         offer->revision = g->revision;
@@ -194,7 +213,11 @@ int game_accept(Game *g, Maker *w, Opening *offer, uint64_t now) {
     prepare(w,l->size,l->shape,l->first,0);
     for (int i = 0; i < w->count; i++) w->map[i] = l->map[i];
     if (!prove(w,l->size.mines)) return 0;
-    if (!game_reopen(g,l->first,l->map,w->count,now)) return 0;
+    if (!install(g,l->first,l->map,w->count,now)) return 0;
     offer->owner = 0;
     return 1;
+}
+
+void game_decline(Opening *offer) {
+    if (offer) offer->owner = 0;
 }
