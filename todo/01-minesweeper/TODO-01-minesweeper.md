@@ -35,7 +35,7 @@ title: "TODO-01 -- Minesweeper"
 | 1 | §1 | Board and rules | -- | [x] |
 | 2 | §2 | Reasoning solver | §1 | [x] |
 | 3 | §3 | Hexagon boards | §1, §2 | [x] |
-| 4 | §4 | Boards that never need a guess | §2, §3 | [ ] |
+| 4 | §4 | Boards that never need a guess | §2, §3 | [x] |
 | 5 | §5 | Practice: hints and undo | §2 | [x] |
 | 6 | §6 | Statistics and the kept game | §1 | [ ] |
 | 7 | §7 | Native frames and layouts against the design | -- | [x] |
@@ -180,9 +180,12 @@ Verify exact settings, clues, protected neighbourhood and both shape parities in
 - [x] Keep Easy to one number at a time. Done when: no Easy board needs more in 10,000. Cheaper substitute: fewer mines.
 - [x] Take under 100 ms for each level, and at most 2 seconds for a custom board. Done when: the 99th of 100 seeds of each is in time. Cheaper substitute: waiting.
 - [x] Give no board rather than one that was not proved, with the largest number of mines that can be. Done when: a custom board of 40 x 24 with 211 mines ends inside the budget with one or the other. Cheaper substitute: playing an unproved one.
-- [ ] Commit: `engine: boards without guessing`
+- [x] Commit: `engine: boards without guessing`
 
 **Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
+
+> **Verified:** 2026-12-17 | §4 | aa084598c30ca03947b2c14f3c60dee98ea9b7b8
+> **Review:** `docs/reviews/d01-t01-s4.json`
 
 ## 5. Practice: hints and undo
 > **Started:** 2026-12-17T04:14:44Z

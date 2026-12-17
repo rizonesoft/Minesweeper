@@ -23,7 +23,7 @@ Sections: 6 | Checklist items: 38
 | [x]    | D01 T01 §1 | Board and rules                | none        | 8     |
 | [x]    | D01 T01 §2 | Reasoning solver               | none        | 6     |
 | [x]    | D01 T01 §3 | Hexagon boards                 | none        | 5     |
-| [ ]    | D01 T01 §4 | Boards that never need a guess | none        | 6     |
+| [x]    | D01 T01 §4 | Boards that never need a guess | none        | 6     |
 | [x]    | D01 T01 §5 | Practice: hints and undo       | none        | 5     |
 | [ ]    | D01 T01 §6 | Statistics and the kept game   | third-party | 8     |
 
@@ -69,6 +69,6 @@ Sections: 1 | Checklist items: 3
 | ------ | ----------- | ------------------- | -------- | ----- |
 | [ ]    | D01 T01 §28 | The operator's look | operator | 3     |
 
-Progress: 6/28 verified sections, 1 ready to run now.
+Progress: 7/28 verified sections, 1 ready to run now.
 
-Checklist: 45/163 items completed (includes Commit items).
+Checklist: 46/163 items completed (includes Commit items).
