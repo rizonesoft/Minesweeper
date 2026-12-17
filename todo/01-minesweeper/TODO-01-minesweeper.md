@@ -8,26 +8,25 @@ title: "TODO-01 -- Minesweeper"
 
 # TODO-01 -- Minesweeper
 
-> **Goal:** A mine-finding logic puzzle whose boards never need a guess, with our own look, boards and sounds.
+> **Goal:** A mine-finding game of logic that never asks for a guess, equal to its approved design, kept, counted and complete.
 
-> **Current state:** Measured 2026-11-23. The repository holds only the template program. Nothing here waits for Impossible OS.
+> **Current state:** Measured 2026-12-17 at `5d82a23`. `engine/engine.c`, `src/main.c` and `tests/engine_tests.c` are the template program. The design approved on 2026-12-17 is in `design/`; it replaces the one of 2026-12-16. Nothing here waits for Impossible OS.
 
 ## Inputs
 
-- [Approved visual contract](../../design/SPEC.md), [playable preview](../../design/minesweeper.html) and eight reference frames.
-- Impossible SDK `docs/specs/2026-11-23-interface-and-apps-design.md`: where a feature belongs.
-- `sdk.json`: the SDK commit. Windows use Impossible UI as its controls arrive, and the window sample's drawing until then.
-
+- [Design contract](../../design/SPEC.md), [live design](../../design/minesweeper.html), [frames](../../design/frames/) and [every element](../../design/layout.json).
+- Impossible SDK `docs/specs/2026-11-23-interface-and-apps-design.md`: where a feature belongs. `sdk.json`: its commit.
+- `tools/sdk_needs.json` and `tools/sdk_ready.py`: the SDK controls each window section waits for. Such a row becomes ready by itself when the SDK stamps them.
 
 ## Outcome
 
-- Every board can be finished by reasoning alone from its first opening.
-- Nothing of any other maker's look, pictures, sounds or board sizes is used.
+- Every board is finished by reasoning alone, in squares and in hexagons.
+- Every state of `design/` passes against the built program in both themes.
+- A game, its settings and its statistics survive a restart and a damaged file.
 
+**Adjacency:** list=not-applicable (there is one board, not a collection); document=not-applicable (nothing is printed or sent); settings=applicable @ D01 T01 §20; reporting=applicable @ D01 T01 §19; notifications=not-applicable (a game never interrupts); permissions=not-applicable (it reads and writes only its own file in the user's folder); audit=not-applicable (no shared record exists); exchange=not-applicable (no data is worth moving); reverse=applicable @ D01 T01 §5
 
-**Adjacency:** all=not-applicable (keeps only its own settings or saved game, owned by its own section)
-
-**Adjacency rationale:** Nothing else is recorded.
+**Adjacency rationale:** Undo is the reverse of a move in practice; Reset asks first; a new level asks before it ends a game.
 
 ## Implementation Order
 
@@ -35,130 +34,755 @@ title: "TODO-01 -- Minesweeper"
 | ----- | ------- | ----------- | ---------- | ------ |
 | 1 | §1 | Board and rules | -- | [ ] |
 | 2 | §2 | Reasoning solver | §1 | [ ] |
-| 3 | §3 | Boards without guessing | §2 | [ ] |
-| 4 | §4 | Windows 11 window and board pixel parity | §3 | [ ] |
-| 5 | §5 | Settings, theme and restored board parity | §4 | [ ] |
+| 3 | §3 | Hexagon boards | §1, §2 | [ ] |
+| 4 | §4 | Boards that never need a guess | §2, §3 | [ ] |
+| 5 | §5 | Practice: hints and undo | §2 | [ ] |
+| 6 | §6 | Statistics and the kept game | §1 | [ ] |
+| 7 | §7 | Native frames and layouts against the design | -- | [ ] |
+| 8 | §8 | Selenium UI and the colours of the contract | §7 | [ ] |
+| 9 | §9 | Window, first row and pages | §7, §8, §4 | [ ] |
+| 10 | §10 | Windows 11 title bar | §9 | [ ] |
+| 11 | §11 | Square board | §9 | [ ] |
+| 12 | §12 | Hexagon board | §11, §3 | [ ] |
+| 13 | §13 | Playing by pointer, touch and keyboard | §11, §12 | [ ] |
+| 14 | §14 | Result under the board | §13, §6 | [ ] |
+| 15 | §15 | Level and More menus | §11 | [ ] |
+| 16 | §16 | Pause | §13 | [ ] |
+| 17 | §17 | Custom board | §15, §4 | [ ] |
+| 18 | §18 | Practice in the window | §5, §15, §14 | [ ] |
+| 19 | §19 | Statistics and help | §6, §15 | [ ] |
+| 20 | §20 | Settings | §6, §15, §8 | [ ] |
+| 21 | §21 | The game that waits | §6, §14 | [ ] |
+| 22 | §22 | Sounds | §20 | [ ] |
+| 23 | §23 | Motion | §11, §12, §20 | [ ] |
+| 24 | §24 | Large boards, zoom and maximise | §12, §17, §21 | [ ] |
+| 25 | §25 | Screen reader | §13, §15, §18, §20, §19, §17, §16 | [ ] |
+| 26 | §26 | Every scale, contrast and size | §23, §24, §18, §20, §19, §16, §10 | [ ] |
+| 27 | §27 | Endurance, notices and the archive | §25, §26, §22 | [ ] |
+| 28 | §28 | The operator's look | §27 | [ ] |
 
 ## 1. Board and rules
 
-Boards of any shape in our own sizes, opening, flags, opening around a satisfied number, and undo in practice mode.
+Squares, mines, numbers and moves, for any size.
 
 **Phase:** 1
 **Needs:** none
 **Surface:** no
+**Threat model:** the engine runs in a program and in a kernel: no system call, no floating point, no unbounded loop; every input, seed and stored byte is untrusted; one thread per game or calculation.
 
 **Build order:**
 
-1. Write `engine/board.c`. Done when: random play matches a plain model
+1. Write `engine/board.c`. Done when: a random game equals a plain model.
 2. Cover it in `tests/engine_tests.c`. Done when: the checks fail on a planted fault.
 
 - [ ] Model the board and its moves in `engine/board.c`. Done when: a million random moves match a plain model. Cheaper substitute: a fixed size.
 - [ ] Open connected empty squares without recursion. Done when: a 500 by 500 empty board opens inside a fixed memory bound. Cheaper substitute: recursion.
-- [ ] Support square and hexagonal boards through one neighbour table. Done when: both pass the same tests. Cheaper substitute: squares only.
-- [ ] Implement the three square presets and move transitions in `engine/board.c` per `design/SPEC.md` Controls and persistence. Done when: tests cover first reveal safety, flag and question states, matched and mismatched neighbour opens, wrong flags, automatic final flags and terminal input lock. Cheaper substitute: click-only play.
+- [ ] Set the levels Easy 10 x 10 with 14, Medium 15 x 13 with 34 and Hard 24 x 16 with 81, and custom boards of 8 to 40 by 8 to 24 with 5 mines up to 22 percent. Done when: each limit and one past it is tested. Cheaper substitute: the three levels.
+- [ ] Cycle flag, question mark and empty, and leave the question mark out when it is off. Done when: the table passes for all three states and both settings. Cheaper substitute: flags only.
+- [ ] Open the neighbours of a number only when its flags match it. Done when: matched, unmatched and wrong flags each pass, and a wrong flag can lose. Cheaper substitute: opening always.
+- [ ] End the game: flag what is left on a win, show mines and wrong flags on a loss, and take no more moves. Done when: the Cleared and Lost states of the design come from a replay. Cheaper substitute: a message.
+- [ ] Count the time from the first open square to the end, at most 999 in the window. Done when: a clock given by the test drives it and pausing stops it. Cheaper substitute: the system's clock.
 - [ ] Commit: `engine: board and rules`
 
 **Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
 
 ## 2. Reasoning solver
 
-What follows from what is seen: single numbers, overlaps and exact counting, each with its proof.
+What a careful person can conclude, each step with the squares it comes from. It makes the boards and gives the hints.
 
 **Phase:** 1
 **Needs:** none
 **Surface:** no
+**Threat model:** the engine runs in a program and in a kernel: no system call, no floating point, no unbounded loop; every input, seed and stored byte is untrusted; one thread per game or calculation.
 
 **Build order:**
 
-1. Write `engine/reason.c`. Done when: no conclusion is ever wrong
+1. Write `engine/reason.c`. Done when: no conclusion is ever wrong.
 2. Cover it in `tests/engine_tests.c`. Done when: the checks fail on a planted fault.
 
-- [ ] Reason from numbers and overlaps in `engine/reason.c`. Done when: 100,000 boards give no wrong conclusion. Cheaper substitute: single numbers.
+- [ ] Reason from one number at a time in `engine/reason.c`. Done when: 100,000 boards give no wrong conclusion. Cheaper substitute: guessing.
+- [ ] Reason from two numbers that overlap. Done when: the same test passes. Cheaper substitute: single numbers.
 - [ ] Count exactly by groups with the mines left, within a budget. Done when: small groups agree with trying every case. Cheaper substitute: estimates.
-- [ ] Return each conclusion with the squares it comes from. Done when: a test rebuilds it from those squares alone. Cheaper substitute: the result.
+- [ ] Return each conclusion with its squares, its numbers and its kind. Done when: a test rebuilds it from those squares alone. Cheaper substitute: the result.
+- [ ] Give the easiest conclusion first. Done when: no step is given while an easier one exists. Cheaper substitute: any.
 - [ ] Commit: `engine: reasoning`
 
 **Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
 
-## 3. Boards without guessing
+## 3. Hexagon boards
 
-Generate from a seed and repair until reasoning alone finishes the board from its first opening.
+The same game with six neighbours, through one neighbour table.
 
 **Phase:** 1
 **Needs:** none
 **Surface:** no
+**Threat model:** the engine runs in a program and in a kernel: no system call, no floating point, no unbounded loop; every input, seed and stored byte is untrusted; one thread per game or calculation.
 
 **Build order:**
 
-1. Write `engine/make.c`. Done when: the solver finishes every board
-2. Cover it in `tests/engine_tests.c`. Done when: the checks fail on a planted fault.
+1. Write the table in `engine/board.c`. Done when: both shapes pass the same tests.
+2. Solve on it. Done when: the solver passes too.
 
-- [ ] Generate and repair in `engine/make.c`. Done when: 10,000 boards of each of our sizes are finished by reasoning alone. Cheaper substitute: throwing away boards only.
-- [ ] Grade by the hardest step that is needed. Done when: a board graded easy needs easy steps alone. Cheaper substitute: mine density.
-- [ ] Keep within a time budget or say so. Done when: the hardest size is made within its budget for 1,000 seeds. Cheaper substitute: waiting.
+- [ ] Choose the neighbours by shape in one function in `engine/board.c`. Done when: every square of 1,000 boards is its neighbours' neighbour in both shapes. Cheaper substitute: a second engine.
+- [ ] Run every test of rules and solver on hexagons. Done when: all pass. Cheaper substitute: squares only.
+- [ ] Find the hexagon under a point in `engine/hex.c`, with rows shifted by half. Done when: a million points agree with the nearest centre. Cheaper substitute: the box around it.
+- [ ] Move by arrow keys to the neighbour a person expects. Done when: the table of all six ways and edges passes. Cheaper substitute: skipping every other.
+- [ ] Commit: `engine: hexagon boards`
+
+**Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
+
+## 4. Boards that never need a guess
+
+The promise in the window, "No guessing needed", is made here.
+
+**Phase:** 1
+**Needs:** none
+**Surface:** no
+**Threat model:** the engine runs in a program and in a kernel: no system call, no floating point, no unbounded loop; every input, seed and stored byte is untrusted; one thread per game or calculation.
+
+**Build order:**
+
+1. Write `engine/make.c`. Done when: every board is finished by reasoning alone.
+2. Time it. Done when: the hardest size is inside its budget.
+
+- [ ] Make a board from a seed and the first square, which is free with all its neighbours. Done when: the same seed and square give the same board on every machine. Cheaper substitute: the system's random numbers.
+- [ ] Repair a board that needs a guess by moving mines. Done when: 10,000 boards of each level and shape are finished by reasoning alone. Cheaper substitute: throwing boards away.
+- [ ] Keep Easy to one number at a time. Done when: no Easy board needs more in 10,000. Cheaper substitute: fewer mines.
+- [ ] Take under 100 ms for each level, and at most 2 seconds for a custom board. Done when: the 99th of 100 seeds of each is in time. Cheaper substitute: waiting.
+- [ ] Give no board rather than one that was not proved, with the largest number of mines that can be. Done when: a custom board of 40 x 24 with 211 mines ends inside the budget with one or the other. Cheaper substitute: playing an unproved one.
 - [ ] Commit: `engine: boards without guessing`
 
 **Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
 
-## 4. Windows 11 window and board pixel parity
+## 5. Practice: hints and undo
 
-Our own look and motion, play by pointer, touch and keyboard, and a hint that shows its reason.
+Where to look, then why, then the move. It teaches, so it is not counted.
 
-**Phase:** 2
-**Needs:** windows-host, display-session
-**Surface:** yes
-**Fidelity:** `design/SPEC.md` Board and Shared symbols and Pixel acceptance, `design/frames/playing-dark.png` and companion frames.
-**Job:** reason a board open without ever guessing.
-**Treatment:** Native Impossible UI, shared SDK symbols and the approved tile geometry and palette.
-**Chrome:** SDK Windows 11 window per `design/SPEC.md` Windows 11 window contract. Retain approved app controls.
+**Phase:** 1
+**Needs:** none
+**Surface:** no
+**Threat model:** the engine runs in a program and in a kernel: no system call, no floating point, no unbounded loop; every input, seed and stored byte is untrusted; one thread per game or calculation.
 
 **Build order:**
 
-1. Write `src/main.c`. Done when: a recorded game gives the expected frames
-2. Walk it by keyboard alone. Done when: the walk in `tests/` passes.
+1. Write `engine/practice.c`. Done when: a board is finished by hints alone.
+2. Cover it in `tests/engine_tests.c`. Done when: the checks fail on a planted fault.
 
-3. Integrate the delivered SDK title bar. Done when: the client, caption and assembled window pass the Windows 11 window contract in `design/SPEC.md`.
+- [ ] Give the numbers to look at, then the reason, then the squares in `engine/practice.c`. Done when: 10,000 boards are finished by following hints alone. Cheaper substitute: the answer.
+- [ ] Write each reason in the words of the contract for its kind. Done when: each kind has its sentence and names the right numbers. Cheaper substitute: one sentence.
+- [ ] Find the wrong flag when the flags contradict the numbers. Done when: the first wrong flag is named. Cheaper substitute: a hint built on it.
+- [ ] Take back every move, a lost game included. Done when: any 1,000 moves undone give the first board. Cheaper substitute: one step.
+- [ ] Commit: `engine: hints and undo`
 
-- [ ] Adopt the verified SDK D05 T01 §27 delivery in `sdk.json` and the window host per `design/SPEC.md`. Done when: one SDK caption owns every window, the approved app controls retain their design and the theme actions clear drag and system buttons at every tested DPI. Cheaper substitute: a preview title drawn inside the client.
-- [ ] Test the Windows 11 window contract in `tools/check_frames.py` per `design/SPEC.md`. Done when: independently referenced client, chrome and assembled captures pass, a shifted seam or duplicate caption fails and native resize, focus, caption commands and DPI changes work. Cheaper substitute: checking content only.
-- [ ] Draw our own board in `src/view.c`, in light, dark and contrast, readable without colour. Done when: reference frames match at 100 to 300 percent. Cheaper substitute: colour alone.
-- [ ] Open, flag and open around by pointer, touch and keyboard. Done when: a whole board is finished with each. Cheaper substitute: pointer only.
-- [ ] Show a hint's squares and reason in practice mode. Done when: the test reads them back. Cheaper substitute: the answer.
-- [ ] Raise the program from tier 0 to tier 1 in `app.json` and `CMakeLists.txt` with the first window call. Done when: the build's measured tier equals the declared one. The SDK refuses a program that declares more than it uses (2026-12-16).
-- [ ] Bind the five shared controls in `src/view.c` per `design/SPEC.md` Shared symbols. Done when: `python3 design/check_symbols.py` passes and the native sun, moon, clock, flags and reset match their SDK IDs and style at each scale. Cheaper substitute: local icon paths.
-- [ ] Exercise the controls in `src/main.c` per `design/SPEC.md` Controls and persistence. Done when: the clock, counter, flag mode, first reveal, F2, chord gestures, cancellation, win and loss follow recorded pointer, touch and keyboard walks. Cheaper substitute: test only a win.
-- [ ] Implement `tools/check_frames.py` per `design/SPEC.md` Pixel acceptance. Done when: all eight 96 DPI native captures match exactly, a missing frame, wrong size or one changed pixel fails, and the report identifies the candidate and stores diffs. Cheaper substitute: visual inspection.
-- [ ] Commit: `minesweeper: the board`
+**Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
 
-**Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted. Run `python3 tools/check_frames.py --actual build/native-frames` on the candidate captures per `design/SPEC.md` and require zero mismatches.
+## 6. Statistics and the kept game
 
-## 5. Settings, theme and restored board parity
+What is counted, and the bytes that keep it.
 
-The board in progress, times and choices is kept between runs in the user's folder, safely.
-
-**Phase:** 2
-**Needs:** windows-host, display-session
-**Surface:** yes
-**Fidelity:** `design/SPEC.md` Controls and persistence and Pixel acceptance, `design/frames/ready-light.png` and companion frames.
-**Job:** reason a board open without ever guessing.
-**Treatment:** Native Impossible UI, shared SDK symbols and the approved tile geometry and palette.
-**Chrome:** SDK Windows 11 window per `design/SPEC.md` Windows 11 window contract. Retain approved app controls.
+**Phase:** 1
+**Needs:** none
+**Surface:** no
+**Threat model:** the file can be missing, cut short, damaged, read-only or written by a newer version; two copies of the program can run; the program can be killed during a write.
 
 **Build order:**
 
-1. Write `src/store.c`. Done when: a restart brings it back
-2. Walk it by keyboard alone. Done when: the walk in `tests/` passes.
+1. Write `engine/store.c`. Done when: every broken file is survived.
+2. Write `src/store_file.c`. Done when: a kill leaves the old or the new file.
 
-- [ ] Save with a version and a checksum in `src/store.c`. Done when: killing the program at any moment leaves the old or the new file. Cheaper substitute: writing in place.
-- [ ] Set a damaged file aside and start. Done when: every cut-off prefix of the file starts cleanly. Cheaper substitute: deleting it.
-- [ ] Show the settings and their effect at once. Done when: each setting has a test that reads it back. Cheaper substitute: a restart to apply.
-- [ ] Bind the theme, difficulty, flag mode and question controls in `src/main.c` per `design/SPEC.md` Controls and persistence. Done when: each setting can be changed back, only difficulty resets play, and the toolbar and footer match both themes after restart. Cheaper substitute: preferences without live feedback.
-- [ ] Restore the playing fixture via `src/store.c` per `design/SPEC.md` Pixel acceptance. Done when: the restored board, marks, timer and counters match both Playing frames with the test clock frozen and the clean profile remains empty. Cheaper substitute: read back settings alone.
-- [ ] Commit: `settings and what is kept`
+- [ ] Count games, wins, streaks, best and average time for each level and shape, and leave practice and custom boards out. Done when: a script of 500 games gives the numbers of a plain model. Cheaper substitute: wins only.
+- [ ] Write the format with a version and a checksum in `engine/store.c`. Done when: board, marks, clock, level, settings and statistics read back equal. Cheaper substitute: plain text with no check.
+- [ ] Read any bytes in `engine/store.c`. Done when: each cut-off prefix and 100,000 random files give a clean start or the data and never a crash. Cheaper substitute: trusting the file.
+- [ ] Keep what a newer version wrote and this one does not know. Done when: an unknown field is still there after a save. Cheaper substitute: dropping it.
+- [ ] Replace the file in one step in `src/store_file.c`. Done when: killing the program at 200 random moments leaves the old or the new file. Cheaper substitute: writing in place.
+- [ ] Set a damaged file aside as `.damaged` and say so once. Done when: the program starts clean and the old bytes are kept. Cheaper substitute: deleting it.
+- [ ] Let two copies of the program share the file. Done when: the last one closed wins whole, and no mixture is ever read. Cheaper substitute: a lock that stops the second.
+- [ ] Commit: `engine: statistics and the kept game`
 
-**Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted. Run `python3 tools/check_frames.py --actual build/native-frames` on the candidate captures per `design/SPEC.md` and require zero mismatches.
+**Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
+
+## 7. Native frames and layouts against the design
+
+The design is in `design/`. This is the tool that will judge the built program. The program's own side, the start that shows one state, comes with its window.
+
+**Phase:** 0
+**Needs:** none
+**Surface:** no
+**Threat model:** frames come from our own program; the checker runs in WSL and drives Windows; another Chromium may be installed.
+
+**Build order:**
+
+1. Write `tools/check_native.py`. Done when: it refuses a wrong frame.
+2. Run the design's own check. Done when: every state matches.
+
+- [ ] Run `python3 design/check_design.py` and `--symbols` from a clean checkout. Done when: all 28 frames and their layouts match and every symbol is the SDK's. Cheaper substitute: one screenshot.
+- [ ] Write `tools/check_native.py <state...>`, which runs the program once for each state and theme with `--design-state <state> --theme <theme> --out <folder>`, joins what it wrote and calls `design/check_design.py --candidate`, with `--below-title` and `--within` passed on. Done when: a stand-in program that copies the design's own frames and layout passes. Cheaper substitute: comparing with its own last frame.
+- [ ] Stop a run that hangs, with its children, after 30 seconds. Done when: a stand-in that sleeps is reported by state and leaves no process. Cheaper substitute: waiting.
+- [ ] Refuse what is missing or wrong. Done when: a missing state, a wrong size, an element moved by a pixel, an erased text and a colour three steps off each fail by name in `tests/test_check_native.py`. Cheaper substitute: a score.
+- [ ] Write the difference picture of a failed state to the scratch folder. Done when: its path is in the output. Cheaper substitute: a plain no.
+- [ ] Commit: `tools: native frames and layouts against the design`
+
+**Test checkpoint:** `python3 design/check_design.py` prints that all frames and layouts match, and `python3 -m unittest tests.test_check_native` passes.
+
+## 8. Selenium UI and the colours of the contract
+
+One typeface and one table of colours, so that no page brings its own.
+
+**Phase:** 2
+**Needs:** display-session
+**Surface:** yes
+**Fidelity:** `design/SPEC.md` "Colours" and "Acceptance", `design/frames/`, `design/layout.json`.
+**Job:** read every word and number at a glance.
+**Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
+**Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+
+**Build order:**
+
+1. Embed the faces. Done when: each weight measures as in the design.
+2. Write the colour table. Done when: no other file names a colour.
+
+- [ ] Embed Selenium UI Light, Regular, Semibold and Bold from Impossible Fonts with its licence in `assets/fonts/`. Done when: the advance of every character in `design/layout.json` is within a quarter pixel of the page's. Cheaper substitute: a system font.
+- [ ] Write the colours and gradients of `design/SPEC.md` "Colours" for dark, light and contrast in `src/colours.c`. Done when: a test finds no colour value in any other file of `src/`. Cheaper substitute: a colour where it is used.
+- [ ] Draw the window's surface over Mica, and whole when transparency is off or the window is inactive, in `src/surface.c`. Done when: both forms equal the contract's fill at 20 points. Cheaper substitute: a flat grey.
+- [ ] Follow the system's theme, contrast and accent while running in `src/colours.c`. Done when: each change is in the next frame and nothing typed or played is lost. Cheaper substitute: a restart.
+- [ ] Commit: `window: typeface, colours and surface`
+
+**Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
+
+## 9. Window, first row and pages
+
+The frame of every state: the row with the level, the counters, the board's place and the foot.
+
+**Phase:** 2
+**Needs:** display-session
+**Surface:** yes
+**Fidelity:** `design/SPEC.md` "Layout" and "Acceptance", `design/frames/`, `design/layout.json`.
+**Job:** see at once how the game stands.
+**Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
+**Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+
+**Build order:**
+
+1. Write `src/window.c`. Done when: the Ready state is right but for the inside of the board.
+2. Walk it by keyboard. Done when: the order of focus is the contract's.
+
+- [ ] Lay out the window for each level and shape by `design/SPEC.md` "Layout" in `src/window.c`. Done when: the size equals `design/layout.json` for Easy, Medium and hexagons. Cheaper substitute: a fixed window.
+- [ ] Draw flags left, new game and time in `src/counters.c`. Done when: counts below zero, 999 and every digit keep their place. Cheaper substitute: moving digits.
+- [ ] Draw state and the mark "No guessing needed" in the foot in `src/window.c`. Done when: each state has its words, and the mark is there in every game but practice. Cheaper substitute: a message.
+- [ ] Start in one state with `--design-state` and `--theme`, with the clock stopped, no motion and transparency off, and leave its frame and element list in `--out`. Done when: a release build refuses it, two runs give the same bytes, and name, box, text, type, radius, ink and fill come from the live element tree in the notation of `design/layout.json`. Cheaper substitute: a list written by hand.
+- [ ] Draw that window at 96 DPI whatever the scale of the desktop, with its client area from y = 32 until the title bar is hosted. Done when: a desktop at 150 percent gives the same frames. Cheaper substitute: refusing to run.
+- [ ] Draw symbols with the SDK's icon control from the pinned SDK. Done when: `python3 design/check_design.py --symbols --pinned` passes. Cheaper substitute: copied outlines.
+- [ ] Raise the program from tier 0 to tier 1 in `app.json` and `CMakeLists.txt` with the first window call. Done when: the build's measured tier equals the declared one (the SDK refuses more than is used). Cheaper substitute: the highest tier.
+- [ ] Commit: `window: first row, counters and foot`
+
+**Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
+
+## 10. Windows 11 title bar
+
+The SDK's title bar, with the program's icon and name, and nothing drawn in its place.
+
+**Phase:** 2
+**Needs:** display-session, caption
+**Surface:** yes
+**Fidelity:** `design/SPEC.md` "Window" and "Acceptance", `design/frames/`, `design/layout.json`.
+**Job:** know the window, move it and close it.
+**Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
+**Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+
+**Build order:**
+
+1. Adopt the SDK commit that meets the Need. Done when: the build passes on it.
+2. Host the title bar. Done when: the window behaves as any other.
+
+- [ ] Build with an SDK that has the Windows 11 title bar, by moving `sdk.json` to a green commit in a commit of its own when the pinned one lacks it. Done when: `python3 tools/sdk_ready.py --pinned caption` exits 0 and the build passes. Cheaper substitute: an unpinned copy.
+- [ ] Host the title bar with the icon from `identity/` and the title Minesweeper in `src/window.c`. Done when: icon, title and the first row of the page are where `design/layout.json` has them. Cheaper substitute: a painted strip.
+- [ ] Leave minimise, maximise, restore, close, snap choices, system menu and drag to the host. Done when: the walk over each passes by pointer, touch and keyboard. Cheaper substitute: a button of our own.
+- [ ] Show the inactive window as the contract does. Done when: an inactive window has the plain surface and the paler title. Cheaper substitute: one look.
+- [ ] Compare the states that are built with the title bar in them. Done when: `python3 tools/check_native.py` passes for each of them without `--below-title`. Cheaper substitute: the rest of the window.
+- [ ] Commit: `window: the Windows 11 title bar`
+
+**Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
+
+## 11. Square board
+
+The board as approved, in all its states.
+
+**Phase:** 2
+**Needs:** display-session
+**Surface:** yes
+**Fidelity:** `design/SPEC.md` "Board" and "Acceptance", `design/frames/`, `design/layout.json`.
+**Job:** read the numbers and choose a square.
+**Treatment:** own drawing: the board is the program's own picture.
+**Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+
+**Build order:**
+
+1. Write `src/board_view.c`. Done when: the square states pass.
+2. Draw only what changed. Done when: both ways give the same frame.
+
+- [ ] Draw covered, open, pressed, hovered, flagged, questioned, hit and wrongly flagged squares in `src/board_view.c`. Done when: the board of the states Playing, Ready, Lost and Cleared passes in both themes. Cheaper substitute: one tile picture.
+- [ ] Draw numbers 1 to 8 in their colours and weights. Done when: each differs from the others without colour. Cheaper substitute: coloured dots.
+- [ ] Use one geometry for drawing, hit testing and focus. Done when: a million points agree. Cheaper substitute: two.
+- [ ] Draw only squares that changed. Done when: 1,000 random games equal a full redraw. Cheaper substitute: everything.
+- [ ] Commit: `window: the square board`
+
+**Test checkpoint:** `python3 tools/check_native.py "Ready" "Playing" "Medium" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel. The same with `"Lost" "Cleared" --within "Game board"`.
+
+## 12. Hexagon board
+
+The same board in hexagons.
+
+**Phase:** 2
+**Needs:** display-session
+**Surface:** yes
+**Fidelity:** `design/SPEC.md` "Board" and "Acceptance", `design/frames/`, `design/layout.json`.
+**Job:** the same game with six neighbours.
+**Treatment:** own drawing: the board is the program's own picture.
+**Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+
+**Build order:**
+
+1. Extend `src/board_view.c`. Done when: the hexagon state passes.
+2. Find the square under a point. Done when: a million points agree.
+
+- [ ] Draw hexagons with smooth edges from the engine's geometry. Done when: the state Hexagon tiles passes in both themes. Cheaper substitute: cut squares.
+- [ ] Draw every state of a square for hexagons too, focus and hint included. Done when: a sheet of all states is in `docs/design-log.md` and each is told apart. Cheaper substitute: covered and open only.
+- [ ] Find the hexagon under finger and pointer with the engine. Done when: a million points agree with the hexagon that is drawn there. Cheaper substitute: its box.
+- [ ] Commit: `window: the hexagon board`
+
+**Test checkpoint:** `python3 tools/check_native.py "Hexagon tiles" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
+
+## 13. Playing by pointer, touch and keyboard
+
+Every way to open, flag and open around, and every way to change one's mind.
+
+**Phase:** 2
+**Needs:** display-session
+**Surface:** yes
+**Fidelity:** `design/SPEC.md` "Keyboard, touch and screen reader" and "Acceptance", `design/frames/`, `design/layout.json`.
+**Job:** play without thinking about the controls.
+**Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
+**Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+
+**Build order:**
+
+1. Write `src/play.c`. Done when: a board of each shape is finished in each way.
+2. Break off each gesture. Done when: nothing is opened.
+
+- [ ] Open with click, tap, Space and Enter in `src/play.c`. Done when: leaving the square before release opens nothing. Cheaper substitute: acting on press.
+- [ ] Flag with right click, long press of 470 ms and F. Done when: the long press flags once and does not open on release. Cheaper substitute: right click only.
+- [ ] Open around with double click, middle click, both buttons and Enter. Done when: pressed neighbours show while held and nothing opens when the flags do not match. Cheaper substitute: double click only.
+- [ ] Switch flag mode with its button and F outside the board. Done when: a tap flags and the button shows that it is on. Cheaper substitute: a hidden mode.
+- [ ] Move by arrows, Home, End, Page Up and Page Down. Done when: a whole board is finished by keyboard alone. Cheaper substitute: Tab through all squares.
+- [ ] Start a new game with the button and F2. Done when: the board is Ready at 000 with the same level. Cheaper substitute: a question each time.
+- [ ] Commit: `window: playing`
+
+**Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
+
+## 14. Result under the board
+
+The end of a game is told without covering the board.
+
+**Phase:** 2
+**Needs:** display-session
+**Surface:** yes
+**Fidelity:** `design/SPEC.md` "Messages" and "Acceptance", `design/frames/`, `design/layout.json`.
+**Job:** know how it went and play again.
+**Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
+**Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+
+**Build order:**
+
+1. Write `src/result.c`. Done when: both ends pass.
+2. Play on. Done when: one key starts the next game.
+
+- [ ] Show time and best time after a win in `src/result.c`. Done when: a first win, a better one, a worse one and a practice win each have the contract's words. Cheaper substitute: one sentence.
+- [ ] Show what practice offers after a loss. Done when: the state Lost passes. Cheaper substitute: a red banner.
+- [ ] Give New game the focus. Done when: Enter starts the next game. Cheaper substitute: a click.
+- [ ] Commit: `window: the result`
+
+**Test checkpoint:** `python3 tools/check_native.py "Lost" "Cleared" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
+
+## 15. Level and More menus
+
+Two menus hold all that is not the game itself.
+
+**Phase:** 2
+**Needs:** display-session, menus, dialog
+**Surface:** yes
+**Fidelity:** `design/SPEC.md` "Menus" and "Acceptance", `design/frames/`, `design/layout.json`.
+**Job:** find the rest when it is wanted.
+**Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
+**Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+
+**Build order:**
+
+1. Write `src/menus.c`. Done when: both states pass.
+2. Walk them by keyboard. Done when: the walk passes.
+
+- [ ] Build with an SDK that has flyouts and menus and the content dialog, by moving `sdk.json` to a green commit in a commit of its own when the pinned one lacks it. Done when: `python3 tools/sdk_ready.py --pinned menus` and `python3 tools/sdk_ready.py --pinned dialog` exit 0 and the build passes. Cheaper substitute: an unpinned copy.
+- [ ] Open the level menu with sizes, mines and both shapes in `src/menus.c`. Done when: the state Difficulty menu passes and the chosen ones are marked. Cheaper substitute: a list in the window.
+- [ ] Ask before a level or shape ends a running game. Done when: Cancel leaves board and clock as they were, and Start begins the new one. Cheaper substitute: losing the game.
+- [ ] Open More with practice, statistics, help and settings. Done when: the state More menu passes and a test receives the name of each entry; what it opens is proved where that is built. Cheaper substitute: buttons in the row.
+- [ ] Reach and close both by keyboard. Done when: Alt, arrows, Enter and Escape act as in Windows' own menus. Cheaper substitute: pointer only.
+- [ ] Commit: `window: level and More menus`
+
+**Test checkpoint:** `python3 tools/check_native.py "Difficulty menu" "More menu" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
+
+## 16. Pause
+
+The clock stops and the board cannot be studied.
+
+**Phase:** 2
+**Needs:** display-session
+**Surface:** yes
+**Fidelity:** `design/SPEC.md` "Messages" and "Acceptance", `design/frames/`, `design/layout.json`.
+**Job:** leave the game and lose nothing.
+**Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
+**Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+
+**Build order:**
+
+1. Write `src/pause.c`. Done when: the state passes.
+2. Leave the window. Done when: it pauses by itself.
+
+- [ ] Hide the board and stop the clock with the button and P in `src/pause.c`. Done when: the state Paused passes and no square can be read from the frame or by a screen reader. Cheaper substitute: a dimmed board.
+- [ ] Pause when the window is minimised or the session locks. Done when: the time is the same after ten minutes away. Cheaper substitute: running on.
+- [ ] Go on with Resume, P or a click. Done when: the time goes on from where it stopped to the tenth of a second. Cheaper substitute: a new second.
+- [ ] Commit: `window: pause`
+
+**Test checkpoint:** `python3 tools/check_native.py "Paused" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
+
+## 17. Custom board
+
+Any board between the limits.
+
+**Phase:** 2
+**Needs:** display-session, dialog, number
+**Surface:** yes
+**Fidelity:** `design/SPEC.md` "Dialogs" and "Acceptance", `design/frames/`, `design/layout.json`.
+**Job:** make the board one wants.
+**Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
+**Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+
+**Build order:**
+
+1. Write `src/custom.c`. Done when: the state passes.
+2. Type nonsense. Done when: each field corrects itself.
+
+- [ ] Build with an SDK that has the content dialog and the number box, by moving `sdk.json` to a green commit in a commit of its own when the pinned one lacks it. Done when: `python3 tools/sdk_ready.py --pinned dialog` and `python3 tools/sdk_ready.py --pinned number` exit 0 and the build passes. Cheaper substitute: an unpinned copy.
+- [ ] Open the dialog with three number boxes in `src/custom.c`. Done when: the state Custom board passes. Cheaper substitute: a text field.
+- [ ] Keep width, height and mines inside the engine's limits, the mines by the size. Done when: each limit, one past it, nothing and letters are tested. Cheaper substitute: an error after Start.
+- [ ] Say after the first square when no board can be proved and offer the number of mines that can. Done when: the contract's message is shown for the crowded board, its button plays, and nothing is ever played unproved. Cheaper substitute: a hidden guess.
+- [ ] Remember the last custom board. Done when: it is there after a restart. Cheaper substitute: the defaults.
+- [ ] Commit: `window: custom boards`
+
+**Test checkpoint:** `python3 tools/check_native.py "Custom board" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
+
+## 18. Practice in the window
+
+Hints are shown on the board itself.
+
+**Phase:** 2
+**Needs:** display-session
+**Surface:** yes
+**Fidelity:** `design/SPEC.md` "Messages" and "Acceptance", `design/frames/`, `design/layout.json`.
+**Job:** learn the reasoning on the board in play.
+**Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
+**Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+
+**Build order:**
+
+1. Write `src/practice_view.c`. Done when: the state passes.
+2. Finish a board by hints. Done when: the walk passes.
+
+- [ ] Show the two practice buttons only in practice in `src/practice_view.c`. Done when: the row equals the states with and without practice. Cheaper substitute: grey buttons.
+- [ ] Mark the numbers to look at, then the squares, with the reason under the board. Done when: the state Practice hint passes and all three steps are read back. Cheaper substitute: the answer.
+- [ ] Do the move from the message. Done when: Open them and Flag them do what they say and can be undone. Cheaper substitute: leaving it to the player.
+- [ ] Answer H and Ctrl+Z in practice and leave them alone otherwise. Done when: each equals its button, and neither does anything in a counted game. Cheaper substitute: the buttons only.
+- [ ] Say what to do before the first square and when the flags contradict the numbers. Done when: both of the contract's messages are shown and neither marks a square. Cheaper substitute: silence.
+- [ ] Say in the foot that practice is not counted. Done when: statistics are unchanged after ten practice wins. Cheaper substitute: silence.
+- [ ] Commit: `window: practice`
+
+**Test checkpoint:** `python3 tools/check_native.py "Practice hint" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
+
+## 19. Statistics and help
+
+Two dialogs to read.
+
+**Phase:** 2
+**Needs:** display-session, dialog
+**Surface:** yes
+**Fidelity:** `design/SPEC.md` "Dialogs" and "Acceptance", `design/frames/`, `design/layout.json`.
+**Job:** see how one does, and how it works.
+**Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
+**Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+
+**Build order:**
+
+1. Write `src/reading.c`. Done when: both states pass.
+2. Reset. Done when: it asks first.
+
+- [ ] Build with an SDK that has the content dialog, by moving `sdk.json` to a green commit in a commit of its own when the pinned one lacks it. Done when: `python3 tools/sdk_ready.py --pinned dialog` exits 0 and the build passes. Cheaper substitute: an unpinned copy.
+- [ ] Show best times, games, wins, streaks and the average in `src/reading.c`. Done when: the state Statistics passes with the fixture's numbers and a new player sees "Not yet". Cheaper substitute: demo numbers.
+- [ ] Reset after a question. Done when: Cancel keeps every number and Reset clears them in the file too. Cheaper substitute: clearing at once.
+- [ ] Show the rules and the ways to play. Done when: the state How to play passes and each key it names is tested. Cheaper substitute: a web page.
+- [ ] Commit: `window: statistics and help`
+
+**Test checkpoint:** `python3 tools/check_native.py "Statistics" "How to play" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
+
+## 20. Settings
+
+Each setting acts at once and is kept.
+
+**Phase:** 2
+**Needs:** display-session, settings
+**Surface:** yes
+**Fidelity:** `design/SPEC.md` "Dialogs" and "Acceptance", `design/frames/`, `design/layout.json`.
+**Job:** make it one's own.
+**Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
+**Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+
+**Build order:**
+
+1. Write `src/settings.c`. Done when: the state passes.
+2. Turn each one both ways. Done when: each is read back.
+
+- [ ] Build with an SDK that has switches, menus and the content dialog, by moving `sdk.json` to a green commit in a commit of its own when the pinned one lacks it. Done when: `python3 tools/sdk_ready.py --pinned settings` exits 0 and the build passes. Cheaper substitute: an unpinned copy.
+- [ ] Show theme, question marks, timer, sounds and animations in `src/settings.c`. Done when: the state Settings passes. Cheaper substitute: a menu of ticks.
+- [ ] Apply each at once. Done when: the next frame shows theme, marks and timer; sounds and animations are kept for the sections that make them. Cheaper substitute: a restart.
+- [ ] Change the theme in a running game. Done when: board, clock and focus are unchanged. Cheaper substitute: a new game.
+- [ ] Keep all five. Done when: each is read back after a restart. Cheaper substitute: some.
+- [ ] Commit: `window: settings`
+
+**Test checkpoint:** `python3 tools/check_native.py "Settings" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
+
+## 21. The game that waits
+
+Close the window in the middle of a game and find it there again.
+
+**Phase:** 2
+**Needs:** display-session
+**Surface:** yes
+**Fidelity:** `design/SPEC.md` "Layout" and "Acceptance", `design/frames/`, `design/layout.json`.
+**Job:** go on where one stopped.
+**Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
+**Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Threat model:** the file can be missing, cut short, damaged, read-only or written by a newer version; two copies of the program can run; the program can be killed during a write.
+
+**Build order:**
+
+1. Keep the game. Done when: the Playing state comes back.
+2. Break the file. Done when: the program starts.
+
+- [ ] Keep board, marks, clock, level, shape and place of the window after each move in `src/store_file.c`. Done when: a killed program comes back with the last move. Cheaper substitute: on closing only.
+- [ ] Come back paused when a game was running. Done when: the clock does not run before the player does. Cheaper substitute: running at once.
+- [ ] Start a new player at Easy and Ready. Done when: no demo board and no demo time is ever there. Cheaper substitute: the fixture.
+- [ ] Bring the window back inside a screen that is still there. Done when: a removed monitor never hides it. Cheaper substitute: the old place.
+- [ ] Commit: `window: the game that waits`
+
+**Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
+
+## 22. Sounds
+
+Short, quiet and our own. Off until they are wanted.
+
+**Phase:** 2
+**Needs:** display-session, sound
+**Surface:** yes
+**Fidelity:** `design/SPEC.md` "Motion and sound" and "Acceptance", `design/frames/`, `design/layout.json`.
+**Job:** hear a move without being disturbed.
+**Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
+**Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+
+**Build order:**
+
+1. Write `src/sounds.c`. Done when: each event has its sound.
+2. Open 200 squares at once. Done when: one sound is heard.
+
+- [ ] Build with an SDK that has sound playback, by moving `sdk.json` to a green commit in a commit of its own when the pinned one lacks it. Done when: `python3 tools/sdk_ready.py --pinned sound` exits 0 and the build passes. Cheaper substitute: an unpinned copy.
+- [ ] Make the sounds for open, flag, win and loss from `tools/make_sounds.py`. Done when: two runs give the same bytes and none is over 400 ms or louder than -12 dB. Cheaper substitute: recordings.
+- [ ] Play them through the SDK without holding up the window. Done when: the frame after a move is on time with a missing sound device. Cheaper substitute: waiting for the sound.
+- [ ] Follow the setting, off for a new player. Done when: nothing is played until it is on, and the next move after that is heard. Cheaper substitute: on at first.
+- [ ] Play one sound for one move. Done when: opening 200 squares plays one. Cheaper substitute: 200.
+- [ ] Commit: `window: sounds`
+
+**Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
+
+## 23. Motion
+
+The wave of opening squares, and nothing that makes one wait.
+
+**Phase:** 2
+**Needs:** display-session
+**Surface:** yes
+**Fidelity:** `design/SPEC.md` "Motion and sound" and "Acceptance", `design/frames/`, `design/layout.json`.
+**Job:** see what a move did.
+**Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
+**Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+
+**Build order:**
+
+1. Write `src/motion.c`. Done when: a wave runs outward.
+2. Turn it off. Done when: the last frame is the same.
+
+- [ ] Open squares in a wave from the first one in `src/motion.c`. Done when: it ends within 250 ms for any number and the last frame equals the one without motion. Cheaper substitute: one after another.
+- [ ] Show mines in a wave after a loss and flags after a win. Done when: each ends within 600 ms and any input ends it at once. Cheaper substitute: a pause.
+- [ ] Never hold back input. Done when: a move during the wave counts at once. Cheaper substitute: waiting.
+- [ ] Follow the setting and Windows' own. Done when: with either off no frame lies between two states. Cheaper substitute: the setting only.
+- [ ] Commit: `window: motion`
+
+**Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
+
+## 24. Large boards, zoom and maximise
+
+A board of 40 by 24 on a small screen, and a small one on a large screen.
+
+**Phase:** 2
+**Needs:** display-session, scroll
+**Surface:** yes
+**Fidelity:** `design/SPEC.md` "Layout" and "Acceptance", `design/frames/`, `design/layout.json`.
+**Job:** see the whole board, or all of a part.
+**Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
+**Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+
+**Build order:**
+
+1. Write `src/zoom.c`. Done when: every board can be played on 1280 x 720.
+2. Maximise. Done when: the board fills its place.
+
+- [ ] Build with an SDK that has the scroll view, by moving `sdk.json` to a green commit in a commit of its own when the pinned one lacks it. Done when: `python3 tools/sdk_ready.py --pinned scroll` exits 0 and the build passes. Cheaper substitute: an unpinned copy.
+- [ ] Choose the tile size by the room there is, 24 to 52 pixels, by the contract's rule in `src/zoom.c`. Done when: a table of 30 boards and screens passes. Cheaper substitute: one size.
+- [ ] Zoom by Ctrl with plus, minus and 0, by Ctrl and wheel, and by pinch. Done when: the square under the pointer stays there. Cheaper substitute: zooming to the corner.
+- [ ] Move a board larger than its place by wheel, touch, scroll bar and focus. Done when: the square with the focus is always in view and counters stay. Cheaper substitute: cutting it off.
+- [ ] Centre the board in a maximised window. Done when: Easy at 1920 x 1080 has 52 pixel tiles in the middle. Cheaper substitute: the corner.
+- [ ] Commit: `window: large boards and zoom`
+
+**Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
+
+## 25. Screen reader
+
+Everything that can be done by eye can be done by ear.
+
+**Phase:** 2
+**Needs:** display-session, uia
+**Surface:** yes
+**Fidelity:** `design/SPEC.md` "Keyboard, touch and screen reader" and "Acceptance", `design/frames/`, `design/layout.json`.
+**Job:** use all of it without seeing it.
+**Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
+**Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+
+**Build order:**
+
+1. Expose the live elements. Done when: a Windows client reads them.
+2. Walk the program by ear. Done when: the walk passes.
+
+- [ ] Build with an SDK that has the screen reader bridge, by moving `sdk.json` to a green commit in a commit of its own when the pinned one lacks it. Done when: `python3 tools/sdk_ready.py --pinned uia` exits 0 and the build passes. Cheaper substitute: an unpinned copy.
+- [ ] Give every control its name, role, state and action through the SDK's bridge in `src/accessible.c`. Done when: a Windows client finds each element of `design/layout.json` that can be used, under the same name. Cheaper substitute: a static list.
+- [ ] Read a square as row, column and state, and the board as a grid. Done when: moving by arrows reads each square, and an opened region is told as its number of squares. Cheaper substitute: reading the whole window again.
+- [ ] Say each step of a hint and where its squares are. Done when: a board is finished by hints alone without looking. Cheaper substitute: the marks.
+- [ ] Say a result, an error and the end of a game once, when it happens. Done when: the recorded announcements equal the script. Cheaper substitute: silence.
+- [ ] Keep the focus where it was after a menu, a dialog and a change of theme. Done when: the walk passes 100 times. Cheaper substitute: the first control.
+- [ ] Commit: `window: screen reader`
+
+**Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
+
+## 26. Every scale, contrast and size
+
+The frames are proved at 96 DPI, some of them without the title bar. This proves the rest, whole.
+
+**Phase:** 2
+**Needs:** display-session
+**Surface:** yes
+**Fidelity:** `design/SPEC.md` "Scale and contrast" and "Acceptance", `design/frames/`, `design/layout.json`.
+**Job:** see it well on any screen.
+**Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
+**Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+
+**Build order:**
+
+1. Run every state whole. Done when: `python3 tools/check_native.py` passes for all of them.
+2. Run every state at six scales. Done when: nothing is cut or blurred.
+3. Run high contrast. Done when: every state can be read.
+
+- [ ] Compare every state of the design with nothing left out. Done when: `python3 tools/check_native.py` without a state or an option passes. Cheaper substitute: the states that are new.
+- [ ] Walk every entry of every menu and pane. Done when: each opens its place or does its work, and every state can be reached without `--design-state`. Cheaper substitute: the entries that are new.
+- [ ] Draw every state at 100, 125, 150, 200, 250 and 300 percent. Done when: each element's box is the 96 DPI box times the scale, rounded once, and no text is cut. Cheaper substitute: stretching the picture.
+- [ ] Move the window between two monitors of unlike scale. Done when: the next frame is sharp and nothing typed or played is lost. Cheaper substitute: a restart.
+- [ ] Draw every state in the four Windows contrast themes with system colours. Done when: each state can be read without colour, and focus is always visible. Cheaper substitute: the dark theme.
+- [ ] Honour reduced animation, larger text and right-to-left order. Done when: each setting has a test that reads it back from the frame. Cheaper substitute: ignoring it.
+- [ ] Commit: `window: every scale and contrast`
+
+**Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
+
+## 27. Endurance, notices and the archive
+
+What a person downloads, proved over time.
+
+**Phase:** 3
+**Needs:** display-session
+**Surface:** no
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+
+**Build order:**
+
+1. Run it long. Done when: the record is committed.
+2. Pack it. Done when: a clean Windows runs it.
+
+- [ ] Drive the program with random input for 20 real minutes in `tools/soak.py`, apart from `prove.py`. Done when: memory, handles and frame time at the end are within 2 percent of those after five minutes, and a planted leak is found. Cheaper substitute: a minute.
+- [ ] Start it in under 300 ms and use under 40 MB, measured by `tools/measure.py`. Done when: both are in `docs/performance.md` with commit and machine. Cheaper substitute: a guess.
+- [ ] Pack program, licence and the notices of Selenium UI and Impossible Symbols in `tools/package.py`. Done when: two runs give the same bytes, and leaving out a notice fails. Cheaper substitute: a link.
+- [ ] Install, run and remove it on a clean Windows. Done when: nothing is left but what the person made. Cheaper substitute: the developer's machine.
+- [ ] Tell what Minesweeper does in `README.md` with pictures made by the program. Done when: each picture equals its state and no feature is named that is not there. Cheaper substitute: pictures of the page.
+- [ ] Set the version in `app.json` and write `CHANGELOG.md`. Done when: the program's own version equals it. Cheaper substitute: 0.0.0.
+- [ ] Commit: `release: endurance, notices and archive`
+
+**Test checkpoint:** `python3 ../SDK/tools/prove.py .`, `python3 tools/soak.py` and `python3 tools/package.py` exit 0 on one commit.
+
+## 28. The operator's look
+
+The design was approved by eye, so the program is looked at too. No other section waits for this one.
+
+**Phase:** 99
+**Needs:** operator
+**Surface:** yes
+**Fidelity:** `design/SPEC.md` "What is decided" and "Acceptance", `design/frames/`, `design/layout.json`.
+**Job:** judge it as its user will.
+**Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
+**Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+
+**Build order:**
+
+1. Show every state from the archive. Done when: the operator has used it.
+2. File what comes of it. Done when: each remark has an owner.
+
+- [ ] Show the program from the archive on the operator's own screen. Done when: `docs/operator-look.md` has Approved or a remark for each state, in the operator's words. Cheaper substitute: a recording.
+- [ ] File each remark as a section with `add-todo`. Done when: `docs/operator-look.md` names the section beside each. Cheaper substitute: a note.
+- [ ] Commit: `docs: the operator's look`
+
+**Test checkpoint:** `python3 scripts/todo-graph.py validate` exits 0 with each remark of `docs/operator-look.md` owned by a section.
 
 ## Verification
 
-- A board of each size is finished by following hints alone on Windows.
+- A whole board of each level is finished by pointer, by touch and by keyboard.
+- `python3 tools/check_native.py` passes for every state.
 - `python3 scripts/todo-graph.py validate` and `python3 scripts/todo-graph.py plan --check` pass.
