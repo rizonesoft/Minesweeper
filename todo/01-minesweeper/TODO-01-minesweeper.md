@@ -79,13 +79,13 @@ Squares, mines, numbers and moves, for any size.
 1. Write `engine/board.c`. Done when: a random game equals a plain model.
 2. Cover it in `tests/engine_tests.c`. Done when: the checks fail on a planted fault.
 
-- [ ] Model the board and its moves in `engine/board.c`. Done when: a million random moves match a plain model. Cheaper substitute: a fixed size.
-- [ ] Open connected empty squares without recursion. Done when: a 500 by 500 empty board opens inside a fixed memory bound. Cheaper substitute: recursion.
-- [ ] Set the levels Easy 10 x 10 with 14, Medium 15 x 13 with 34 and Hard 24 x 16 with 81, and custom boards of 8 to 40 by 8 to 24 with 5 mines up to 22 percent. Done when: each limit and one past it is tested. Cheaper substitute: the three levels.
-- [ ] Cycle flag, question mark and empty, and leave the question mark out when it is off. Done when: the table passes for all three states and both settings. Cheaper substitute: flags only.
-- [ ] Open the neighbours of a number only when its flags match it. Done when: matched, unmatched and wrong flags each pass, and a wrong flag can lose. Cheaper substitute: opening always.
-- [ ] End the game: flag what is left on a win, show mines and wrong flags on a loss, and take no more moves. Done when: the Cleared and Lost states of the design come from a replay. Cheaper substitute: a message.
-- [ ] Count the time from the first open square to the end, at most 999 in the window. Done when: a clock given by the test drives it and pausing stops it. Cheaper substitute: the system's clock.
+- [x] Model the board and its moves in `engine/board.c`. Done when: a million random moves match a plain model. Cheaper substitute: a fixed size.
+- [x] Open connected empty squares without recursion. Done when: a 500 by 500 empty board opens inside a fixed memory bound. Cheaper substitute: recursion.
+- [x] Set the levels Easy 10 x 10 with 14, Medium 15 x 13 with 34 and Hard 24 x 16 with 81, and custom boards of 8 to 40 by 8 to 24 with 5 mines up to 22 percent. Done when: each limit and one past it is tested. Cheaper substitute: the three levels.
+- [x] Cycle flag, question mark and empty, and leave the question mark out when it is off. Done when: the table passes for all three states and both settings. Cheaper substitute: flags only.
+- [x] Open the neighbours of a number only when its flags match it. Done when: matched, unmatched and wrong flags each pass, and a wrong flag can lose. Cheaper substitute: opening always.
+- [x] End the game: flag what is left on a win, show mines and wrong flags on a loss, and take no more moves. Done when: the Cleared and Lost states of the design come from a replay. Cheaper substitute: a message.
+- [x] Count the time from the first open square to the end, at most 999 in the window. Done when: a clock given by the test drives it and pausing stops it. Cheaper substitute: the system's clock.
 - [ ] Commit: `engine: board and rules`
 
 **Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.

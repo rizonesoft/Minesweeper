@@ -1,0 +1,149 @@
+#include "engine.h"
+
+static int32_t clamp(int32_t n, int32_t low, int32_t high) {
+    return n < low ? low : n > high ? high : n;
+}
+
+Level board_level(Difficulty difficulty) {
+    static const Level levels[] = {{10,10,14}, {15,13,34}, {24,16,81}};
+    return levels[(unsigned)difficulty <= HARD ? difficulty : EASY];
+}
+
+Level board_custom(int32_t width, int32_t height, int32_t mines) {
+    int32_t w = clamp(width,8,40), h = clamp(height,8,24);
+    return (Level){w,h,clamp(mines,5,w*h*22/100)};
+}
+
+static int neighbours(const Board *b, int i, int out[8]) {
+    int x = i % b->width, n = 0;
+    for (int dy = -1; dy <= 1; dy++) {
+        int row = i + dy*b->width;
+        if (row < 0 || row >= b->count) continue;
+        if (x) out[n++] = row-1;
+        if (dy) out[n++] = row;
+        if (x+1 < b->width) out[n++] = row+1;
+    }
+    return n;
+}
+
+int board_init(Board *b, int32_t width, int32_t height, Cell *cells, int32_t capacity,
+               const uint8_t *bitmap, int32_t length) {
+    if (!b || !cells || !bitmap || width < 1 || height < 1 || width > 500 || height > 500) return 0;
+    int count = width*height, mines = 0;
+    if (capacity < count || length != count) return 0;
+    for (int i = 0; i < count; i++) {
+        if (bitmap[i] > 1) return 0;
+        mines += bitmap[i];
+    }
+    if (mines == count) return 0;
+    *b = (Board){.cells=cells, .width=width, .count=count, .safe=count-mines, .left=mines, .hit=-1};
+    for (int i = 0; i < count; i++) {
+        int near[8], n = neighbours(b,i,near);
+        cells[i] = (Cell){.mine=bitmap[i]};
+        for (int j = 0; j < n; j++) cells[i].number += bitmap[near[j]];
+    }
+    return 1;
+}
+
+Face board_face(const Board *b, int32_t i) {
+    if (i < 0 || i >= b->count) return COVERED;
+    const Cell *c = b->cells+i;
+    if (b->state == LOST) {
+        if (i == b->hit) return HIT;
+        if (c->mark == FLAG && !c->mine) return WRONG;
+        if (c->mine && c->mark != FLAG) return MINE;
+    }
+    if (c->open) return DIGIT;
+    return c->mark == FLAG ? FLAGGED : c->mark == QUESTION ? UNCERTAIN : COVERED;
+}
+
+uint64_t board_elapsed(const Board *b, uint64_t now) {
+    if (b->state != PLAYING || b->paused || now <= b->resumed) return b->elapsed;
+    uint64_t delta = now - b->resumed;
+    return delta > UINT64_MAX-b->elapsed ? UINT64_MAX : b->elapsed+delta;
+}
+
+int board_seconds(const Board *b, uint64_t now) {
+    if (b->state == READY) return 0;
+    uint64_t seconds = board_elapsed(b,now)/1000;
+    return seconds >= 999 ? 999 : 1+(int)seconds;
+}
+
+int board_pause(Board *b, int paused, uint64_t now) {
+    if (b->state != PLAYING || b->paused == !!paused || now < b->resumed) return 0;
+    b->elapsed = board_elapsed(b,now);
+    b->resumed = now;
+    b->paused = !!paused;
+    return 1;
+}
+
+/* Mark on enqueue so each cell occupies the queue at most once.
+   Only a direct move or a chord can reach a mine. */
+static void reveal(Board *b, int i) {
+    Cell *cells = b->cells;
+    int head = i;
+    cells[i].next = -1;
+    cells[i].open = 1;
+    cells[i].mark = NONE;
+    if (cells[i].mine) {
+        b->hit = i;
+        return;
+    }
+    while (head >= 0) {
+        int at = head;
+        head = cells[at].next;
+        cells[at].next = 0;
+        b->safe--;
+        if (cells[at].number) continue;
+        int near[8], n = neighbours(b,at,near);
+        for (int j = 0; j < n; j++) {
+            Cell *c = cells+near[j];
+            if (c->open || c->mark == FLAG) continue;
+            c->open = 1;
+            c->mark = NONE;
+            c->next = head;
+            head = near[j];
+        }
+    }
+}
+
+int board_move(Board *b, int32_t i, Move move, int questions, uint64_t now) {
+    if (i < 0 || i >= b->count || b->paused || b->state > PLAYING || now < b->resumed) return 0;
+    Cell *c = b->cells+i;
+    if (move == MARK) {
+        if (c->open) return 0;
+        b->left += c->mark == FLAG;
+        c->mark = (uint8_t)((c->mark+1) % (questions ? 3 : 2));
+        b->left -= c->mark == FLAG;
+        return 1;
+    }
+    int near[8], n = 1;
+    if (move == OPEN && !c->open && c->mark != FLAG) {
+        near[0] = i;
+    } else if (move == CHORD && c->open && c->number) {
+        int flags = 0;
+        n = neighbours(b,i,near);
+        for (int j = 0; j < n; j++) flags += b->cells[near[j]].mark == FLAG;
+        if (flags != c->number) return 0;
+    } else return 0;
+
+    int before = b->safe;
+    for (int j = 0; j < n && b->hit < 0; j++) {
+        Cell *target = b->cells+near[j];
+        if (!target->open && target->mark != FLAG) reveal(b,near[j]);
+    }
+    if (before == b->safe && b->hit < 0) return 0;
+    if (b->state == READY) {
+        b->state = PLAYING;
+        b->resumed = now;
+    }
+    if (b->hit >= 0 || !b->safe) {
+        b->elapsed = board_elapsed(b,now);
+        b->state = b->hit >= 0 ? LOST : CLEARED;
+        if (b->state == CLEARED) {
+            for (int j = 0; j < b->count; j++) if (b->cells[j].mine) b->cells[j].mark = FLAG;
+            b->left = 0;
+        }
+    }
+    return 1;
+}

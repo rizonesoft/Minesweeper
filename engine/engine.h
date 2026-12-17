@@ -1,5 +1,38 @@
 #pragma once
 #include <stdint.h>
 
-/* Replace this with the program's engine. */
 int32_t engine_version(void);
+
+typedef enum { EASY, MEDIUM, HARD } Difficulty;
+typedef enum { NONE, FLAG, QUESTION } Mark;
+typedef enum { READY, PLAYING, CLEARED, LOST } State;
+typedef enum { OPEN, MARK, CHORD } Move;
+typedef enum { COVERED, FLAGGED, UNCERTAIN, DIGIT, HIT, MINE, WRONG } Face;
+
+typedef struct { int32_t width, height, mines; } Level;
+typedef struct {
+    uint8_t mine, number, open, mark;
+    int32_t next; /* Intrusive queue during expansion. */
+} Cell;
+
+/* Caller owns the cells for the life of the board. Only board functions
+   mutate this state. Pass monotonic milliseconds, excluding no pauses. */
+typedef struct {
+    Cell *cells;
+    int32_t width, count, safe, left, hit;
+    State state;
+    int paused;
+    uint64_t elapsed, resumed;
+} Board;
+
+Level board_level(Difficulty difficulty);
+Level board_custom(int32_t width, int32_t height, int32_t mines);
+/* The supplied bitmap and destination must be disjoint. Generation and
+   player-facing size limits are separate from this low-level constructor. */
+int board_init(Board *b, int32_t width, int32_t height, Cell *cells, int32_t capacity,
+               const uint8_t *bitmap, int32_t length);
+int board_move(Board *b, int32_t index, Move move, int questions, uint64_t now);
+Face board_face(const Board *b, int32_t index);
+int board_pause(Board *b, int paused, uint64_t now);
+uint64_t board_elapsed(const Board *b, uint64_t now);
+int board_seconds(const Board *b, uint64_t now);
