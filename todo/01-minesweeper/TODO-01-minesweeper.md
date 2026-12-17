@@ -125,8 +125,13 @@ Order by single clue, overlapping pair then exact total, with row-major clues an
 > **Review:** `docs/reviews/d01-t01-s2.json`
 
 ## 3. Hexagon boards
+> **Started:** 2026-12-17T04:00:16Z
 
 The same game with six neighbours, through one neighbour table.
+
+**Corrected 2026-12-17:** Reciprocity and nearest centres alone accepted wrong shapes and gap clicks. Carry a checked shape through construction, moves, save and restore, and visible solver input. Compare exact sets on even and odd rows including corners against an independent distance model. Run both rule and solver suites on each shape and compare restored clues and continued play where the shapes differ.
+
+Share integer tile bounds between §12 drawing and hit testing. Use the approved point-up polygon including its boundary, two-unit gaps, half pitch on odd rows and no hit outside. Check a million points against independent polygon and nearest-centre oracles. §13 uses Left and Right on the same row, Up and Down in the same column (left diagonal from odd rows, right from even rows), Shift with Up or Down for the other diagonal. Stay put at a missing neighbour. Register geometry and tests in the game and engine test build as applicable, call the suites and plant separate topology, solver, restore, geometry and navigation faults.
 
 **Phase:** 1
 **Needs:** none
