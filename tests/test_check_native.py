@@ -143,6 +143,16 @@ class Native(unittest.TestCase):
         self.check("Ready", "--within", "Difficulty", fault="sibling", target="*", success=True)
         self.check("Ready", "--below-title", fault="sibling", target="*")
 
+    def test_full_scratch(self):
+        sys.path.insert(0, str(ROOT))
+        self.addCleanup(sys.path.pop, 0)
+        from tools import check_native
+        with contextlib.chdir(self.root), patch.dict(os.environ, FAULT="", TARGET="*"), \
+                patch.object(sys, "argv", [str(CHECK), "Ready", "Lost", "--program", str(Path(__file__).resolve())]), \
+                patch.object(Path, "write_text", side_effect=OSError("disk full")):
+            with self.assertRaisesRegex(SystemExit, "ready, lost: .*disk full"):
+                check_native.main()
+
     def test_tree(self):
         sys.path.insert(0, str(ROOT))
         self.addCleanup(sys.path.pop, 0)

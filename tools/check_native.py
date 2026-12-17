@@ -102,6 +102,13 @@ def main():
     for state in states:
         if state not in known:
             parser.error(f"unknown state {state}")
+    try:
+        return compare(args, states)
+    except OSError as error:
+        sys.exit(f"{', '.join(states)}: cannot complete comparison: {error}")
+
+
+def compare(args, states):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         layouts = {}
