@@ -78,3 +78,16 @@ void style_update(Style *style, const im_appearance *system, ThemeChoice choice)
                            im_brush_over(&style->palette, resources[j].brush, 0, IM_ONE, IM_ONE);
     }
 }
+
+void primary_fill(im_surface *surface, im_rect bounds, im_radii radii, const Style *style) {
+    const uint32_t *c = style->colour;
+    if (style->palette.theme == IM_CONTRAST) {
+        im_fill_argb(surface,bounds,radii,c[MS_primaryTop]);
+        return;
+    }
+    im_gradient_stop stops[] = {{0,c[MS_primaryTop]}, {IM_ONE,c[MS_primaryBottom]}};
+    im_linear_gradient gradient = {.end_y=IM_ONE, .stops=stops, .stop_count=2};
+    im_gradient_fill_rect_linear(surface,bounds,radii,&gradient);
+    im_stroke_edges_argb(surface,bounds,radii,0,surface->scale,0,0,c[MS_primaryEdge]);
+    im_stroke_edges_argb(surface,bounds,radii,0,0,0,surface->scale,c[MS_primaryShade]);
+}

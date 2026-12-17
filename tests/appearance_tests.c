@@ -115,6 +115,9 @@ int im_main(void) {
         system.transparency_enabled = false;
         style_update(&style,&system,FOLLOW_SYSTEM);
         for (int j = 0; j < MS_COUNT; j++) colours[j][i] = style.colour[j];
+        im_surface button = {.pixels=pixels, .width=16, .height=32, .stride=16, .palette=style.palette, .scale=IM_ONE};
+        primary_fill(&button,(im_rect){0,0,16*IM_ONE,32*IM_ONE},(im_radii){0},&style);
+        row(i == IM_CONTRAST ? "contrastprimary" : i ? "lightprimary" : "darkprimary",pixels,512);
         if (i == IM_CONTRAST) {
             style_update(&style,&system,FORCE_LIGHT);
             if (style.palette.theme != IM_CONTRAST) return 3;

@@ -81,6 +81,21 @@ class Appearance(unittest.TestCase):
     def test_manual_theme(self):
         self.assertEqual(self.rows["manual"], [0,2,0,1,2,1])
 
+    def test_primary(self):
+        for theme in ("dark", "light"):
+            pixels = self.rows[theme+"primary"]
+            self.assertEqual(len(pixels), 32*16)
+            for index, pixel in enumerate(pixels):
+                y = index // 16
+                for shift, start, end in ((16,255,255), (8,178,154), (0,103,61)):
+                    expected = start+(end-start)*(y+.5)/32
+                    if y == 0:
+                        expected += (255-expected)*64/255
+                    if y == 31:
+                        expected *= 1-46/255
+                    self.assertAlmostEqual((pixel >> shift)&255, expected, delta=1)
+        self.assertEqual(self.rows["contrastprimary"], [self.rows["button"][0]&0xffffff]*512)
+
     def test_surface(self):
         w, h = SIZE
         for theme, stops in (("dark", ("1f2936","1b232f","1a2434")), ("light", ("eef4fa","eaf0f7","e6eef8"))):
