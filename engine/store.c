@@ -16,6 +16,8 @@ int game_start(Game *g, Level l, int level, int shape, int practice, const uint8
     int mines = 0;
     for (int i = 0; i < n; i++) mines += map[i];
     if (mines != l.mines || !board_init(&g->board,(Shape)shape,l.width,l.height,g->cells,960,map,n)) return 0;
+    g->revision++;
+    g->entries = 0;
     g->level = level;
     g->practice = practice;
     return 1;
@@ -33,10 +35,18 @@ static void finish(Score *s, int win, uint32_t seconds) {
     s->seconds += seconds;
 }
 
+static int record(Game *g, const int16_t *indices, int count, Move move, int questions, uint64_t now);
+
 int game_move(Game *g, int index, Move move, uint64_t now) {
     if (!g || (unsigned)g->board.shape > HEXAGON || (unsigned)g->level > CUSTOM) return 0;
+    if (g->practice) {
+        if (index < 0 || index >= g->board.count) return 0;
+        int16_t one = (int16_t)index;
+        return record(g,&one,1,move,g->settings.questions,now);
+    }
     if (!board_move(&g->board,index,move,g->settings.questions,now)) return 0;
-    if (!g->practice && g->level != CUSTOM && g->board.state >= CLEARED) {
+    g->revision++;
+    if (g->level != CUSTOM && g->board.state >= CLEARED) {
         Score *shape = g->scores[g->board.shape];
         int won = g->board.state == CLEARED;
         uint32_t seconds = board_seconds(&g->board,now);
@@ -48,7 +58,8 @@ int game_move(Game *g, int index, Move move, uint64_t now) {
     return 1;
 }
 
-/* Version 2, little endian. Fixed header, eight scores, one byte per cell,
+/* Little endian. Fixed header, eight scores, optional practice log
+   (version 3, otherwise version 2), one byte per current cell,
    optional (nonzero tag, u16 length, payload) records and a trailing CRC. */
 enum { HEADER = 26, SCORE_BYTES = 28, FIXED = HEADER+8*SCORE_BYTES };
 
@@ -60,6 +71,100 @@ static uint64_t get(const uint8_t *p, int n) {
     uint64_t v = 0;
     while (n) v = (v << 8) | p[--n];
     return v;
+}
+
+/* Each entry has a 10-bit cell, two-bit move, question preference,
+   continuation bit and elapsed milliseconds immediately before the move. */
+enum { QUESTIONS = 4096, MORE = 8192 };
+
+static uint8_t pack(Cell c) {
+    return c.mine | (c.open << 1) | (c.mark << 2);
+}
+
+static int room(const Game *g, int add) {
+    int total = g->entries+add;
+    return total <= HISTORY_LIMIT &&
+           FIXED+2+2*g->board.count+total*ENTRY_SIZE+g->extra_length+4 <= SAVE_LIMIT;
+}
+
+int game_full(const Game *g) { return g && g->practice && !room(g,1); }
+
+int game_group(Game *g, const int16_t *indices, int count, Move move, uint64_t now) {
+    if (move != OPEN && move != MARK) return 0;
+    return record(g,indices,count,move,0,now);
+}
+
+static int record(Game *g, const int16_t *indices, int count, Move move, int questions, uint64_t now) {
+    if (!g || !g->practice || !indices || count < 1 || count > g->board.count ||
+        (unsigned)move > CHORD || (count > 1 && move == CHORD) || !room(g,count)) return 0;
+    Board next = g->board;
+    Cell cells[960];
+    next.cells = cells;
+    for (int i = 0; i < next.count; i++) cells[i] = g->cells[i];
+    uint64_t elapsed = board_elapsed(&next,now);
+    int used = 0;
+    for (int i = 0; i < count; i++) {
+        int at = indices[i];
+        if (at < 0 || at >= next.count || (i && at <= indices[i-1])) return 0;
+        if (i && move == OPEN && cells[at].open) continue;
+        if (!board_move(&next,at,move,questions,now)) return 0;
+        uint8_t *entry = g->log+next.count+(g->entries+used)*ENTRY_SIZE;
+        put(entry,at | (move << 10) | (questions ? QUESTIONS : 0) | (used ? MORE : 0),2);
+        put(entry+2,elapsed,8);
+        used++;
+    }
+    if (!g->entries) for (int i = 0; i < next.count; i++) g->log[i] = pack(g->cells[i]);
+    for (int i = 0; i < next.count; i++) g->cells[i] = cells[i];
+    next.cells = g->cells;
+    g->board = next;
+    g->entries += used;
+    g->revision++;
+    return 1;
+}
+
+/* Replay against the saved initial view. Old practice saves can begin
+   with an in-progress board. No process-relative timestamp is stored. */
+static int replay(Board *b, Cell *cells, Level l, Shape shape, const uint8_t *log, int entries) {
+    int n = l.width*l.height, playing = 0;
+    for (int i = 0; i < n; i++) playing |= log[i] & 2;
+    if (!board_restore(b,shape,cells,l,playing ? PLAYING : READY,0,log,n)) return 0;
+    if (playing) board_pause(b,0,0);
+    int previous = -1;
+    for (int i = 0; i < entries; i++) {
+        const uint8_t *p = log+n+i*ENTRY_SIZE;
+        int cmd = (int)get(p,2), index = cmd & 1023;
+        Move move = (Move)((cmd >> 10) & 3);
+        uint64_t time = get(p+2,8);
+        if (cmd >= 16384 || (unsigned)move > CHORD || (b->state == READY && time) ||
+            (i && time < get(p+2-ENTRY_SIZE,8)) || (cmd & MORE && (!i || (previous & 1023) >= index ||
+            move == CHORD || (previous & 7168) != (cmd & 7168) || time != get(p+2-ENTRY_SIZE,8)))) return 0;
+        if (!board_move(b,index,move,cmd & QUESTIONS,time)) return 0;
+        previous = cmd;
+    }
+    return 1;
+}
+
+int game_undo(Game *g, uint64_t now) {
+    if (!g || !g->practice || !g->entries || g->entries > HISTORY_LIMIT || g->board.paused) return 0;
+    Board *b = &g->board;
+    int end = g->entries;
+    const uint8_t *last;
+    do {
+        last = g->log+b->count+(--end)*ENTRY_SIZE;
+    } while (end && (get(last,2) & MORE));
+    Level l = {b->width,b->count/b->width,0};
+    for (int i = 0; i < b->count; i++) l.mines += b->cells[i].mine;
+    Board prior;
+    Cell cells[960];
+    if (!replay(&prior,cells,l,b->shape,g->log,end)) return 0;
+    for (int i = 0; i < b->count; i++) g->cells[i] = cells[i];
+    prior.cells = g->cells;
+    prior.elapsed = get(last+2,8);
+    prior.resumed = prior.state == PLAYING ? now : 0;
+    *b = prior;
+    g->entries = (uint16_t)end;
+    g->revision++;
+    return 1;
 }
 
 static int extensions(const uint8_t *p, int n) {
@@ -83,16 +188,22 @@ int game_encode(const Game *g, uint64_t now, uint8_t *p, int capacity) {
         g->board.width < 8 || g->board.width > 40 || g->board.count % g->board.width ||
         !settings_ok(g->settings) || !extensions(g->extra,g->extra_length)) return 0;
     const Board *b = &g->board;
-    int n = FIXED+b->count+g->extra_length+4;
+    if (g->entries && (!g->practice || !room(g,0))) return 0;
+    int offset = FIXED+(g->entries ? 2+b->count+ENTRY_SIZE*g->entries : 0);
+    int n = offset+b->count+g->extra_length+4;
     if (capacity < n) return 0;
-    p[0]='M'; p[1]='S'; p[2]='W'; p[3]='P'; p[4]=2;
+    p[0]='M'; p[1]='S'; p[2]='W'; p[3]='P'; p[4]=g->entries ? 3 : 2;
+    if (g->entries) {
+        put(p+FIXED,g->entries,2);
+        for (int i = FIXED+2; i < offset; i++) p[i] = g->log[i-FIXED-2];
+    }
     p[5]=g->level; p[6]=g->board.shape; p[7]=g->practice;
     p[8]=b->width; p[9]=b->count/b->width;
     int mines = 0;
     for (int i = 0; i < b->count; i++) {
         Cell c = b->cells[i];
         mines += c.mine;
-        p[FIXED+i] = c.mine | (c.open << 1) | (c.mark << 2);
+        p[offset+i] = pack(c);
     }
     put(p+10,mines,2);
     p[12]=b->state;
@@ -106,7 +217,7 @@ int game_encode(const Game *g, uint64_t now, uint8_t *p, int capacity) {
         put(p+at+8,r->streak,4); put(p+at+12,r->longest,4);
         put(p+at+16,r->best,4); put(p+at+20,r->seconds,8);
     }
-    for (int i = 0; i < g->extra_length; i++) p[FIXED+b->count+i] = g->extra[i];
+    for (int i = 0; i < g->extra_length; i++) p[offset+b->count+i] = g->extra[i];
     put(p+n-4,im_crc32(p,n-4),4);
     return n;
 }
@@ -120,7 +231,7 @@ static int valid_score(Score r) {
 
 Decode game_decode(Game *g, const uint8_t *p, int n) {
     if (!g || !p || n < 5 || p[0]!='M' || p[1]!='S' || p[2]!='W' || p[3]!='P') return SAVE_DAMAGED;
-    if (p[4] > 2 || n > SAVE_LIMIT) return SAVE_UNSUPPORTED;
+    if (p[4] > 3 || n > SAVE_LIMIT) return SAVE_UNSUPPORTED;
     if (!p[4] || n < FIXED+4 || im_crc32(p,n-4) != get(p+n-4,4)) return SAVE_DAMAGED;
     /* Version 1 used square adjacency even for shape 1. Protect these
        incompatible records instead of silently changing their clues. */
@@ -128,8 +239,21 @@ Decode game_decode(Game *g, const uint8_t *p, int n) {
     Level l = {p[8],p[9],(int)get(p+10,2)};
     Settings settings = {p[13],p[14],p[15],p[16],p[17]};
     if (!valid_size(l,p[5]) || p[6] > 1 || p[7] > 1 || !settings_ok(settings)) return SAVE_DAMAGED;
-    int count = l.width*l.height, extra = n-FIXED-count-4;
-    if (extra < 0 || !extensions(p+FIXED+count,extra)) return SAVE_DAMAGED;
+    int count = l.width*l.height, offset = FIXED, entries = 0;
+    if (p[4] == 3) {
+        entries = (int)get(p+FIXED,2);
+        if (!p[7] || entries < 1 || entries > HISTORY_LIMIT) return SAVE_DAMAGED;
+        offset += 2+count+ENTRY_SIZE*entries;
+        if (offset+count+4 > n) return SAVE_DAMAGED;
+        Board result;
+        Cell cells[960];
+        if (!replay(&result,cells,l,(Shape)p[6],p+FIXED+2,entries) || result.state != p[12]) return SAVE_DAMAGED;
+        for (int i = 0; i < count; i++) if (pack(cells[i]) != p[offset+i]) return SAVE_DAMAGED;
+        uint64_t last = get(p+offset-8,8), saved = get(p+18,8);
+        if (saved < last || (result.state >= CLEARED && saved != last)) return SAVE_DAMAGED;
+    }
+    int extra = n-offset-count-4;
+    if (extra < 0 || !extensions(p+offset+count,extra)) return SAVE_DAMAGED;
     Score scores[2][4];
     int at = HEADER;
     for (int s = 0; s < 2; s++) {
@@ -147,10 +271,13 @@ Decode game_decode(Game *g, const uint8_t *p, int n) {
             if (r.best && (!best || r.best < best)) best = r.best;
         }
     }
-    if (!board_restore(&g->board,(Shape)p[6],g->cells,l,(State)p[12],get(p+18,8),p+FIXED,count)) return SAVE_DAMAGED;
+    if (!board_restore(&g->board,(Shape)p[6],g->cells,l,(State)p[12],get(p+18,8),p+offset,count)) return SAVE_DAMAGED;
+    g->entries = (uint16_t)entries;
+    for (int i = FIXED+2; i < offset; i++) g->log[i-FIXED-2] = p[i];
+    g->revision++;
     g->level=p[5]; g->practice=p[7]; g->settings=settings;
     for (int s = 0; s < 2; s++) for (int k = 0; k < 4; k++) g->scores[s][k] = scores[s][k];
     g->extra_length = (uint16_t)extra;
-    for (int i = 0; i < extra; i++) g->extra[i] = p[FIXED+count+i];
+    for (int i = 0; i < extra; i++) g->extra[i] = p[offset+count+i];
     return SAVE_OK;
 }

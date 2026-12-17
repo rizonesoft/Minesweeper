@@ -34,3 +34,6 @@ typedef struct {
    outside the stack. Budget counts tentative cell assignments. A result
    other than DEDUCED has no targets, clues or rule. */
 ReasonResult reason(const Position *position, ReasonWork *work, uint32_t budget, Conclusion *out);
+
+/* Only after DEDUCED and for an unknown cell in that position. */
+int reason_certain_mine(const ReasonWork *work, int index);

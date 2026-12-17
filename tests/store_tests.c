@@ -82,7 +82,8 @@ int store_tests(void) {
     CHECK(loaded.cells[0].mark == QUESTION && loaded.board.left == 5);
     CHECK(board_pause(&loaded.board,0,1) && game_move(&loaded,0,MARK,2));
     CHECK(board_elapsed(&loaded.board,1001) == 4000);
-    CHECK(game_encode(&loaded,1001,bytes,sizeof bytes) == n);
+    CHECK(game_encode(&loaded,1001,bytes,sizeof bytes) == n+ENTRY_SIZE);
+    n += ENTRY_SIZE;
     CHECK(game_decode(&game,bytes,n) == SAVE_OK && game.extra_length == 4 && game.extra[3] == 212);
     for (int i = 0; i < n; i++) CHECK(game_decode(&loaded,bytes,i) == SAVE_DAMAGED);
     for (int i = 0; i < n; i++) {

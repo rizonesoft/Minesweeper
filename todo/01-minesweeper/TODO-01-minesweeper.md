@@ -198,10 +198,10 @@ Log one reversible group per successful practice action including flags, chords,
 1. Write `engine/practice.c`. Done when: a board is finished by hints alone.
 2. Cover it in `tests/engine_tests.c`. Done when: the checks fail on a planted fault.
 
-- [ ] Give the numbers to look at, then the reason, then the squares in `engine/practice.c`. Done when: 10,000 boards are finished by following hints alone. Cheaper substitute: the answer.
-- [ ] Write each reason in the words of the contract for its kind. Done when: each kind has its sentence and names the right numbers. Cheaper substitute: one sentence.
-- [ ] Detect flags that contradict the numbers. Done when: the contract warning is returned with no target, even when no individual wrong flag can be proved. Cheaper substitute: a hint built on it.
-- [ ] Take back every move, a lost game included. Done when: any 1,000 moves undone give the first board. Cheaper substitute: one step.
+- [x] Give the numbers to look at, then the reason, then the squares in `engine/practice.c`. Done when: 10,000 boards are finished by following hints alone. Cheaper substitute: the answer.
+- [x] Write each reason in the words of the contract for its kind. Done when: each kind has its sentence and names the right numbers. Cheaper substitute: one sentence.
+- [x] Detect flags that contradict the numbers. Done when: the contract warning is returned with no target, even when no individual wrong flag can be proved. Cheaper substitute: a hint built on it.
+- [x] Take back every move, a lost game included. Done when: any 1,000 moves undone give the first board. Cheaper substitute: one step.
 - [ ] Commit: `engine: hints and undo`
 
 **Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.

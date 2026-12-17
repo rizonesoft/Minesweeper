@@ -208,6 +208,7 @@ static int model(void) {
 
 int reason_tests(Shape shape);
 int hex_tests(void);
+int practice_tests(void);
 int store_tests(void);
 
 static int rules(void) {
@@ -224,5 +225,6 @@ static int rules(void) {
 int im_main(void) {
     int result = hex_tests();
     for (shape = SQUARE; !result && shape <= HEXAGON; shape++) result = rules();
-    return result ? result : store_tests();
+    if (!result) result = store_tests();
+    return result ? result : practice_tests();
 }

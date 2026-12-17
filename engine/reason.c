@@ -245,3 +245,7 @@ ReasonResult reason(const Position *p, ReasonWork *w, uint32_t budget, Conclusio
     }
     return DEDUCED;
 }
+
+int reason_certain_mine(const ReasonWork *work, int index) {
+    return work && index >= 0 && index < LIMIT && work->possible[index] == MINED;
+}
