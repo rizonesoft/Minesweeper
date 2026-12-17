@@ -143,10 +143,10 @@ Share integer tile bounds between §12 drawing and hit testing. Use the approved
 1. Write the table in `engine/board.c`. Done when: both shapes pass the same tests.
 2. Solve on it. Done when: the solver passes too.
 
-- [ ] Choose the neighbours by shape in one function in `engine/board.c`. Done when: every square of 1,000 boards is its neighbours' neighbour in both shapes. Cheaper substitute: a second engine.
-- [ ] Run every test of rules and solver on hexagons. Done when: all pass. Cheaper substitute: squares only.
-- [ ] Find the hexagon under a point in `engine/hex.c`, with rows shifted by half. Done when: a million points agree with the nearest centre. Cheaper substitute: the box around it.
-- [ ] Move by arrow keys to the neighbour a person expects. Done when: the table of all six ways and edges passes. Cheaper substitute: skipping every other.
+- [x] Choose the neighbours by shape in one function in `engine/board.c`. Done when: every square of 1,000 boards is its neighbours' neighbour in both shapes. Cheaper substitute: a second engine.
+- [x] Run every test of rules and solver on hexagons. Done when: all pass. Cheaper substitute: squares only.
+- [x] Find the hexagon under a point in `engine/hex.c`, with rows shifted by half. Done when: a million points agree with the nearest centre. Cheaper substitute: the box around it.
+- [x] Move by arrow keys to the neighbour a person expects. Done when: the table of all six ways and edges passes. Cheaper substitute: skipping every other.
 - [ ] Commit: `engine: hexagon boards`
 
 **Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.

@@ -4,6 +4,7 @@
 static ReasonWork work;
 static Conclusion step;
 static int8_t view[960];
+static Shape shape;
 static int seen[4][2];
 
 #define REQUIRE(x) do { if (!(x)) return (__LINE__ % 250)+1; } while (0)
@@ -11,7 +12,7 @@ static int seen[4][2];
 /* Reuse a populated result for every call, including every refusal. */
 static ReasonResult checked_reason(const Position *p, ReasonWork *w, uint32_t budget, Conclusion *out) {
     const int8_t sample[] = {0,UNKNOWN};
-    const Position seed = {2,1,0,sample,2};
+    const Position seed = {2,1,0,sample,2,shape};
     if (reason(&seed,w,10,out) != DEDUCED || !out->kind || !out->targets || !out->clues) return -1;
     ReasonResult result = reason(p,w,budget,out);
     if (result != DEDUCED && (out->kind != NO_RULE || out->targets || out->clues)) return -1;
@@ -21,6 +22,10 @@ static ReasonResult checked_reason(const Position *p, ReasonWork *w, uint32_t bu
 
 static int near(int i, int j, int width) {
     int dx = i%width-j%width, dy = i/width-j/width;
+    if (shape == HEXAGON) {
+        int x = 2*dx+(i/width%2)-(j/width%2);
+        return x*x+3*dy*dy == 4;
+    }
     return i != j && dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1;
 }
 
@@ -126,7 +131,7 @@ static int oracle(Position *p) {
 static int disconnected(void) {
     /* Two independent chains of the form a+b=b+c=1. A total of two
        mines forces both centres, three permits either allocation. */
-    Position p = {10,1,2,view,10};
+    Position p = {10,1,2,view,10,shape};
     for (int i = 0; i < 10; i++) view[i] = i%5 == 1 || i%5 == 3 ? 1 : UNKNOWN;
     REQUIRE(checked_reason(&p,&work,100,&step) == DEDUCED && step.kind == EXACT);
     REQUIRE(step.groups == 2 && step.targets == 4 && !step.mine && step.remaining == 2);
@@ -145,7 +150,7 @@ static int disconnected(void) {
     view[0] = view[5] = PLAYER_FLAG;
     REQUIRE(checked_reason(&p,&work,100,&step) == CONFLICT);
     /* All free squares, including more worlds than a 64-bit count holds. */
-    p = (Position){40,24,211,view,960};
+    p = (Position){40,24,211,view,960,shape};
     for (int i = 0; i < 960; i++) view[i] = UNKNOWN;
     REQUIRE(checked_reason(&p,&work,100,&step) == AMBIGUOUS);
     p.mines = 960;
@@ -154,51 +159,58 @@ static int disconnected(void) {
 }
 
 static int ordering(void) {
-    Position p = {4,2,1,view,8};
+    Position p = {4,2,1,view,8,shape};
     for (int i = 0; i < 8; i++) view[i] = UNKNOWN;
+    int right = shape == HEXAGON ? 6 : 2;
+    int subset = shape == HEXAGON ? 5 : 1;
     view[1] = 1;
-    view[2] = p.mines = 3;
+    view[right] = p.mines = 3;
     REQUIRE(checked_reason(&p,&work,1000,&step) == DEDUCED && step.kind == OVERLAP && !step.mine);
     REQUIRE(step.targets == 2 && step.target[0] == 0 && step.target[1] == 4);
-    view[2] = UNKNOWN;
-    view[0] = view[1] = p.mines = 1;
+    view[1] = view[right] = UNKNOWN;
+    view[0] = view[subset] = p.mines = 1;
     REQUIRE(checked_reason(&p,&work,1000,&step) == DEDUCED && step.kind == OVERLAP);
-    REQUIRE(step.clues == 2 && step.source[0] == 0 && step.source[1] == 1 && !step.mine);
+    REQUIRE(step.clues == 2 && step.source[0] == 0 && step.source[1] == subset && !step.mine);
     REQUIRE(step.targets == 2 && step.target[0] == 2 && step.target[1] == 6 && replay(&p,&step));
-    step.visible[1] = 2;
+    step.visible[subset] = 2;
     REQUIRE(!replay(&p,&step));
-    view[1] = p.mines = 3;
+    view[subset] = p.mines = 3;
     REQUIRE(checked_reason(&p,&work,1000,&step) == DEDUCED && step.kind == OVERLAP && step.mine);
     REQUIRE(step.targets == 2 && replay(&p,&step));
-    view[1] = p.mines = 1;
+    view[subset] = p.mines = 1;
     view[3] = 0;
     REQUIRE(checked_reason(&p,&work,1000,&step) == DEDUCED && step.kind == SINGLE && step.source[0] == 3);
     REQUIRE(replay(&p,&step));
-    view[0] = view[1] = p.mines = 0;
+    view[0] = view[subset] = p.mines = 0;
     REQUIRE(checked_reason(&p,&work,1000,&step) == DEDUCED && step.kind == SINGLE && step.source[0] == 0);
-    view[1] = p.mines = 4;
+    view[subset] = p.mines = 4;
     REQUIRE(checked_reason(&p,&work,1000,&step) == CONFLICT);
     return 0;
 }
 
-int reason_tests(void) {
+int reason_tests(Shape geometry) {
+    shape = geometry;
+    for (int k = SINGLE; k <= EXACT; k++) seen[k][0] = seen[k][1] = 0;
     int adjacent[8];
-    REQUIRE(!neighbours(0,1,0,adjacent) && !neighbours(1,1,-1,adjacent));
-    REQUIRE(!neighbours(2,3,0,adjacent) && !neighbours(2,4,4,adjacent));
-    Position border = {8,8,9,view,64};
+    REQUIRE(!neighbours(shape,0,1,0,adjacent) && !neighbours(shape,1,1,-1,adjacent));
+    REQUIRE(!neighbours(shape,2,3,0,adjacent) && !neighbours(shape,2,4,4,adjacent));
+    Position border = {8,8,9,view,64,shape};
     for (int i = 0; i < 64; i++) {
         int x = i%8;
         view[i] = x < 3 ? 0 : x == 3 ? (i == 3 || i == 59 ? 2 : 3) : x == 4 ? PROVEN : UNKNOWN;
     }
+    if (shape == HEXAGON) {
+        for (int i = 3; i < 64; i += 8) view[i] = i/8%2 ? (i == 59 ? 2 : 3) : 1;
+    }
     view[30] = 1;
     REQUIRE(checked_reason(&border,&work,1000,&step) == DEDUCED && step.kind == EXACT);
-    REQUIRE(step.clues == 1 && step.source[0] == 30 && step.remaining == 1 && step.targets == 15);
+    REQUIRE(step.clues == 1 && step.source[0] == 30 && step.remaining == 1 && step.targets == (shape == HEXAGON ? 17 : 15));
     view[7] = PLAYER_FLAG;
     REQUIRE(checked_reason(&border,&work,1000,&step) == CONFLICT);
     int failure = disconnected();
     if (!failure) failure = ordering();
     if (failure) return failure;
-    Position p = {3,1,1,view,3};
+    Position p = {3,1,1,view,3,shape};
     view[0] = PLAYER_FLAG; view[1] = 1; view[2] = UNSURE;
     REQUIRE(checked_reason(&p,&work,100,&step) == AMBIGUOUS);
     view[2] = PLAYER_FLAG;
@@ -219,13 +231,16 @@ int reason_tests(void) {
     p.mines = -1;
     REQUIRE(checked_reason(&p,&work,100,&step) == INVALID);
     p.mines = 1;
-    view[0] = 9;
+    p.shape = (Shape)2;
+    REQUIRE(checked_reason(&p,&work,100,&step) == INVALID);
+    p.shape = shape;
+    view[0] = shape == HEXAGON ? 7 : 9;
     REQUIRE(checked_reason(&p,&work,100,&step) == INVALID);
     p.width = INT32_MAX;
     REQUIRE(checked_reason(&p,&work,100,&step) == INVALID);
 
     /* Every partially revealed 3 by 2 game, including incompatible totals. */
-    p = (Position){3,2,0,view,6};
+    p = (Position){3,2,0,view,6,shape};
     for (unsigned m = 0; m < 64; m++) for (unsigned opened = 0; opened < 64; opened++) {
         if (opened & m) continue;
         for (int k = 0; k < 6; k++) view[k] = opened>>k&1 ? number(m,3,k) : UNKNOWN;
@@ -235,7 +250,7 @@ int reason_tests(void) {
         }
     }
     uint32_t seed = 19;
-    p = (Position){4,2,0,view,8};
+    p = (Position){4,2,0,view,8,shape};
     for (int trial = 0; trial < 100000; trial++) {
         seed = 1664525u*seed + 1013904223u;
         unsigned m = seed >> 24;

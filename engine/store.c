@@ -15,9 +15,8 @@ int game_start(Game *g, Level l, int level, int shape, int practice, const uint8
         !valid_size(l,level) || n != l.width*l.height) return 0;
     int mines = 0;
     for (int i = 0; i < n; i++) mines += map[i];
-    if (mines != l.mines || !board_init(&g->board,l.width,l.height,g->cells,960,map,n)) return 0;
+    if (mines != l.mines || !board_init(&g->board,(Shape)shape,l.width,l.height,g->cells,960,map,n)) return 0;
     g->level = level;
-    g->shape = shape;
     g->practice = practice;
     return 1;
 }
@@ -37,7 +36,7 @@ static void finish(Score *s, int win, uint32_t seconds) {
 int game_move(Game *g, int index, Move move, uint64_t now) {
     if (!board_move(&g->board,index,move,g->settings.questions,now)) return 0;
     if (!g->practice && g->level != CUSTOM && g->board.state >= CLEARED) {
-        Score *shape = g->scores[g->shape];
+        Score *shape = g->scores[g->board.shape];
         int won = g->board.state == CLEARED;
         uint32_t seconds = board_seconds(&g->board,now);
         if (shape[ALL_LEVELS].games < UINT32_MAX) {
@@ -86,7 +85,7 @@ int game_encode(const Game *g, uint64_t now, uint8_t *p, int capacity) {
     int n = FIXED+b->count+g->extra_length+4;
     if (capacity < n) return 0;
     p[0]='M'; p[1]='S'; p[2]='W'; p[3]='P'; p[4]=1;
-    p[5]=g->level; p[6]=g->shape; p[7]=g->practice;
+    p[5]=g->level; p[6]=g->board.shape; p[7]=g->practice;
     p[8]=b->width; p[9]=b->count/b->width;
     int mines = 0;
     for (int i = 0; i < b->count; i++) {
@@ -144,8 +143,8 @@ Decode game_decode(Game *g, const uint8_t *p, int n) {
             if (r.best && (!best || r.best < best)) best = r.best;
         }
     }
-    if (!board_restore(&g->board,g->cells,l,(State)p[12],get(p+18,8),p+FIXED,count)) return SAVE_DAMAGED;
-    g->level=p[5]; g->shape=p[6]; g->practice=p[7]; g->settings=settings;
+    if (!board_restore(&g->board,(Shape)p[6],g->cells,l,(State)p[12],get(p+18,8),p+FIXED,count)) return SAVE_DAMAGED;
+    g->level=p[5]; g->practice=p[7]; g->settings=settings;
     for (int s = 0; s < 2; s++) for (int k = 0; k < 4; k++) g->scores[s][k] = scores[s][k];
     g->extra_length = (uint16_t)extra;
     for (int i = 0; i < extra; i++) g->extra[i] = p[FIXED+count+i];

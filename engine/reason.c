@@ -197,14 +197,14 @@ ReasonResult reason(const Position *p, ReasonWork *w, uint32_t budget, Conclusio
     if (!out) return INVALID;
     out->kind = NO_RULE;
     out->targets = out->clues = out->mine = out->groups = out->remaining = out->total = 0;
-    if (!p || !p->visible || p->width < 1 || p->height < 1 || p->width > LIMIT/p->height) return INVALID;
+    if (!p || (unsigned)p->shape > HEXAGON || !p->visible || p->width < 1 || p->height < 1 || p->width > LIMIT/p->height) return INVALID;
     int n = p->width*p->height;
     if (!w || p->capacity < n) return NO_SPACE;
     if (p->mines < 0 || p->mines > n) return INVALID;
     int total = p->mines, covered = 0;
     for (int i = 0; i < n; i++) {
         int v = p->visible[i];
-        if (v < UNSURE || v > 8) return INVALID;
+        if (v < UNSURE || v > (p->shape == HEXAGON ? 6 : 8)) return INVALID;
         total -= v == PROVEN;
         covered += unknown(v);
         w->degree[i] = w->fact[i].count = 0;
@@ -214,7 +214,7 @@ ReasonResult reason(const Position *p, ReasonWork *w, uint32_t budget, Conclusio
     for (int i = 0; i < n; i++) if (p->visible[i] >= 0) {
         Fact *f = &w->fact[i];
         f->need = p->visible[i];
-        int around[8], count = neighbours(p->width,n,i,around);
+        int around[8], count = neighbours(p->shape,p->width,n,i,around);
         for (int j = 0; j < count; j++) {
             int k = around[j];
             f->need -= p->visible[k] == PROVEN;

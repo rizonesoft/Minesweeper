@@ -14,7 +14,7 @@ typedef struct {
     Cell cells[960];
     Settings settings;
     Score scores[2][4];
-    int level, shape, practice;
+    int level, practice;
     uint16_t extra_length;
     uint8_t extra[EXTRA_LIMIT];
 } Game;

@@ -14,22 +14,23 @@ Level board_custom(int32_t width, int32_t height, int32_t mines) {
     return (Level){w,h,clamp(mines,5,w*h*22/100)};
 }
 
-int neighbours(int width, int count, int i, int out[8]) {
-    if (!out || width <= 0 || width > count || count > 250000 || count % width || i < 0 || i >= count) return 0;
+int neighbours(Shape shape, int width, int count, int i, int out[8]) {
+    if ((unsigned)shape > HEXAGON || !out || width <= 0 || width > count || count > 250000 || count % width || i < 0 || i >= count) return 0;
     int x = i % width, n = 0;
     for (int dy = -1; dy <= 1; dy++) {
         int row = i + dy*width;
         if (row < 0 || row >= count) continue;
-        if (x) out[n++] = row-1;
+        int shifted = shape == HEXAGON && dy;
+        if (x && (!shifted || !(i/width%2))) out[n++] = row-1;
         if (dy) out[n++] = row;
-        if (x+1 < width) out[n++] = row+1;
+        if (x+1 < width && (!shifted || i/width%2)) out[n++] = row+1;
     }
     return n;
 }
 
-int board_init(Board *b, int32_t width, int32_t height, Cell *cells, int32_t capacity,
+int board_init(Board *b, Shape shape, int32_t width, int32_t height, Cell *cells, int32_t capacity,
                const uint8_t *bitmap, int32_t length) {
-    if (!b || !cells || !bitmap || width < 1 || height < 1 || width > 500 || height > 500) return 0;
+    if ((unsigned)shape > HEXAGON || !b || !cells || !bitmap || width < 1 || height < 1 || width > 500 || height > 500) return 0;
     int count = width*height, mines = 0;
     if (capacity < count || length != count) return 0;
     for (int i = 0; i < count; i++) {
@@ -37,9 +38,9 @@ int board_init(Board *b, int32_t width, int32_t height, Cell *cells, int32_t cap
         mines += bitmap[i];
     }
     if (mines == count) return 0;
-    *b = (Board){.cells=cells, .width=width, .count=count, .safe=count-mines, .left=mines, .hit=-1};
+    *b = (Board){.shape=shape, .cells=cells, .width=width, .count=count, .safe=count-mines, .left=mines, .hit=-1};
     for (int i = 0; i < count; i++) {
-        int near[8], n = neighbours(b->width,b->count,i,near);
+        int near[8], n = neighbours(b->shape,b->width,b->count,i,near);
         cells[i] = (Cell){.mine=bitmap[i]};
         for (int j = 0; j < n; j++) cells[i].number += bitmap[near[j]];
     }
@@ -96,7 +97,7 @@ static void reveal(Board *b, int i) {
         cells[at].next = 0;
         b->safe--;
         if (cells[at].number) continue;
-        int near[8], n = neighbours(b->width,b->count,at,near);
+        int near[8], n = neighbours(b->shape,b->width,b->count,at,near);
         for (int j = 0; j < n; j++) {
             Cell *c = cells+near[j];
             if (c->open || c->mark == FLAG) continue;
@@ -123,7 +124,7 @@ int board_move(Board *b, int32_t i, Move move, int questions, uint64_t now) {
         near[0] = i;
     } else if (move == CHORD && c->open && c->number) {
         int flags = 0;
-        n = neighbours(b->width,b->count,i,near);
+        n = neighbours(b->shape,b->width,b->count,i,near);
         for (int j = 0; j < n; j++) flags += b->cells[near[j]].mark == FLAG;
         if (flags != c->number) return 0;
     } else return 0;
@@ -149,7 +150,7 @@ int board_move(Board *b, int32_t i, Move move, int questions, uint64_t now) {
     return 1;
 }
 
-int board_restore(Board *b, Cell *cells, Level size, State state, uint64_t elapsed, const uint8_t *packed, int n) {
+int board_restore(Board *b, Shape shape, Cell *cells, Level size, State state, uint64_t elapsed, const uint8_t *packed, int n) {
     uint8_t map[960];
     if (!b || !packed || n < 1 || n > 960 || (unsigned)state > LOST) return 0;
     int opened = 0, hit = -1, mines = 0, flags = 0;
@@ -170,7 +171,7 @@ int board_restore(Board *b, Cell *cells, Level size, State state, uint64_t elaps
     if (size.mines != mines || (state == LOST) != (hit >= 0) ||
         (state == READY && (elapsed || opened)) || (state == PLAYING && !opened) ||
         (state == CLEARED) != (opened+mines == n)) return 0;
-    if (!board_init(b,size.width,size.height,cells,960,map,n)) return 0;
+    if (!board_init(b,shape,size.width,size.height,cells,960,map,n)) return 0;
     b->state = state;
     b->safe -= opened;
     b->left -= flags;

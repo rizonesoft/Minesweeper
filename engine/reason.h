@@ -1,5 +1,5 @@
 #pragma once
-#include <stdint.h>
+#include "engine.h"
 
 /* Only visible information crosses this boundary. PROVEN is a previously
    established mine, never a player's unsupported guess. */
@@ -8,6 +8,7 @@ typedef struct {
     int width, height, mines;
     const int8_t *visible; /* clue 0..8 or a mark above */
     int capacity;
+    Shape shape;
 } Position;
 
 typedef enum { INVALID, NO_SPACE, EXHAUSTED, CONFLICT, AMBIGUOUS, DEDUCED } ReasonResult;

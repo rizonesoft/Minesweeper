@@ -4,6 +4,7 @@
 static Cell cells[250000];
 static uint8_t mines[250000];
 static Board b;
+static Shape shape;
 
 static Board saved;
 static Cell saved_cells[250000];
@@ -14,7 +15,7 @@ static void snapshot(void) {
 }
 
 static int unchanged(void) {
-    if (saved.cells != b.cells || saved.width != b.width || saved.count != b.count ||
+    if (saved.cells != b.cells || saved.shape != b.shape || saved.width != b.width || saved.count != b.count ||
         saved.safe != b.safe || saved.left != b.left || saved.hit != b.hit || saved.state != b.state ||
         saved.paused != b.paused || saved.elapsed != b.elapsed || saved.resumed != b.resumed) return 0;
     for (int i = 0; i < b.count; i++) {
@@ -49,15 +50,15 @@ static int limits(void) {
             CHECK(l.width == x && l.height == y && l.mines == expected);
         }
     }
-    CHECK(board_init(&b,500,500,cells,250000,mines,250000));
+    CHECK(board_init(&b,shape,500,500,cells,250000,mines,250000));
     CHECK(move_checked(0,OPEN,0,0) && b.state == CLEARED && b.safe == 0);
     snapshot();
-    CHECK(!board_init(&b,500,500,cells,249999,mines,250000));
-    CHECK(!board_init(&b,500,500,cells,250000,mines,249999));
-    CHECK(!board_init(&b,INT32_MAX,INT32_MAX,cells,250000,mines,250000));
-    CHECK(!board_init(&b,0,4,cells,250000,mines,250000));
+    CHECK(!board_init(&b,shape,500,500,cells,249999,mines,250000));
+    CHECK(!board_init(&b,shape,500,500,cells,250000,mines,249999));
+    CHECK(!board_init(&b,shape,INT32_MAX,INT32_MAX,cells,250000,mines,250000));
+    CHECK(!board_init(&b,shape,0,4,cells,250000,mines,250000));
     mines[1] = 2;
-    CHECK(!board_init(&b,2,2,cells,4,mines,4));
+    CHECK(!board_init(&b,shape,2,2,cells,4,mines,4));
     CHECK(unchanged());
     mines[1] = 0;
     return 0;
@@ -67,12 +68,12 @@ static int marking(void) {
     const uint8_t next[2][3] = {{FLAG,NONE,FLAG},{FLAG,QUESTION,NONE}};
     mines[0] = 1;
     for (int questions = 0; questions < 2; questions++) for (int mark = 0; mark < 3; mark++) {
-        CHECK(board_init(&b,3,3,cells,9,mines,9));
+        CHECK(board_init(&b,shape,3,3,cells,9,mines,9));
         for (int i = 0; i < mark; i++) CHECK(move_checked(1,MARK,1,0));
         CHECK(move_checked(1,MARK,questions,0));
         CHECK(cells[1].mark == next[questions][mark]);
     }
-    CHECK(board_init(&b,3,3,cells,9,mines,9));
+    CHECK(board_init(&b,shape,3,3,cells,9,mines,9));
     CHECK(move_checked(1,MARK,1,0) && move_checked(8,OPEN,1,10));
     CHECK(b.safe == 1 && b.state == PLAYING && cells[1].mark == FLAG && !cells[1].open);
     CHECK(!move_checked(8,MARK,1,11) && !move_checked(8,CHORD,1,11));
@@ -91,7 +92,7 @@ static int examples(void) {
     const uint8_t mf[] = {1,2,30,41,47,50,52,58,65,66,68,71,80,91};
     for (int i = 0; i < 14; i++) mines[mf[i]] = 1;
     for (int win = 0; win < 2; win++) {
-        CHECK(board_init(&b,10,10,cells,100,mines,100));
+        CHECK(board_init(&b,shape,10,10,cells,100,mines,100));
         CHECK(board_seconds(&b,8000) == 0);
         CHECK(move_checked(44,OPEN,0,1000));
         for (int i = 0; i < 4; i++) CHECK(move_checked(mf[i],MARK,0,1100));
@@ -108,7 +109,7 @@ static int examples(void) {
         for (int i = 0; i < 100; i++) for (int m = OPEN; m <= CHORD; m++)
             CHECK(!move_checked(i,m,1,90000) && unchanged());
     }
-    CHECK(board_init(&b,10,10,cells,100,mines,100));
+    CHECK(board_init(&b,shape,10,10,cells,100,mines,100));
     for (int i = 0; i < 15; i++) CHECK(move_checked(i,MARK,1,0));
     CHECK(b.left == -1 && !move_checked(0,OPEN,1,1000));
     CHECK(move_checked(0,MARK,1,2000) && b.left == 0 && cells[0].mark == QUESTION);
@@ -120,13 +121,14 @@ static int examples(void) {
     CHECK(board_seconds(&b,2000000) == 999 && board_elapsed(&b,2000000) == 1994900);
     for (int i = 0; i < 100; i++) mines[i] = 0;
     mines[0] = 1;
+    if (shape == HEXAGON) { mines[0] = 0; mines[2] = 1; }
     for (int flag = 0; flag <= 1; flag++) {
-        CHECK(board_init(&b,3,3,cells,9,mines,9));
+        CHECK(board_init(&b,shape,3,3,cells,9,mines,9));
         CHECK(!move_checked(9,OPEN,0,1) && !move_checked(-1,OPEN,0,1));
         CHECK(move_checked(4,OPEN,0,1) && !move_checked(4,CHORD,0,1));
-        CHECK(move_checked(flag,MARK,0,1) && move_checked(4,CHORD,0,2));
+        CHECK(move_checked(shape == HEXAGON && !flag ? 2 : flag,MARK,0,1) && move_checked(4,CHORD,0,2));
         CHECK(b.state == (flag ? LOST : CLEARED));
-        if (flag) CHECK(b.hit == 0 && board_face(&b,1) == WRONG);
+        if (flag) CHECK(b.hit == (shape == HEXAGON ? 2 : 0) && board_face(&b,1) == WRONG);
     }
     return 0;
 }
@@ -140,6 +142,10 @@ static int pick(int n) {
 
 static int adjacent(int a, int c, int w) {
     int dx = a%w - c%w, dy = a/w - c/w;
+    if (shape == HEXAGON) {
+        int x = dx*2+(a/w%2)-(c/w%2);
+        return x*x+3*dy*dy == 4;
+    }
     return a != c && dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1;
 }
 
@@ -158,7 +164,7 @@ static int model(void) {
             mines[n-1] = 0;
             for (int i = 0; i < n; i++) for (int j = 0; j < n; j++)
                 if (adjacent(i,j,w)) number[i] += mines[j];
-            CHECK(board_init(&b,w,n/w,cells,64,mines,n));
+            CHECK(board_init(&b,shape,w,n/w,cells,64,mines,n));
             status = READY;
             hit = -1;
         }
@@ -200,15 +206,23 @@ static int model(void) {
     return 0;
 }
 
-int reason_tests(void);
+int reason_tests(Shape shape);
+int hex_tests(void);
 int store_tests(void);
 
-int im_main(void) {
+static int rules(void) {
+    for (int i = 0; i < 250000; i++) mines[i] = 0;
+    seed = 371;
     int result = limits();
     if (!result) result = marking();
     if (!result) result = examples();
     if (!result) result = model();
     if (result || corrupted) return result ? result : corrupted;
-    result = reason_tests();
+    return reason_tests(shape);
+}
+
+int im_main(void) {
+    int result = hex_tests();
+    for (shape = SQUARE; !result && shape <= HEXAGON; shape++) result = rules();
     return result ? result : store_tests();
 }
