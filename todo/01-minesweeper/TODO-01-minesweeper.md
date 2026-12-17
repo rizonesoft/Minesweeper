@@ -94,8 +94,13 @@ Squares, mines, numbers and moves, for any size.
 > **Review:** `docs/reviews/d01-t01-s1.json`
 
 ## 2. Reasoning solver
+> **Started:** 2026-12-17T03:31:15Z
 
 What a careful person can conclude, each step with the squares it comes from. It makes the boards and gives the hints.
+
+**Corrected 2026-12-17 after plan review:** Use `engine/reason.h` and the board neighbour function. Only immutable visible clues, proved mines, marks and total enter the solver, never the mine bitmap. A question is unknown. Check player flags for joint compatibility, but derive actions independently of those assumptions. Use caller storage for up to 960 cells. Return distinct invalid, contradiction, budget or capacity, ambiguous and proved results. Clear the conclusion on refusal. Bound enumeration by candidate assignments. Combine exact feasible counts across independent groups and free cells without counting placement multiplicities.
+
+Order by single clue, overlapping pair then exact total, with row-major clues and targets and safe before mine for one proof. Report full same-action targets, contributing clues and marks, total and component membership for exact proofs. Check each action and tier, replay the evidence, exhaust small boards against every compatible layout, vary hidden placements, and force exhaustion both before and during enumeration. Compile behavioural mutations for each rule, ordering, proof and refusal and observe assertion failures. See design/SPEC.md lines 98 to 110 and design/minesweeper.html lines 225 to 230.
 
 **Phase:** 1
 **Needs:** none
