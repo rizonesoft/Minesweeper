@@ -44,6 +44,8 @@ def capture():
     shutil.copy(ROOT / "design/frames" / frame.name, frame)
     if mode == "png":
         frame.write_bytes(frame.read_bytes()[:40])
+    elif mode == "trailer":
+        frame.write_bytes(frame.read_bytes()[:-12])
     elif mode == "oversize":
         image = Image.open(frame).convert("RGB")
         image.crop((0, 0, image.width + 1, image.height)).save(frame)
@@ -59,6 +61,13 @@ def capture():
     elif mode == "shift":
         for item in layout["items"][2:5]:
             item["box"][0] += 1
+    elif mode == "round":
+        layout["items"][13]["box"][0] -= .5
+        layout["items"][14]["box"][0] -= 1
+    elif mode == "half":
+        next(item for item in layout["items"] if item["name"] == "Game board")["box"][0] += .5
+    elif mode == "sibling":
+        layout["items"][7]["box"][0] += 1
     elif mode == "title":
         layout["items"][1]["text"] = "wrong"
     elif mode == "ink":
@@ -119,7 +128,20 @@ class Native(unittest.TestCase):
             self.check("Ready", *flags, fault="shift", target="*")
             self.check("Ready", *flags, fault="ink", target="*")
         for name in ("unknown", "symbol"):
-            self.check("Ready", "--within", name)
+            self.assertIn("ready:", self.check("Ready", "--within", name))
+
+    def test_trailer(self):
+        self.assertIn("ready-light", self.check("Ready", fault="trailer"))
+
+    def test_rounding(self):
+        self.check("Ready", "--within", "New game (F2)", fault="round", target="*")
+
+    def test_half_pixel(self):
+        self.check("Lost", "--within", "Game board", fault="half", target="*", success=True)
+
+    def test_sibling(self):
+        self.check("Ready", "--within", "Difficulty", fault="sibling", target="*", success=True)
+        self.check("Ready", "--below-title", fault="sibling", target="*")
 
     def test_tree(self):
         sys.path.insert(0, str(ROOT))

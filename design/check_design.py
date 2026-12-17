@@ -146,10 +146,10 @@ def has_box(item):
     return isinstance(box, list) and len(box) == 4 and all(isinstance(v, (int, float)) and np.isfinite(v) for v in box)
 
 
-def selected(layout, within):
+def selected(layout, within, state):
     found = [item for item in layout["items"] if item["name"] == within]
     if len(found) != 1:
-        raise SystemExit(f"check_design: {len(found)} elements are named {within!r}")
+        raise SystemExit(f"check_design: {state}: {len(found)} elements are named {within!r}")
     return found[0]["box"]
 
 
@@ -164,12 +164,12 @@ def save_difference(key, want, got):
     return path
 
 
-def part(frame, layout, below_title, within):
+def part(frame, layout, below_title, within, state, reference):
     """The frame and layout without the title bar, or of the inside of one element alone."""
     items, title = layout["items"], TITLE if below_title else 0
     left, top, right, bottom = 0, title, layout["size"][0], layout["size"][1]
     if within:
-        x, y, w, h = selected(layout, within)
+        x, y, w, h = selected(reference, within, state)
         left, top, right, bottom = round(x), round(y), round(x + w), round(y + h)
     inside = [{**item, "box": [item["box"][0] - left, item["box"][1] - top, *item["box"][2:]]} if has_box(item) else item for item in items
               if not has_box(item) or item["box"][0] >= left - 0.5 and item["box"][1] >= top - 0.5
@@ -298,8 +298,8 @@ def main():
             continue
         frame, drawn, layout = references[key], got[key], want[state]
         if some and frame.shape == drawn.shape:
-            drawn, _ = part(drawn, layout, args.below_title, args.within)
-            frame, layout = part(frame, layout, args.below_title, args.within)
+            drawn, _ = part(drawn, layout, args.below_title, args.within, state, layout)
+            frame, layout = part(frame, layout, args.below_title, args.within, state, layout)
         fault = compare_frame(frame, drawn, layout, system)
         if fault:
             faults.append(f"{key}: {fault}")
@@ -313,12 +313,12 @@ def main():
             first, second = want[state], layouts.get(state)
             if some and second and first["size"] == second["size"]:
                 if args.within:
-                    expected, actual = (selected(one, args.within) for one in (first, second))
+                    expected, actual = (selected(one, args.within, state) for one in (first, second))
                     if max(abs(a - b) for a, b in zip(expected, actual, strict=True)) > 0.5:
                         faults.append(f"{state}: {args.within!r} is at {actual}, not {expected}")
                         continue
                 blank = references[f"{state}-{THEMES[0]}"]
-                first, second = (part(blank, one, args.below_title, args.within)[1] for one in (first, second))
+                first, second = (part(blank, one, args.below_title, args.within, state, first)[1] for one in (first, second))
             fault = compare_layout(first, second, state)
             if fault:
                 faults.append(f"{state}: {fault}")

@@ -34,36 +34,41 @@ def run_tree(command, timeout):
             raise subprocess.CalledProcessError(status, command)
 
 
-# A WSL process group cannot kill a Windows child. Wait on its Windows PID.
-WINDOWS = r"""
-$ErrorActionPreference = 'Stop'
-$info = New-Object Diagnostics.ProcessStartInfo
-$info.FileName = $program
-$info.UseShellExecute = $false
-$info.Arguments = '--design-state ' + $state + ' --theme ' + $theme + ' --out "' + $folder + '"'
-$p = [Diagnostics.Process]::Start($info)
-if (!$p.WaitForExit(30000)) {
-    & "$env:SystemRoot\System32\taskkill.exe" /F /T /PID $p.Id
-    if ($LASTEXITCODE) { throw 'taskkill failed after timeout' }
-    throw 'timed out after 30 seconds'
-}
-exit $p.ExitCode
-"""
+def windows_capture(program, state, theme, folder):
+    def windows(path):
+        return subprocess.check_output(["wslpath", "-w", path], text=True).strip()
+
+    python = os.environ.get("WINDOWS_PYTHON") or shutil.which("python.exe")
+    launcher = [python] if python else [shutil.which("py.exe") or "/mnt/c/Windows/py.exe", "-3"]
+    helper = Path(__file__).with_name("windows_capture.py")
+    command = [*launcher, windows(helper), str(TIMEOUT), windows(program),
+               "--design-state", state, "--theme", theme, "--out", windows(folder)]
+    # EOF on the private pipe tells the Windows job owner that WSL went away.
+    with subprocess.Popen(command, stdin=subprocess.PIPE) as process:
+        try:
+            code = process.wait()
+        finally:
+            process.stdin.close()
+        if code == 124:
+            raise subprocess.TimeoutExpired(program, TIMEOUT)
+        if code:
+            raise subprocess.CalledProcessError(code, command)
 
 
 def capture(program, state, theme, folder):
     if program.suffix.lower() == ".exe":
-        shell = shutil.which("powershell.exe") or "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
-        values = dict(state=state, theme=theme)
-        for name, path in (("program", program), ("folder", folder)):
-            values[name] = subprocess.check_output(["wslpath", "-w", path], text=True).strip()
-        setup = "".join(f"${key}='" + value.replace("'", "''") + "'\n" for key, value in values.items())
-        subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", setup + WINDOWS], check=True)
+        windows_capture(program, state, theme, folder)
     else:
         command = [sys.executable, program] if program.suffix == ".py" else [program]
         run_tree([*command, "--design-state", state, "--theme", theme, "--out", folder], TIMEOUT)
     key = f"{state}-{theme}"
     frame = folder / f"{key}.png"
+    with frame.open("rb") as stream:
+        stream.seek(-12, os.SEEK_END)
+        if stream.read() != b"\0\0\0\0IEND\xaeB`\x82":
+            raise ValueError("incomplete PNG trailer")
+    with design.Image.open(frame, formats=["PNG"]) as image:
+        image.verify()
     with design.Image.open(frame) as image:
         image.load()
     layout = json.loads((folder / "layout.json").read_text(encoding="utf-8"))
@@ -112,7 +117,7 @@ def main():
                 layouts[state] = join(*pair)
             except subprocess.CalledProcessError as error:
                 sys.exit(f"{key}: capture exited with status {error.returncode}")
-            except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError) as error:
+            except (OSError, SyntaxError, subprocess.SubprocessError, KeyError, TypeError, ValueError) as error:
                 sys.exit(f"{key}: {error}")
         (root / "layout.json").write_text(json.dumps(layouts), encoding="utf-8")
         command = [sys.executable, design.__file__, "--candidate", root, "--states", *states]

@@ -219,7 +219,7 @@ The design is in `design/`. This is the tool that will judge the built program. 
 2. Assert exact calls for all 14 states by default and for a subset, reject unknown states, omit one theme and corrupt the last requested state.
 3. Check the original selected box in `design/check_design.py` before rebasing a subtree. Reject a one pixel translation even with identical frames.
 4. Reject a failed exit with complete output, truncated PNG or JSON and missing output on retry.
-5. Default to `build/linux/Minesweeper.exe`, allow `--program` for fixtures, convert paths with wslpath and kill the Windows tree with taskkill or the local process group on timeout. Test a sleeping descendant and the deadline.
+5. Default to `build/linux/Minesweeper.exe`, allow `--program` for fixtures, convert paths with wslpath and kill the Windows tree with a kill-on-close job or the local process group on timeout. Test a sleeping descendant and the deadline.
 6. Reopen retained state and theme difference PNGs and verify changed pixels. Report layout errors by name, missing captures without a fabricated image and image write failures with their cause.
 7. Section 9 proves Windows capture, tree termination and grey smoothing.
 8. Test both partial modes against included and excluded changes, absent and ambiguous targets.
