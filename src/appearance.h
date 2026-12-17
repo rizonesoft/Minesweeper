@@ -6,6 +6,10 @@ typedef struct { im_font light, regular, semibold, bold; } Faces;
 bool faces_init(Faces *faces);
 const im_font *face_for(const Faces *faces, int weight);
 
+/* Centre changing digits in one slot without stretching their outlines. */
+im_fixed digit_slot(const im_font *face, im_fixed size);
+uint32_t surface_sample(const im_gradient_stop stops[3], int w, int h, int x, int y);
+
 typedef enum { FOLLOW_SYSTEM, FORCE_LIGHT, FORCE_DARK } ThemeChoice;
 typedef enum {
     MS_dialogtop,

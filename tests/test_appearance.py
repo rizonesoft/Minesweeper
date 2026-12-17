@@ -1,4 +1,5 @@
 """Compare the Windows renderer with the approved page and its resource tables."""
+import hashlib
 import json
 import math
 import os
@@ -23,15 +24,25 @@ def argb(css):
     return int((css[6:] or "ff") + css[:6], 16)
 
 
+def font_source():
+    page = (ROOT / "design/minesweeper.html").read_bytes()
+    return hashlib.sha256(b"".join(re.findall(rb"@font-face\{[^}]+\}", page))).hexdigest()
+
+
+COLOUR = re.compile(r"(?i)(?:0x|#)[0-9a-f]{6,8}[ul]*\b")
+
+
 class Appearance(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.rows = render()
 
     def test_resources(self):
+        for literal in ("0xff123456u", "0x123456UL"):
+            self.assertRegex(literal, COLOUR)
         for path in (ROOT / "src").rglob("*"):
             if path.suffix in (".c", ".h") and path.name != "colours.c":
-                self.assertNotRegex(path.read_text(encoding="utf-8"), r"(?i)(?:0x|#)[0-9a-f]{6,8}\b", str(path))
+                self.assertNotRegex(path.read_text(encoding="utf-8"), COLOUR, str(path))
         entries = re.findall(r"^\| `(\w+)`[^\n]*?`#(\w+)`\s*\| `#(\w+)`", SPEC, re.M)
         self.assertGreaterEqual(len(entries), 39)
         for role, dark, light in entries:
@@ -39,9 +50,36 @@ class Appearance(unittest.TestCase):
         for role, colour in zip(("primaryTop", "primaryBottom", "primaryText"), ("ffb267", "ff9a3d", "231504")):
             self.assertEqual(self.rows[role][:2], [argb(colour)]*2)
         self.assertEqual(self.rows["boardFlag"][:2], [argb("ffa252"), argb("a83f00")])
-        for role, system in (("cyan", "highlight"), ("key", "button"), ("one", "text"),
-                             ("open", "window"), ("TextFillColorDisabled", "grey")):
-            self.assertEqual(self.rows[role][2], self.rows[system][0], role)
+        for role, pair in {
+            "tileEdge": ("ffffff38", "ffffffb0"), "opaqueFlyout": ("2b323c", "f9fbfd"),
+            "primaryEdge": ("ffffff40",)*2, "primaryShade": ("0000002e",)*2,
+            "hit": ("c42b1c",)*2, "hitText": ("ffffff",)*2, "toggleKnob": ("0b2733",)*2,
+            "surfaceTop": ("1f2936","eef4fa"), "surfaceMiddle": ("1b232f","eaf0f7"),
+            "surfaceBottom": ("1a2434","e6eef8"),
+        }.items():
+            self.assertEqual(self.rows[role][:2], list(map(argb,pair)), role)
+        groups = {
+            "button": "primaryTop primaryBottom key key2 t1 t2 ControlFillColorDefault ControlFillColorSecondary ControlFillColorTertiary ControlAltFillColorSecondary",
+            "buttonText": "primaryText primaryEdge primaryShade shade tileEdge",
+            "highlight": "cyan orange hot hit SubtleFillColorSecondary SubtleFillColorTertiary",
+            "highlightText": "hitText toggleKnob",
+            "grey": "TextFillColorDisabled",
+            "window": "dialogtop flyout base open surfaceTop surfaceMiddle surfaceBottom opaqueFlyout SolidBackgroundFillColorBase CardBackgroundFillColorDefault SmokeFillColorDefault",
+            "text": "frame line flag boardFlag one two three four TextFillColorPrimary TextFillColorSecondary TextFillColorTertiary ControlStrokeColorDefault ControlStrokeColorSecondary ControlStrongStrokeColorDefault CardStrokeColorDefault DividerStrokeColorDefault SurfaceStrokeColorFlyout SurfaceStrokeColorDefault",
+        }
+        for system, roles in groups.items():
+            for role in roles.split():
+                self.assertEqual(self.rows[role][2], self.rows[system][0], role)
+
+    def test_changing_digits(self):
+        for weight in (300,400,600,700,900):
+            self.assertEqual(self.rows["digits"+str(weight)], [max(self.rows[str(weight)][16:26])])
+
+    def test_large_gradient(self):
+        self.assertEqual(self.rows["corners"], [argb("1f2936"), argb("1a2434")])
+
+    def test_manual_theme(self):
+        self.assertEqual(self.rows["manual"], [0,2,0,1,2,1])
 
     def test_surface(self):
         w, h = SIZE
@@ -82,7 +120,18 @@ class Appearance(unittest.TestCase):
                 self.assertEqual(len(set(widths[16:26])), 1)
         self.assertEqual(self.rows["900"], self.rows["700"])
 
-    @unittest.skipIf(os.name == "nt", "browser reference is measured in WSL")
+    def test_reference_advances(self):
+        # Reuse the recorded Chromium measurements when the Windows proof
+        # runs without Playwright. Check the embedded page fonts have not moved.
+        reference = json.loads(Path(__file__).with_name("selenium-advances.json").read_text())
+        self.assertEqual(reference["source"], font_source())
+        for weight in (300,400,600,700,900):
+            for char, advance in reference[str(weight)].items():
+                index = ("".join(map(chr, range(32,127))) + "·×…").index(char)
+                actual = self.rows[str(weight)][index]*24/65536
+                self.assertAlmostEqual(actual, advance, delta=.25, msg=(weight,char))
+
+    @unittest.skipIf(os.name == "nt", "live browser measurements run in WSL")
     def test_page_advances(self):
         from playwright.sync_api import sync_playwright
         items = [item for state in LAYOUT.values() for item in state["items"] if item.get("text")]

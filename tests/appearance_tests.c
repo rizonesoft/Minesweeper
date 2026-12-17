@@ -92,6 +92,10 @@ int im_main(void) {
             number(im_font_scale_units(face,metrics.advance_width,IM_ONE));
         }
         im_add(&output,"\n");
+        im_add(&output,"digits");
+        im_add_number(&output,weights[i],1);
+        number(digit_slot(face,IM_ONE));
+        im_add(&output,"\n");
     }
 
     im_appearance system;
@@ -101,6 +105,8 @@ int im_main(void) {
     row("highlight", &system.palette.slot[IM_SLOT_COLOR_HIGHLIGHT],1);
     row("text", &system.palette.slot[IM_SLOT_COLOR_WINDOW_TEXT],1);
     row("button", &system.palette.slot[IM_SLOT_COLOR_BUTTON_FACE],1);
+    row("buttonText", &system.palette.slot[IM_SLOT_COLOR_BUTTON_TEXT],1);
+    row("highlightText", &system.palette.slot[IM_SLOT_COLOR_HIGHLIGHT_TEXT],1);
     row("grey", &system.palette.slot[IM_SLOT_COLOR_GRAY_TEXT],1);
     Style style;
     uint32_t colours[MS_COUNT][3];
@@ -129,6 +135,17 @@ int im_main(void) {
     if (style.palette.theme != IM_LIGHT || style.palette.slot[IM_SLOT_ACCENT] != system.palette.slot[IM_SLOT_ACCENT] ||
         style.colour[MS_cyan] != colours[MS_cyan][IM_LIGHT]) return 4;
     for (int j = 0; j < MS_COUNT; j++) row(names[j],colours[j],3);
+    uint32_t manual[6];
+    for (int i = 0; i < 6; i++) {
+        system.palette.theme = i%3 == 1 ? IM_CONTRAST : i < 3 ? IM_LIGHT : IM_DARK;
+        style_update(&style,&system,i < 3 ? FORCE_DARK : FORCE_LIGHT);
+        manual[i] = style.palette.theme;
+    }
+    row("manual",manual,6);
+    im_gradient_stop stops[] = {{0,colours[MS_surfaceTop][0]}, {IM_ONE*55/100,colours[MS_surfaceMiddle][0]},
+                                {IM_ONE,colours[MS_surfaceBottom][0]}};
+    uint32_t ends[] = {surface_sample(stops,30000,30000,0,0),surface_sample(stops,30000,30000,29999,29999)};
+    row("corners",ends,2);
     bool ok = !output.failed && im_print(output.data);
     im_text_free(&output);
     return ok ? 0 : 5;

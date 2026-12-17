@@ -26,3 +26,14 @@ const im_font *face_for(const Faces *faces, int weight) {
     if (weight <= 600) return &faces->semibold;
     return &faces->bold;
 }
+
+im_fixed digit_slot(const im_font *face, im_fixed size) {
+    int width = 0;
+    for (int digit = '0'; digit <= '9'; digit++) {
+        im_glyph_metrics metrics;
+        uint16_t glyph = im_font_glyph_index(face,digit);
+        if (!glyph || !im_font_glyph_metrics(face,glyph,&metrics)) return 0;
+        if (metrics.advance_width > width) width = metrics.advance_width;
+    }
+    return im_font_scale_units(face,width,size);
+}
