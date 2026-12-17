@@ -38,7 +38,7 @@ title: "TODO-01 -- Minesweeper"
 | 4 | §4 | Boards that never need a guess | §2, §3 | [ ] |
 | 5 | §5 | Practice: hints and undo | §2 | [ ] |
 | 6 | §6 | Statistics and the kept game | §1 | [ ] |
-| 7 | §7 | Native frames and layouts against the design | -- | [ ] |
+| 7 | §7 | Native frames and layouts against the design | -- | [x] |
 | 8 | §8 | Selenium UI and the colours of the contract | §7 | [ ] |
 | 9 | §9 | Window, first row and pages | §7, §8, §4 | [ ] |
 | 10 | §10 | Windows 11 title bar | §9 | [ ] |
@@ -234,9 +234,12 @@ The design is in `design/`. This is the tool that will judge the built program. 
 - [x] Stop a run that hangs, with its children, after 30 seconds. Done when: a stand-in that sleeps is reported by state and leaves no process. Cheaper substitute: waiting.
 - [x] Refuse what is missing or wrong. Done when: a missing state, a wrong size, an element moved by a pixel, an erased text and a colour three steps off each fail by name in `tests/test_check_native.py`. Cheaper substitute: a score.
 - [x] Write the difference picture of a failed state to the scratch folder. Done when: its path is in the output. Cheaper substitute: a plain no.
-- [ ] Commit: `tools: native frames and layouts against the design`
+- [x] Commit: `tools: native frames and layouts against the design`
 
 **Test checkpoint:** `python3 design/check_design.py` prints that all frames and layouts match, and `python3 -m unittest tests.test_check_native` passes.
+
+> **Verified:** 2026-12-17 | §7 | 751ad601f66b61c59123d0015156fba68280c567
+> **Review:** `docs/reviews/d01-t01-s7.json`
 
 ## 8. Selenium UI and the colours of the contract
 
