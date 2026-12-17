@@ -140,7 +140,13 @@ static int custom(void) {
     return verify(l,CUSTOM,SQUARE,12);
 }
 
+static int in_time(int level, int64_t ns) {
+    return ns > 0 && (level == CUSTOM ? ns <= 2000000000 : ns < 100000000);
+}
+
 int make_tests(void) {
+    CHECK(in_time(HARD,99999999) && !in_time(HARD,100000000));
+    CHECK(in_time(CUSTOM,2000000000) && !in_time(CUSTOM,2000000001));
     const uint32_t vectors[2][3] = {{3697058835u,3412930413u,595753348u},{3986255129u,272697401u,3288722824u}};
     for (int shape = 0; shape < 2; shape++) {
         int result = openings(shape);
@@ -191,45 +197,60 @@ int make_tests(void) {
 #include <impossible/text.h>
 
 /* Timings belong to the host test, never to seeded generation. */
+static int measure(int shape, int level, int allowance) {
+    Level l = level == CUSTOM ? board_custom(40,24,211) : board_level(level);
+    int64_t samples[100];
+    int full = 0, offers = 0, recovered = 0;
+    for (int seed = 0; seed < 100; seed++) {
+        int first = seed*97%(l.width*l.height);
+        int64_t start = im_clock_monotonic_ns();
+        Made result = make_board(&work,&layout,960,l,level,shape,first,seed,allowance);
+        int64_t elapsed = im_clock_monotonic_ns()-start;
+        CHECK(elapsed > 0 && result != BAD_REQUEST);
+        recovered += work.recovery;
+        full += result == MADE;
+        offers += result == OFFER;
+        if (result == MADE || result == OFFER) {
+            Level expected = l;
+            expected.mines -= work.reduced;
+            CHECK((result == MADE) == (work.reduced == 0));
+            CHECK(!verify(expected,level,shape,first));
+        } else CHECK(level == CUSTOM && work.attempts == MAKE_LIMIT);
+        int j = seed;
+        while (j > 0 && samples[j-1] > elapsed) { samples[j] = samples[j-1]; j--; }
+        samples[j] = elapsed;
+    }
+    im_text line = {0};
+    im_add(&line,shape == HEXAGON ? "hex " : "square ");
+    im_add_number(&line,level,1);
+    im_add(&line," attempts ");
+    im_add_number(&line,allowance,1);
+    im_add(&line," recovered ");
+    im_add_number(&line,recovered,1);
+    im_add(&line," made ");
+    im_add_number(&line,full,1);
+    im_add(&line," offered ");
+    im_add_number(&line,offers,1);
+    im_add(&line," p99 / worst us ");
+    im_add_number(&line,samples[98]/1000,1);
+    im_add(&line," / ");
+    im_add_number(&line,samples[99]/1000,1);
+    im_add(&line,"\n");
+    int ok = !line.failed && im_print(line.data);
+    im_text_free(&line);
+    CHECK(ok && full >= (level == CUSTOM ? 1 : 100) && full+offers == 100);
+    if (!allowance) CHECK(recovered == 100);
+    if (allowance == 1) CHECK(recovered > 0);
+    CHECK(in_time(level,samples[98]));
+    return 0;
+}
+
 int make_timings(void) {
     for (int shape = 0; shape < 2; shape++) for (int level = EASY; level <= CUSTOM; level++) {
-        Level l = level == CUSTOM ? board_custom(40,24,211) : board_level(level);
-        int64_t samples[100];
-        int full = 0, offers = 0;
-        for (int seed = 0; seed < 100; seed++) {
-            int first = seed*97%(l.width*l.height);
-            int64_t start = im_clock_monotonic_ns();
-            Made result = make_board(&work,&layout,960,l,level,shape,first,seed,MAKE_LIMIT);
-            int64_t elapsed = im_clock_monotonic_ns()-start;
-            CHECK(elapsed > 0 && result != BAD_REQUEST);
-            full += result == MADE;
-            offers += result == OFFER;
-            if (result == MADE || result == OFFER) {
-                Level expected = l;
-                expected.mines -= work.reduced;
-                CHECK((result == MADE) == (work.reduced == 0));
-                CHECK(!verify(expected,level,shape,first));
-            } else CHECK(level == CUSTOM && work.attempts == MAKE_LIMIT);
-            int j = seed;
-            while (j > 0 && samples[j-1] > elapsed) { samples[j] = samples[j-1]; j--; }
-            samples[j] = elapsed;
-        }
-        im_text line = {0};
-        im_add(&line,shape == HEXAGON ? "hex " : "square ");
-        im_add_number(&line,level,1);
-        im_add(&line," made ");
-        im_add_number(&line,full,1);
-        im_add(&line," offered ");
-        im_add_number(&line,offers,1);
-        im_add(&line," p99 / worst us ");
-        im_add_number(&line,samples[98]/1000,1);
-        im_add(&line," / ");
-        im_add_number(&line,samples[99]/1000,1);
-        im_add(&line,"\n");
-        int ok = !line.failed && im_print(line.data);
-        im_text_free(&line);
-        CHECK(ok && full >= (level == CUSTOM ? 1 : 100) && full+offers == 100);
-        CHECK(samples[98] < (level == CUSTOM ? 2000000000 : 100000000));
+        int result = measure(shape,level,MAKE_LIMIT);
+        if (!result && level != CUSTOM) result = measure(shape,level,0);
+        if (!result && level != CUSTOM) result = measure(shape,level,1);
+        if (result) return result;
     }
     return 0;
 }
