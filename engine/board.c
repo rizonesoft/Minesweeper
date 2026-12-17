@@ -148,3 +148,38 @@ int board_move(Board *b, int32_t i, Move move, int questions, uint64_t now) {
     }
     return 1;
 }
+
+int board_restore(Board *b, Cell *cells, Level size, State state, uint64_t elapsed, const uint8_t *packed, int n) {
+    uint8_t map[960];
+    if (!b || !packed || n < 1 || n > 960 || (unsigned)state > LOST) return 0;
+    int opened = 0, hit = -1, mines = 0, flags = 0;
+    for (int i = 0; i < n; i++) {
+        int v = packed[i], mark = v >> 2;
+        if (mark > QUESTION || ((v & 2) && mark)) return 0;
+        map[i] = v & 1;
+        mines += map[i];
+        flags += mark == FLAG;
+        if (state == CLEARED && map[i] && mark != FLAG) return 0;
+        if (v & 2) {
+            if (map[i]) {
+                if (hit >= 0) return 0;
+                hit = i;
+            } else opened++;
+        }
+    }
+    if (size.mines != mines || (state == LOST) != (hit >= 0) ||
+        (state == READY && (elapsed || opened)) || (state == PLAYING && !opened) ||
+        (state == CLEARED) != (opened+mines == n)) return 0;
+    if (!board_init(b,size.width,size.height,cells,960,map,n)) return 0;
+    b->state = state;
+    b->safe -= opened;
+    b->left -= flags;
+    b->hit = hit;
+    b->paused = state == PLAYING;
+    b->elapsed = elapsed;
+    for (int i = 0; i < n; i++) {
+        cells[i].open = (packed[i] >> 1) & 1;
+        cells[i].mark = packed[i] >> 2;
+    }
+    return 1;
+}

@@ -37,3 +37,7 @@ int board_pause(Board *b, int paused, uint64_t now);
 uint64_t board_elapsed(const Board *b, uint64_t now);
 int board_seconds(const Board *b, uint64_t now);
 int neighbours(int width, int count, int i, int out[8]);
+
+/* Rebuild from compact cells (bit 0 mine, bit 1 open, bits 2 and 3 mark).
+   As with board_init, the caller supplies disjoint storage. */
+int board_restore(Board *b, Cell *cells, Level size, State state, uint64_t elapsed, const uint8_t *packed, int n);

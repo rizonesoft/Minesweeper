@@ -201,6 +201,7 @@ static int model(void) {
 }
 
 int reason_tests(void);
+int store_tests(void);
 
 int im_main(void) {
     int result = limits();
@@ -208,5 +209,6 @@ int im_main(void) {
     if (!result) result = examples();
     if (!result) result = model();
     if (result || corrupted) return result ? result : corrupted;
-    return reason_tests();
+    result = reason_tests();
+    return result ? result : store_tests();
 }
