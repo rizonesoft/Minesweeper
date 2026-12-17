@@ -178,8 +178,15 @@ The promise in the window, "No guessing needed", is made here.
 **Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
 
 ## 5. Practice: hints and undo
+> **Started:** 2026-12-17T04:14:44Z
 
 Where to look, then why, then the move. It teaches, so it is not counted.
+
+**Corrected 2026-12-17:** The first wrong flag is not necessarily identifiable from the clues. Follow design/SPEC.md and §18. Report a contradiction without highlighting a square or offering a move. Compare indistinguishable visible positions with different mine layouts. Only visible facts and the total reach the solver. Distinguish invalid input, insufficient space, exhaustion, ambiguity, contradiction and the first-open prompt. Clear prior answers on refusal, reserve all storage in caller memory and reject stale actions.
+
+Register practice in the production and test targets and use the game move path. Test each stage, numerical reasons and singular and plural actions for both shapes, including single, overlap and exact rules. Complete 10,000 boards by hints after their first open. Compile separate faults in hint, refusal, undo and persistence paths.
+
+Log one reversible group per successful practice action including flags, chords, floods and multi-target hints. Refuse before mutation when the bounded journal is full. Reset on new game. Compare every intermediate state for 1,000 undos, including counters, marks, hit, elapsed time, terminal events, refusals and continuation. Preserve history through save and restore, retain unknown extensions and support earlier saves. Reject checksum-valid malformed history before publication.
 
 **Phase:** 1
 **Needs:** none
@@ -193,7 +200,7 @@ Where to look, then why, then the move. It teaches, so it is not counted.
 
 - [ ] Give the numbers to look at, then the reason, then the squares in `engine/practice.c`. Done when: 10,000 boards are finished by following hints alone. Cheaper substitute: the answer.
 - [ ] Write each reason in the words of the contract for its kind. Done when: each kind has its sentence and names the right numbers. Cheaper substitute: one sentence.
-- [ ] Find the wrong flag when the flags contradict the numbers. Done when: the first wrong flag is named. Cheaper substitute: a hint built on it.
+- [ ] Detect flags that contradict the numbers. Done when: the contract warning is returned with no target, even when no individual wrong flag can be proved. Cheaper substitute: a hint built on it.
 - [ ] Take back every move, a lost game included. Done when: any 1,000 moves undone give the first board. Cheaper substitute: one step.
 - [ ] Commit: `engine: hints and undo`
 
