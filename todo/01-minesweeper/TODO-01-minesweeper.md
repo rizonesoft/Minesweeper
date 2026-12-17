@@ -233,8 +233,8 @@ Use the SDK on Windows with a private ordinary directory and fixed filename. Ser
 Register engine and adapter in production and run both test targets. Check first and subsequent saves, real kills around replacement with byte comparisons and a succeeding retry, opposite close orders, concurrent recovery, repeated damage and unreadable or unwritable files. Exercise short writes, flush and disk failures at the SDK write boundary. Check user and working directory isolation on folder integration. Plant faults to verify rejection.
 
 **Phase:** 1
-**Needs:** third-party
-**Parked 2026-12-17:** Impossible SDK request 1797479294276426-fab1f9 awaits a crash-released cross-process file guard and per-user folder API. No SDK section or symbol assigned yet. The private-path adapter requires exclusive access. Pin the green SDK, enforce this in load and save, verify path isolation, concurrent damage recovery and opposite close orders, and finish the notification handoff to §21 before stamping.
+**Needs:** storage
+**Parked 2026-12-17:** Impossible SDK request 1797479294276426-fab1f9 awaits a crash-released cross-process file guard and per-user folder API. The SDK team assigned D07 T01 §23, including a distinct read allocation failure. The private-path adapter requires exclusive access. Pin the green SDK, enforce this in load and save, verify path isolation, concurrent damage recovery and opposite close orders, and finish the notification handoff to §21 before stamping.
 **Surface:** no
 **Threat model:** the file can be missing, cut short, damaged, read-only or written by a newer version; two copies of the program can run; the program can be killed during a write.
 
@@ -338,7 +338,8 @@ Check Hard and both custom extremes on each shape, 360 and 400 minima and statio
 The frame of every state: the row with the level, the counters, the board's place and the foot.
 
 **Phase:** 2
-**Needs:** display-session
+**Needs:** display-session, activation
+**Parked 2026-12-17:** Impossible SDK D07 T01 §22 owns activation and redraw (request 1797477114792535-092eba). Adopt a green pin, bind the activation signal, prove live deactivate and restore without losing play and repeat the 96 DPI captures on a 150 percent desktop. The pinned control lacks optical grid selection (request 1797486178801474-05ebbd). Remove the small-symbol workaround on adoption. Recheck the isolated New game edge and light clock pixels recorded in the self-review before stamping.
 **Surface:** yes
 **Fidelity:** `design/SPEC.md` "Layout" and "Acceptance", `design/frames/`, `design/layout.json`.
 **Job:** see at once how the game stands.
@@ -351,13 +352,13 @@ The frame of every state: the row with the level, the counters, the board's plac
 1. Write `src/window.c`. Done when: the Ready state is right but for the inside of the board.
 2. Walk it by keyboard. Done when: the order of focus is the contract's.
 
-- [ ] Lay out the window for each level and shape by `design/SPEC.md` "Layout" in `src/window.c`. Done when: the size equals `design/layout.json` for Easy, Medium and hexagons. Cheaper substitute: a fixed window.
+- [x] Lay out the window for each level and shape by `design/SPEC.md` "Layout" in `src/window.c`. Done when: the size equals `design/layout.json` for Easy, Medium and hexagons. Cheaper substitute: a fixed window.
 - [ ] Draw flags left, new game and time in `src/counters.c`. Done when: counts below zero, 999 and every digit keep their place. Cheaper substitute: moving digits.
-- [ ] Draw state and the mark "No guessing needed" in the foot in `src/window.c`. Done when: each state has its words, and the mark is there in every game but practice. Cheaper substitute: a message.
+- [x] Draw state and the mark "No guessing needed" in the foot in `src/window.c`. Done when: each state has its words, and the mark is there in every game but practice. Cheaper substitute: a message.
 - [ ] Start in one state with `--design-state` and `--theme`, with the clock stopped, no motion, grey smoothing and transparency off, and leave its frame and element list in `--out` per §7. Done when: a Windows capture proves grey smoothing regardless of desktop settings, a hung Windows fixture loses its whole tree under §7, a separate capture build works via `--program`, a release build refuses it, two runs give the same bytes, and name, box, text, type, radius, ink and fill come from the live element tree in the notation of `design/layout.json`. Cheaper substitute: a list written by hand.
 - [ ] Draw that window at 96 DPI whatever the scale of the desktop, with its client area from y = 32 until the title bar is hosted. Done when: a desktop at 150 percent gives the same frames. Cheaper substitute: refusing to run.
-- [ ] Draw symbols with the SDK's icon control from the pinned SDK. Done when: `python3 design/check_design.py --symbols --pinned` passes. Cheaper substitute: copied outlines.
-- [ ] Raise the program from tier 0 to tier 1 in `app.json` and `CMakeLists.txt` with the first window call. Done when: the build's measured tier equals the declared one (the SDK refuses more than is used). Cheaper substitute: the highest tier.
+- [x] Draw symbols with the SDK's icon control from the pinned SDK. Done when: `python3 design/check_design.py --symbols --pinned` passes. Cheaper substitute: copied outlines.
+- [x] Raise the program from tier 0 to tier 1 in `app.json` and `CMakeLists.txt` with the first window call. Done when: the build's measured tier equals the declared one (the SDK refuses more than is used). Cheaper substitute: the highest tier.
 - [ ] Commit: `window: first row, counters and foot`
 
 **Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
@@ -843,6 +844,8 @@ What a person downloads, proved over time.
 **Test checkpoint:** `python3 ../SDK/tools/prove.py .`, `python3 tools/soak.py` and `python3 tools/package.py` exit 0 on one commit.
 
 ## 28. The operator's look
+
+**Design decisions from §9:** The approved frames remain authoritative. At the operator's look, compare a Resume cue while paused, disabling Flag after play, a distinct loss treatment, a pressed Hint and available Undo in practice, and an explicit practice label in the heading. Reversing any of these appearance choices requires approval and refreshing the affected frames and layouts. See the §9 self-review.
 
 The design was approved by eye, so the program is looked at too. No other section waits for this one.
 

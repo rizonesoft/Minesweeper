@@ -1,0 +1,137 @@
+#include "window.h"
+#include <impossible/text.h>
+#include <impossible/file.h>
+#include <impossible/thread.h>
+#include "png.h"
+
+/* Only this target links the stopped clock and design scenarios. */
+typedef struct {
+    const char *name;
+    State state;
+    int seconds, marked, message;
+} Scene;
+static const Scene scenes[] = {
+    {"ready",READY,0,0,0}, {"playing",PLAYING,42,4,0}, {"lost",LOST,42,4,114},
+    {"cleared",CLEARED,42,14,94}, {"practice-hint",PLAYING,42,4,114},
+    {"medium",PLAYING,64,0,0}, {"hexagon-tiles",PLAYING,27,0,0}, {"paused",PLAYING,42,4,0},
+    {"difficulty-menu",PLAYING,42,4,0}, {"more-menu",PLAYING,42,4,0}, {"custom-board",PLAYING,42,4,0},
+    {"statistics",PLAYING,42,4,0}, {"how-to-play",PLAYING,42,4,0}, {"settings",PLAYING,42,4,0}
+};
+
+static void number(im_text *s, int n) { im_add_number(s,n,1); }
+
+static void position(im_text *s, im_fixed n) {
+    int hundredths = (int)(((int64_t)n*100+IM_ONE/2)/IM_ONE);
+    number(s,hundredths/100);
+    im_add(s,".");
+    im_add_number(s,hundredths%100,2);
+}
+
+static void colour(im_text *s, const Style *style, Colour id) {
+    if (id == MS_COUNT) return;
+    uint32_t c = style->colour[id];
+    int a = (int)(c>>24);
+    im_add(s,a == 255 ? "rgb(" : "rgba(");
+    for (int shift = 16; shift >= 0; shift -= 8) {
+        if (shift != 16) im_add(s,", ");
+        number(s,(c>>shift)&255);
+    }
+    if (a != 255) {
+        /* CSS serializes to hundredths where these round back to the same byte. */
+        int fraction = (a*100+127)/255;
+        im_add(s,", 0.");
+        if ((fraction*255+50)/100 == a) {
+            if (fraction%10) im_add_number(s,fraction,2);
+            else number(s,fraction/10);
+        } else im_add_number(s,(a*1000+127)/255,3);
+    }
+    im_add(s,")");
+}
+
+/* Scene names and text come only from the fixed in-program vocabulary. */
+static void layout(im_text *s, const View *v, const Scene *scene) {
+    im_add(s,"{\""); im_add(s,scene->name); im_add(s,"\":{\"size\":[");
+    number(s,v->width); im_add(s,","); number(s,v->height); im_add(s,"],\"items\":[");
+    for (int i = 0; i < v->count; i++) {
+        const Element *e = &v->items[i];
+        if (i) im_add(s,",");
+        im_add(s,"{\"name\":\""); im_add(s,e->name); im_add(s,"\",\"box\":[");
+        position(s,e->x); im_add(s,","); position(s,e->y); im_add(s,",");
+        position(s,e->width); im_add(s,","); position(s,e->height);
+        im_add(s,"],\"radius\":"); number(s,e->radius);
+        im_add(s,",\"ink\":\""); colour(s,&v->style,e->ink);
+        im_add(s,"\",\"fill\":\""); colour(s,&v->style,e->fill); im_add(s,"\"");
+        if (e->size) {
+            im_add(s,",\"text\":\""); im_add(s,e->name); im_add(s,"\",\"type\":[");
+            number(s,e->size); im_add(s,","); number(s,e->weight); im_add(s,"]");
+        }
+        im_add(s,"}");
+    }
+    im_add(s,"]}}");
+}
+
+static bool save(View *v, const Scene *scene, const char *theme, const char *folder, im_canvas *canvas) {
+    im_allocator memory = im_host_allocator(&v->host);
+    im_png_alloc alloc = {memory.alloc,memory.free,memory.ctx};
+    uint32_t w = v->width, h = v->height;
+    for (uint32_t i = 0; i < w*h; i++) canvas->pixels[i] |= 255u << 24;
+    im_image image = {w,h,w*4,IM_PIXEL_BGRA8,(uint8_t *)canvas->pixels,w*h*4};
+    uint8_t *png;
+    size_t size;
+    if (im_png_encode(&image,NULL,&alloc,&png,&size) != IM_IMAGE_OK) return false;
+    im_text frame = {0}, file = {0}, data = {0}, unique = {0};
+    layout(&data,v,scene);
+    im_add(&frame,folder); im_add(&frame,"/"); im_add(&frame,scene->name);
+    im_add(&frame,"-"); im_add(&frame,theme); im_add(&frame,".png");
+    im_add(&file,folder); im_add(&file,"/layout.json");
+    im_add_number(&unique,im_thread_id(),1); im_add(&unique,".");
+    im_add_number(&unique,(uint64_t)im_clock_monotonic_ns(),1);
+    bool ok = !frame.failed && !file.failed && !data.failed && !unique.failed &&
+              im_write(frame.data,png,size,false,unique.data) == IM_OK;
+    if (ok && im_write(file.data,data.data,data.length,false,unique.data) != IM_OK) {
+        im_delete(frame.data);
+        ok = false;
+    }
+    im_text_free(&frame); im_text_free(&file); im_text_free(&data); im_text_free(&unique);
+    alloc.free(alloc.ctx,png,size);
+    return ok;
+}
+
+static bool capture(const Scene *scene, const char *theme, const char *folder) {
+    static View v;
+    im_window window;
+    const char *name = scene->name;
+    if (!view_init(&v,&window,im_equal(name,"medium") ? MEDIUM : EASY,
+                   im_equal(name,"hexagon-tiles") ? HEXAGON : SQUARE,im_equal(name,"practice-hint"))) return false;
+    Board *b = &v.game.board;
+    b->state = scene->state;
+    b->paused = im_equal(name,"paused");
+    b->left -= scene->marked;
+    /* The engine counts the first running second as 001. */
+    b->elapsed = scene->seconds ? (scene->seconds-1)*1000 : 0;
+    v.message = scene->message;
+    view_measure(&v);
+    im_appearance system;
+    im_appearance_defaults(&system);
+    system.transparency_enabled = false;
+    style_update(&v.style,&system,im_equal(theme,"dark") ? FORCE_DARK : FORCE_LIGHT);
+    im_canvas canvas = {.width=v.width,.height=v.height,.scale=1};
+    canvas.pixels = im_alloc(v.width*v.height*sizeof(uint32_t));
+    bool ok = view_draw(&v,&canvas,false,0) && save(&v,scene,theme,folder,&canvas);
+    im_free(canvas.pixels);
+    return ok;
+}
+
+int im_main(void) {
+    int n = 0;
+    char **args = im_args(&n);
+    if (!args) return 1;
+    int result = 2;
+    if (n == 7 && im_equal(args[1],"--design-state") && im_equal(args[3],"--theme") &&
+        (im_equal(args[4],"dark") || im_equal(args[4],"light")) && im_equal(args[5],"--out") && *args[6]) {
+        for (size_t i = 0; i < sizeof scenes/sizeof scenes[0]; i++)
+            if (im_equal(args[2],scenes[i].name)) result = capture(&scenes[i],args[4],args[6]) ? 0 : 1;
+    }
+    im_args_free(args);
+    return result;
+}

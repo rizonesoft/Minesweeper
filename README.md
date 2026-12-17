@@ -14,6 +14,8 @@ python ../SDK/tools/app_build.py .
 
 ## Design
 
+The Windows build opens the first row, counters, board area and footer. The board and control actions are still in development. From WSL, `python3 tools/check_native.py ready --within Difficulty` compares the native heading in both themes. It uses `window-capture.exe` from the build folder. The release program refuses capture switches.
+
 [design/SPEC.md](design/SPEC.md) is the contract and `design/minesweeper.html` the working design. `python3 design/check_design.py` compares the page with its frames; it needs Playwright with Chromium, Pillow and NumPy.
 
 ## License

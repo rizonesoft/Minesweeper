@@ -1,0 +1,150 @@
+#include "window.h"
+#include <impossible/text.h>
+#include <impossible/thread.h>
+
+#define CHECK(test) do { if (!(test)) { im_print(#test "\n"); return 1; } } while (0)
+
+static View v;
+static uint32_t pixels[641*812];
+static int ticks, paints;
+static bool advanced;
+
+static void tick(im_window *window) {
+    if (++ticks > 3) { im_window_close(window); return; }
+    view_tick(window);
+}
+
+static void paint(im_window *window, im_canvas *canvas) {
+    view_paint(window,canvas);
+    paints++;
+    if (ticks && board_seconds(&v.game.board,v.now) > 1) {
+        advanced = true;
+        im_window_close(window);
+    }
+}
+
+static int focus(im_window *window) {
+    Control order[] = {LEVEL,FLAGS,MORE,NEW_GAME,GRID};
+    im_event tab = {.kind=IM_KEY_DOWN,.key=9};
+    for (int direction = 0; direction < 2; direction++) {
+        tab.mods = direction ? IM_MOD_SHIFT : 0;
+        v.focus = NO_CONTROL;
+        for (int i = 0; i <= 5; i++) {
+            CHECK(view_event(window,&tab));
+            CHECK(v.keyboard && v.focus == order[direction ? 4-i%5 : i%5]);
+        }
+    }
+    CHECK(view_event(window,&(im_event){.kind=IM_POINTER_DOWN,.x=310,.y=13}));
+    CHECK(!v.keyboard && v.focus == FLAGS && v.pressed == FLAGS);
+    CHECK(view_event(window,&(im_event){.kind=IM_POINTER_CANCEL}));
+    CHECK(!v.pressed);
+    v.game.practice = true;
+    view_layout(&v);
+    v.focus = LEVEL;
+    tab.mods = 0;
+    CHECK(view_event(window,&tab) && v.focus == HINT);
+    v.game.entries = 1;
+    view_layout(&v);
+    v.focus = LEVEL;
+    CHECK(view_event(window,&tab) && v.focus == BACK);
+    return 0;
+}
+
+static int sizes(void) {
+    for (int shape = 0; shape < 2; shape++) {
+        for (int i = 0; i < 5; i++) {
+            int level = i < CUSTOM ? i : CUSTOM;
+            Level l = i < CUSTOM ? board_level((Difficulty)i) : board_custom(i == 3 ? 8 : 40,i == 3 ? 8 : 24,5);
+            for (int practice = 0; practice <= 1; practice++) {
+                CHECK(game_ready(&v.game,l,level,(Shape)shape,practice));
+                v.message = 0;
+                view_measure(&v);
+                view_layout(&v);
+                int height = v.height;
+                int widths[2][5] = {{427,622,973,360,1597},{443,633,975,367,1583}};
+                int expected = widths[shape][i];
+                CHECK(v.width == (practice && expected < 400 ? 400 : expected));
+                CHECK(v.items[v.count-4].y == 134*IM_ONE);
+                v.message = 114;
+                view_measure(&v);
+                view_layout(&v);
+                CHECK(v.height == height+114 && v.items[v.count-4].y == 134*IM_ONE);
+                if (i == 0) CHECK(height == (shape ? 533 : 573));
+                if (i == 1 && !shape) CHECK(height == 690);
+            }
+        }
+    }
+    v.message = 0;
+    return 0;
+}
+
+int im_main(void) {
+    im_window window;
+    CHECK(view_init(&v,&window,EASY,SQUARE,false));
+    CHECK(im_equal(v.flags,"014") && im_equal(v.seconds,"000"));
+    CHECK(!focus(&window));
+    CHECK(!sizes());
+    CHECK(game_ready(&v.game,board_custom(40,24,5),CUSTOM,SQUARE,0));
+    for (int i = 0; i < 960; i++) CHECK(game_move(&v.game,i,MARK,0));
+    view_layout(&v);
+    CHECK(im_equal(v.flags,"−955") && !v.failed);
+    counter(v.flags,-100);
+    CHECK(im_equal(v.flags,"−100"));
+    counter(v.flags,-1);
+    CHECK(im_equal(v.flags,"−01"));
+    CHECK(game_ready(&v.game,board_level(EASY),EASY,SQUARE,0));
+    view_measure(&v);
+    Board *b = &v.game.board;
+    b->state = PLAYING;
+    for (int i = 0; i <= 999; i++) {
+        v.now = i*1000;
+        view_layout(&v);
+        CHECK(v.items[14].width == v.items[10].width);
+    }
+    CHECK(im_equal(v.seconds,"999"));
+    CHECK(board_pause(b,1,v.now));
+    v.now += 1000;
+    view_layout(&v);
+    CHECK(im_equal(v.items[v.count-2].name,"Paused") && im_equal(v.seconds,"999"));
+    b->paused = false;
+    b->state = LOST;
+    b->elapsed = 41000;
+    view_layout(&v);
+    CHECK(im_equal(v.seconds,"042") && im_equal(v.items[v.count-2].name,"Game over"));
+    CHECK(game_ready(&v.game,board_level(EASY),EASY,SQUARE,0));
+    im_canvas canvas = {.pixels=pixels,.width=641,.height=812,.scale=1.5f};
+    CHECK(view_event(&window,&(im_event){.kind=IM_DPI_CHANGED,.dpi=144,.scale=1.5f}));
+    CHECK(view_event(&window,&(im_event){.kind=IM_THEME_CHANGED}));
+    view_paint(&window,&canvas);
+    CHECK(!window.failed && v.scale == IM_ONE*3/2 && v.width == 427 && im_equal(v.seconds,"000"));
+    int ink = 0;
+    for (int y = 84; y < 114; y++) for (int x = 27; x < 57; x++)
+        if ((pixels[y*641+x] & (UINT32_MAX >> 8)) == (v.style.colour[MS_flag] & (UINT32_MAX >> 8))) ink++;
+    CHECK(ink > 0);
+    v.style.transparency = true;
+    CHECK(view_draw(&v,&canvas,true,32));
+    for (int i = 0; i < canvas.width*canvas.height; i++) CHECK((pixels[i] >> 24) >= 204);
+    view_paint(&window,&canvas);
+    uint32_t active = pixels[0];
+    v.active = false;
+    view_paint(&window,&canvas);
+    CHECK(pixels[0] != active || v.style.palette.theme == IM_CONTRAST);
+    CHECK(b->state == READY && b->left == 14);
+    v.active = true;
+    CHECK(!view_draw(&v,&(im_canvas){0},false,32));
+    uint32_t sample[2];
+    canvas.width = 427; canvas.height = 573; canvas.scale = 1;
+    CHECK(view_draw(&v,&canvas,false,0));
+    sample[0] = pixels[32*427]; sample[1] = pixels[330*427];
+    canvas.height -= 32;
+    CHECK(view_draw(&v,&canvas,false,32));
+    CHECK(sample[0] == pixels[0] && sample[1] == pixels[298*427]);
+    CHECK(im_window_run(&window,true));
+    window.paint = paint;
+    window.tick = tick;
+    b->state = PLAYING;
+    b->resumed = (uint64_t)im_clock_monotonic_ns()/1000000;
+    CHECK(im_window_run(&window,false));
+    CHECK(ticks && paints >= 2 && advanced && !im_window_open_count());
+    return 0;
+}

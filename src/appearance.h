@@ -74,5 +74,5 @@ typedef struct {
 } Style;
 
 void style_update(Style *style, const im_appearance *system, ThemeChoice choice);
-void surface_draw(uint32_t *pixels, int width, int height, const Style *style, bool active, bool backdrop);
+void surface_draw(uint32_t *pixels, int width, int height, const Style *style, bool active, bool backdrop, int title);
 void primary_fill(im_surface *surface, im_rect bounds, im_radii radii, const Style *style);

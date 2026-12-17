@@ -18,14 +18,14 @@ Sections: 1 | Checklist items: 6
 
 Sections: 6 | Checklist items: 38
 
-| Status | Reference  | Deliverable                    | Needs       | Items |
-| ------ | ---------- | ------------------------------ | ----------- | ----- |
-| [x]    | D01 T01 §1 | Board and rules                | none        | 8     |
-| [x]    | D01 T01 §2 | Reasoning solver               | none        | 6     |
-| [x]    | D01 T01 §3 | Hexagon boards                 | none        | 5     |
-| [x]    | D01 T01 §4 | Boards that never need a guess | none        | 6     |
-| [x]    | D01 T01 §5 | Practice: hints and undo       | none        | 5     |
-| [ ]    | D01 T01 §6 | Statistics and the kept game   | third-party | 8     |
+| Status | Reference  | Deliverable                    | Needs   | Items |
+| ------ | ---------- | ------------------------------ | ------- | ----- |
+| [x]    | D01 T01 §1 | Board and rules                | none    | 8     |
+| [x]    | D01 T01 §2 | Reasoning solver               | none    | 6     |
+| [x]    | D01 T01 §3 | Hexagon boards                 | none    | 5     |
+| [x]    | D01 T01 §4 | Boards that never need a guess | none    | 6     |
+| [x]    | D01 T01 §5 | Practice: hints and undo       | none    | 5     |
+| [ ]    | D01 T01 §6 | Statistics and the kept game   | storage | 8     |
 
 ### Phase 2: Window
 
@@ -34,7 +34,7 @@ Sections: 19 | Checklist items: 109
 | Status | Reference   | Deliverable                                 | Needs                           | Items |
 | ------ | ----------- | ------------------------------------------- | ------------------------------- | ----- |
 | [x]    | D01 T01 §8  | Selenium UI and the colours of the contract | display-session                 | 5     |
-| [ ]    | D01 T01 §9  | Window, first row and pages                 | display-session                 | 8     |
+| [ ]    | D01 T01 §9  | Window, first row and pages                 | display-session, activation     | 8     |
 | [ ]    | D01 T01 §10 | Windows 11 title bar                        | display-session, caption        | 6     |
 | [ ]    | D01 T01 §11 | Square board                                | display-session                 | 5     |
 | [ ]    | D01 T01 §12 | Hexagon board                               | display-session                 | 4     |
@@ -69,6 +69,6 @@ Sections: 1 | Checklist items: 3
 | ------ | ----------- | ------------------- | -------- | ----- |
 | [ ]    | D01 T01 §28 | The operator's look | operator | 3     |
 
-Progress: 7/28 verified sections, 1 ready to run now.
+Progress: 7/28 verified sections, 2 ready to run now.
 
-Checklist: 46/163 items completed (includes Commit items).
+Checklist: 50/163 items completed (includes Commit items).

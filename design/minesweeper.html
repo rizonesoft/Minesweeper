@@ -258,7 +258,7 @@ function build(){
  win.style.width=big?'':Math.max(G.practice?400:360,(G.hex?parseFloat(board.style.width):w*(s+3)+9)+28)+'px';body.append(...over_);if(G.paused)veil();paint()
 }
 function paint(){
- const left=n-cells.filter(c=>c.mark===1).length;$('#left').textContent=left<0?'−'+pad(-left).slice(1):pad(left);$('#time').textContent=pad(secs());$('#fm').classList.toggle('on',G.flagging);$('#un').disabled=!G.undo.length;$('#pa').disabled=st!=='Playing'
+ const left=n-cells.filter(c=>c.mark===1).length;$('#left').textContent=left<0?'−'+String(-left).padStart(2,'0'):pad(left);$('#time').textContent=pad(secs());$('#fm').classList.toggle('on',G.flagging);$('#un').disabled=!G.undo.length;$('#pa').disabled=st!=='Playing'
  const tg=hint?(hint.safe||hint.mine):[]
  cells.forEach((c,i)=>{const b=board.children[i];let l='Covered';b.className='';b.style.color='';if(st==='Game over'&&c.mark===1&&!c.mine){b.textContent='✕';b.style.color='var(--three)';l='Wrong flag'}else if(c.mark===1){b.innerHTML=ic('FlagFilled');b.className='flag';l='Flag'}else if(st==='Game over'&&c.mine){b.innerHTML=MINE;b.className=i===hit?'open hit':'open';l='Mine'}else if(c.open){b.textContent=c.num||'';b.className='open';b.style.color='var(--'+['TextFillColorPrimary','one','two','three','four','flag','cyan','TextFillColorPrimary','TextFillColorSecondary'][c.num]+')';l=c.num||'Empty'}else{b.textContent=c.mark?'?':'';if(c.mark)l='Question'}
   if(hint?.from.includes(i))b.classList.add('why');if(hint?.stage&&tg.includes(i))b.classList.add('target');b.tabIndex=i?-1:0;b.ariaLabel='Row '+(Math.floor(i/w)+1)+', column '+(i%w+1)+', '+l})

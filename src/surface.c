@@ -10,8 +10,8 @@ static uint32_t canvas_colour(uint32_t rgb, bool backdrop, bool translucent) {
     return out;
 }
 
-void surface_draw(uint32_t *pixels, int w, int h, const Style *style, bool active, bool backdrop) {
-    if (!pixels || w <= 0 || h <= 0 || w > 32767 || h > 32767) return;
+void surface_draw(uint32_t *pixels, int w, int h, const Style *style, bool active, bool backdrop, int title) {
+    if (!pixels || title < 0 || title > 32767 || w <= 0 || h <= 0 || w > 32767 || h > 32767) return;
     const uint32_t *c = style->colour;
     bool contrast = style->palette.theme == IM_CONTRAST;
     if (!active || contrast) {
@@ -21,13 +21,13 @@ void surface_draw(uint32_t *pixels, int w, int h, const Style *style, bool activ
     }
     im_gradient_stop stops[] = {{0,c[MS_surfaceTop]}, {IM_ONE*55/100,c[MS_surfaceMiddle]}, {IM_ONE,c[MS_surfaceBottom]}};
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-        uint32_t colour = surface_sample(stops,w,h,x,y);
+        uint32_t colour = surface_sample(stops,w,h+title,x,y+title);
         pixels[y*w+x] = canvas_colour(colour,backdrop,style->transparency);
     }
 }
 
 uint32_t surface_sample(const im_gradient_stop stops[3], int w, int h, int x, int y) {
-    if (w <= 0 || h <= 0 || w > 32767 || h > 32767 || x < 0 || y < 0 || x >= w || y >= h) return 0;
+    if (w <= 0 || h <= 0 || w > 32767 || h > 65534 || x < 0 || y < 0 || x >= w || y >= h) return 0;
     /* Project pixel centres directly onto the 160 degree CSS gradient.
        Q30 avoids storing projected endpoints outside the 16.16 range. */
     const int64_t dx = 22415, dy = 61584;

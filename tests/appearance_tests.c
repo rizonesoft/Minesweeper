@@ -73,7 +73,7 @@ static void row(const char *name, const uint32_t *values, int n) {
 }
 
 static void frame(const char *name, const Style *style, bool active, bool backdrop) {
-    surface_draw(pixels,64,80,style,active,backdrop);
+    surface_draw(pixels,64,80,style,active,backdrop,0);
     row(name,pixels,64*80);
 }
 
