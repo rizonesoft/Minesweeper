@@ -32,7 +32,7 @@ title: "TODO-01 -- Minesweeper"
 
 | Order | Section | Deliverable | Depends On | Status |
 | ----- | ------- | ----------- | ---------- | ------ |
-| 1 | §1 | Board and rules | -- | [ ] |
+| 1 | §1 | Board and rules | -- | [x] |
 | 2 | §2 | Reasoning solver | §1 | [ ] |
 | 3 | §3 | Hexagon boards | §1, §2 | [ ] |
 | 4 | §4 | Boards that never need a guess | §2, §3 | [ ] |
@@ -86,9 +86,12 @@ Squares, mines, numbers and moves, for any size.
 - [x] Open the neighbours of a number only when its flags match it. Done when: matched, unmatched and wrong flags each pass, and a wrong flag can lose. Cheaper substitute: opening always.
 - [x] End the game: flag what is left on a win, show mines and wrong flags on a loss, and take no more moves. Done when: the Cleared and Lost states of the design come from a replay. Cheaper substitute: a message.
 - [x] Count the time from the first open square to the end, at most 999 in the window. Done when: a clock given by the test drives it and pausing stops it. Cheaper substitute: the system's clock.
-- [ ] Commit: `engine: board and rules`
+- [x] Commit: `engine: board and rules`
 
 **Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
+
+> **Verified:** 2026-12-17 | §1 | b3bc37a062b0792f9159166624d0203e72ed0137
+> **Review:** `docs/reviews/d01-t01-s1.json`
 
 ## 2. Reasoning solver
 
