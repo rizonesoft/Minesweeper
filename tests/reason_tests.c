@@ -8,6 +8,17 @@ static int seen[4][2];
 
 #define REQUIRE(x) do { if (!(x)) return (__LINE__ % 250)+1; } while (0)
 
+/* Reuse a populated result for every call, including every refusal. */
+static ReasonResult checked_reason(const Position *p, ReasonWork *w, uint32_t budget, Conclusion *out) {
+    const int8_t sample[] = {0,UNKNOWN};
+    const Position seed = {2,1,0,sample,2};
+    if (reason(&seed,w,10,out) != DEDUCED || !out->kind || !out->targets || !out->clues) return -1;
+    ReasonResult result = reason(p,w,budget,out);
+    if (result != DEDUCED && (out->kind != NO_RULE || out->targets || out->clues)) return -1;
+    for (int i = 1; i < out->targets; i++) if (out->target[i-1] >= out->target[i]) return -1;
+    return result;
+}
+
 static int near(int i, int j, int width) {
     int dx = i%width-j%width, dy = i/width-j/width;
     return i != j && dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1;
@@ -96,7 +107,7 @@ static int oracle(Position *p) {
     }
     int8_t before[16];
     for (int i = 0; i < n; i++) before[i] = view[i];
-    ReasonResult result = reason(p,&work,100000,&step);
+    ReasonResult result = checked_reason(p,&work,100000,&step);
     for (int i = 0; i < n; i++) REQUIRE(before[i] == view[i]);
     if (!valid) REQUIRE(result == CONFLICT);
     else if (!(unknown & (all | ~any))) REQUIRE(result == AMBIGUOUS);
@@ -117,28 +128,28 @@ static int disconnected(void) {
        mines forces both centres, three permits either allocation. */
     Position p = {10,1,2,view,10};
     for (int i = 0; i < 10; i++) view[i] = i%5 == 1 || i%5 == 3 ? 1 : UNKNOWN;
-    REQUIRE(reason(&p,&work,100,&step) == DEDUCED && step.kind == EXACT);
+    REQUIRE(checked_reason(&p,&work,100,&step) == DEDUCED && step.kind == EXACT);
     REQUIRE(step.groups == 2 && step.targets == 4 && !step.mine && step.remaining == 2);
     REQUIRE(step.group[0] == step.group[4] && step.group[5] == step.group[9] && step.group[4] != step.group[5]);
     REQUIRE(replay(&p,&step));
     step.target[0] = 2;
     REQUIRE(!replay(&p,&step));
     p.mines = 3;
-    REQUIRE(reason(&p,&work,100,&step) == AMBIGUOUS && step.kind == NO_RULE);
+    REQUIRE(checked_reason(&p,&work,100,&step) == AMBIGUOUS && step.kind == NO_RULE);
     p.mines = 1;
-    REQUIRE(reason(&p,&work,100,&step) == CONFLICT);
+    REQUIRE(checked_reason(&p,&work,100,&step) == CONFLICT);
     p.mines = 3;
     p.width = p.capacity = 11;
     view[10] = UNKNOWN;
-    REQUIRE(reason(&p,&work,100,&step) == AMBIGUOUS);
+    REQUIRE(checked_reason(&p,&work,100,&step) == AMBIGUOUS);
     view[0] = view[5] = PLAYER_FLAG;
-    REQUIRE(reason(&p,&work,100,&step) == CONFLICT);
+    REQUIRE(checked_reason(&p,&work,100,&step) == CONFLICT);
     /* All free squares, including more worlds than a 64-bit count holds. */
     p = (Position){40,24,211,view,960};
     for (int i = 0; i < 960; i++) view[i] = UNKNOWN;
-    REQUIRE(reason(&p,&work,100,&step) == AMBIGUOUS);
+    REQUIRE(checked_reason(&p,&work,100,&step) == AMBIGUOUS);
     p.mines = 960;
-    REQUIRE(reason(&p,&work,100,&step) == DEDUCED && step.kind == EXACT && step.mine && step.targets == 960);
+    REQUIRE(checked_reason(&p,&work,100,&step) == DEDUCED && step.kind == EXACT && step.mine && step.targets == 960);
     return 0;
 }
 
@@ -147,26 +158,26 @@ static int ordering(void) {
     for (int i = 0; i < 8; i++) view[i] = UNKNOWN;
     view[1] = 1;
     view[2] = p.mines = 3;
-    REQUIRE(reason(&p,&work,1000,&step) == DEDUCED && step.kind == OVERLAP && !step.mine);
+    REQUIRE(checked_reason(&p,&work,1000,&step) == DEDUCED && step.kind == OVERLAP && !step.mine);
     REQUIRE(step.targets == 2 && step.target[0] == 0 && step.target[1] == 4);
     view[2] = UNKNOWN;
     view[0] = view[1] = p.mines = 1;
-    REQUIRE(reason(&p,&work,1000,&step) == DEDUCED && step.kind == OVERLAP);
+    REQUIRE(checked_reason(&p,&work,1000,&step) == DEDUCED && step.kind == OVERLAP);
     REQUIRE(step.clues == 2 && step.source[0] == 0 && step.source[1] == 1 && !step.mine);
     REQUIRE(step.targets == 2 && step.target[0] == 2 && step.target[1] == 6 && replay(&p,&step));
     step.visible[1] = 2;
     REQUIRE(!replay(&p,&step));
     view[1] = p.mines = 3;
-    REQUIRE(reason(&p,&work,1000,&step) == DEDUCED && step.kind == OVERLAP && step.mine);
+    REQUIRE(checked_reason(&p,&work,1000,&step) == DEDUCED && step.kind == OVERLAP && step.mine);
     REQUIRE(step.targets == 2 && replay(&p,&step));
     view[1] = p.mines = 1;
     view[3] = 0;
-    REQUIRE(reason(&p,&work,1000,&step) == DEDUCED && step.kind == SINGLE && step.source[0] == 3);
+    REQUIRE(checked_reason(&p,&work,1000,&step) == DEDUCED && step.kind == SINGLE && step.source[0] == 3);
     REQUIRE(replay(&p,&step));
     view[0] = view[1] = p.mines = 0;
-    REQUIRE(reason(&p,&work,1000,&step) == DEDUCED && step.kind == SINGLE && step.source[0] == 0);
+    REQUIRE(checked_reason(&p,&work,1000,&step) == DEDUCED && step.kind == SINGLE && step.source[0] == 0);
     view[1] = p.mines = 4;
-    REQUIRE(reason(&p,&work,1000,&step) == CONFLICT);
+    REQUIRE(checked_reason(&p,&work,1000,&step) == CONFLICT);
     return 0;
 }
 
@@ -180,38 +191,38 @@ int reason_tests(void) {
         view[i] = x < 3 ? 0 : x == 3 ? (i == 3 || i == 59 ? 2 : 3) : x == 4 ? PROVEN : UNKNOWN;
     }
     view[30] = 1;
-    REQUIRE(reason(&border,&work,1000,&step) == DEDUCED && step.kind == EXACT);
+    REQUIRE(checked_reason(&border,&work,1000,&step) == DEDUCED && step.kind == EXACT);
     REQUIRE(step.clues == 1 && step.source[0] == 30 && step.remaining == 1 && step.targets == 15);
     view[7] = PLAYER_FLAG;
-    REQUIRE(reason(&border,&work,1000,&step) == CONFLICT);
+    REQUIRE(checked_reason(&border,&work,1000,&step) == CONFLICT);
     int failure = disconnected();
     if (!failure) failure = ordering();
     if (failure) return failure;
     Position p = {3,1,1,view,3};
     view[0] = PLAYER_FLAG; view[1] = 1; view[2] = UNSURE;
-    REQUIRE(reason(&p,&work,100,&step) == AMBIGUOUS);
+    REQUIRE(checked_reason(&p,&work,100,&step) == AMBIGUOUS);
     view[2] = PLAYER_FLAG;
-    REQUIRE(reason(&p,&work,100,&step) == CONFLICT);
+    REQUIRE(checked_reason(&p,&work,100,&step) == CONFLICT);
     view[0] = view[2] = UNKNOWN;
     for (int i = 0; i <= 4; i++) {
-        REQUIRE(reason(&p,&work,i,&step) == EXHAUSTED);
+        REQUIRE(checked_reason(&p,&work,i,&step) == EXHAUSTED);
         REQUIRE(!step.kind && !step.targets && !step.clues);
     }
     view[0] = PROVEN;
-    REQUIRE(reason(&p,&work,100,&step) == DEDUCED && step.kind == SINGLE && !step.mine);
+    REQUIRE(checked_reason(&p,&work,100,&step) == DEDUCED && step.kind == SINGLE && !step.mine);
     REQUIRE(replay(&p,&step));
     step.clues = 0;
     REQUIRE(!replay(&p,&step));
     p.capacity = 2;
-    REQUIRE(reason(&p,&work,100,&step) == NO_SPACE && !step.targets);
+    REQUIRE(checked_reason(&p,&work,100,&step) == NO_SPACE && !step.targets);
     p.capacity = 3;
     p.mines = -1;
-    REQUIRE(reason(&p,&work,100,&step) == INVALID);
+    REQUIRE(checked_reason(&p,&work,100,&step) == INVALID);
     p.mines = 1;
     view[0] = 9;
-    REQUIRE(reason(&p,&work,100,&step) == INVALID);
+    REQUIRE(checked_reason(&p,&work,100,&step) == INVALID);
     p.width = INT32_MAX;
-    REQUIRE(reason(&p,&work,100,&step) == INVALID);
+    REQUIRE(checked_reason(&p,&work,100,&step) == INVALID);
 
     /* Every partially revealed 3 by 2 game, including incompatible totals. */
     p = (Position){3,2,0,view,6};
