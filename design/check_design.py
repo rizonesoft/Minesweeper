@@ -17,10 +17,11 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageChops
 
 HERE = Path(__file__).resolve().parent
 PAGE = HERE / "minesweeper.html"
@@ -145,15 +146,30 @@ def has_box(item):
     return isinstance(box, list) and len(box) == 4 and all(isinstance(v, (int, float)) and np.isfinite(v) for v in box)
 
 
+def selected(layout, within):
+    found = [item for item in layout["items"] if item["name"] == within]
+    if len(found) != 1:
+        raise SystemExit(f"check_design: {len(found)} elements are named {within!r}")
+    return found[0]["box"]
+
+
+def save_difference(key, want, got):
+    size = tuple(map(max, want.shape[1::-1], got.shape[1::-1]))
+    def padded(frame):
+        result = Image.new("RGB", size)
+        result.paste(Image.fromarray(frame))
+        return result
+    path = Path(tempfile.mkdtemp(prefix="minesweeper-diff-")) / f"{key}.png"
+    ImageChops.difference(padded(want), padded(got)).save(path)
+    return path
+
+
 def part(frame, layout, below_title, within):
     """The frame and layout without the title bar, or of the inside of one element alone."""
     items, title = layout["items"], TITLE if below_title else 0
     left, top, right, bottom = 0, title, layout["size"][0], layout["size"][1]
     if within:
-        found = [item for item in items if item["name"] == within]
-        if len(found) != 1:
-            raise SystemExit(f"check_design: {len(found)} elements are named {within!r}")
-        x, y, w, h = found[0]["box"]
+        x, y, w, h = selected(layout, within)
         left, top, right, bottom = round(x), round(y), round(x + w), round(y + h)
     inside = [{**item, "box": [item["box"][0] - left, item["box"][1] - top, *item["box"][2:]]} if has_box(item) else item for item in items
               if not has_box(item) or item["box"][0] >= left - 0.5 and item["box"][1] >= top - 0.5
@@ -175,7 +191,7 @@ def compare_frame(want, got, layout, system=SYSTEM):
     return ", ".join(f"{what} {value:.3f} over {limit}" for what, value, limit in seen if value > limit) or None
 
 
-def compare_layout(want, got):
+def compare_layout(want, got, state=None):
     """The first element that is missing, extra, moved by over half a pixel, or set in another type, radius or colour."""
     if got is None:
         return "has no layout"
@@ -194,6 +210,10 @@ def compare_layout(want, got):
             return f"{item['name']!r} is at {near['box']}, not {item['box']}"
         for what in ("type", "radius", "ink", "fill"):
             if near.get(what) != item.get(what):
+                if state and what in ("ink", "fill") and isinstance(near.get(what), list) and len(near[what]) == 2:
+                    for index, theme in enumerate(THEMES):
+                        if near[what][index] != item[what][index]:
+                            return f"{state}-{theme}: {item['name']!r} has {what} {near[what][index]}, not {item[what][index]}"
                 return f"{item['name']!r} has {what} {near.get(what)}, not {item.get(what)}"
         left.remove(near)
     return f"{left[0]['name']!r} {left[0].get('text') or ''} is not in the design" if left else None
@@ -277,19 +297,29 @@ def main():
             faults.append(f"{key}: was not drawn")
             continue
         frame, drawn, layout = references[key], got[key], want[state]
-        if some:
+        if some and frame.shape == drawn.shape:
             drawn, _ = part(drawn, layout, args.below_title, args.within)
             frame, layout = part(frame, layout, args.below_title, args.within)
         fault = compare_frame(frame, drawn, layout, system)
         if fault:
             faults.append(f"{key}: {fault}")
+            if args.candidate:
+                try:
+                    print(f"{key}: difference {save_difference(key, references[key], got[key])}")
+                except OSError as error:
+                    faults.append(f"{key}: cannot save difference: {error}")
     for state in want:
         if not only or state in only:
             first, second = want[state], layouts.get(state)
-            if some and second:
+            if some and second and first["size"] == second["size"]:
+                if args.within:
+                    expected, actual = (selected(one, args.within) for one in (first, second))
+                    if max(abs(a - b) for a, b in zip(expected, actual, strict=True)) > 0.5:
+                        faults.append(f"{state}: {args.within!r} is at {actual}, not {expected}")
+                        continue
                 blank = references[f"{state}-{THEMES[0]}"]
                 first, second = (part(blank, one, args.below_title, args.within)[1] for one in (first, second))
-            fault = compare_layout(first, second)
+            fault = compare_layout(first, second, state)
             if fault:
                 faults.append(f"{state}: {fault}")
     print("\n".join(faults) or f"{len(keys)} frames and {len(keys) // 2} layouts match, and every planted difference is caught")

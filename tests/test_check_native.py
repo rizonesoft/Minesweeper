@@ -1,0 +1,146 @@
+"""Exercise the real CLI and comparator with a single-capture producer."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+import contextlib
+
+ROOT = Path(__file__).resolve().parents[1]
+CHECK = ROOT / "tools/check_native.py"
+
+
+def capture():
+    import argparse
+    import shutil
+    from PIL import Image, ImageChops
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--design-state")
+    parser.add_argument("--theme")
+    parser.add_argument("--out", type=Path)
+    args = parser.parse_args()
+    state, theme = args.design_state, args.theme
+    key = f"{state}-{theme}"
+    with open("calls", "a") as log:
+        print(key, file=log)
+    mode = os.environ["FAULT"] if key == os.environ["TARGET"] or os.environ["TARGET"] == "*" else ""
+    if mode == "hang":
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(8)"])
+        Path("pid").write_text(str(child.pid))
+        time.sleep(8)
+    if mode == "missing":
+        return
+    layout = json.loads((ROOT / "design/layout.json").read_text())[state]
+    for item in layout["items"]:
+        for field in ("ink", "fill"):
+            item[field] = item[field][int(theme == "light")]
+    frame = args.out / (key + ".png")
+    shutil.copy(ROOT / "design/frames" / frame.name, frame)
+    if mode == "png":
+        frame.write_bytes(frame.read_bytes()[:40])
+    elif mode == "oversize":
+        image = Image.open(frame).convert("RGB")
+        image.crop((0, 0, image.width + 1, image.height)).save(frame)
+    elif mode in ("size", "colour", "erase"):
+        image = Image.open(frame).convert("RGB")
+        if mode == "size":
+            image = image.crop((0, 0, 20, 20))
+        elif mode == "colour":
+            image = ImageChops.add(image, Image.new("RGB", image.size, (3, 3, 3)))
+        else:
+            image.paste(image.getpixel((47, 8)), (48, 8, 119, 24))
+        image.save(frame)
+    elif mode == "shift":
+        for item in layout["items"][2:5]:
+            item["box"][0] += 1
+    elif mode == "title":
+        layout["items"][1]["text"] = "wrong"
+    elif mode == "ink":
+        layout["items"][3]["ink"] = "wrong"
+    (args.out / "layout.json").write_text("{" if mode == "json" else json.dumps({state: layout}))
+    if mode == "exit":
+        sys.exit(7)
+
+
+@unittest.skipUnless(os.name == "posix" and importlib.util.find_spec("PIL") and importlib.util.find_spec("numpy"),
+                     "WSL checker needs Pillow and NumPy")
+class Native(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name)
+
+    def check(self, *args, fault="", target="ready-light", success=False):
+        result = subprocess.run([sys.executable, CHECK, "--program", Path(__file__).resolve(), *args],
+                                cwd=self.root, env=dict(os.environ, TMPDIR=str(self.root), FAULT=fault, TARGET=target),
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.assertEqual(result.returncode == 0, success, result.stdout)
+        if not success:
+            self.assertIn("ready", result.stdout.lower())
+        return result.stdout
+
+    def test_all_and_subset(self):
+        self.check(success=True)
+        states = json.loads((ROOT / "design/layout.json").read_text())
+        calls = self.root / "calls"
+        self.assertCountEqual(calls.read_text().splitlines(), [f"{s}-{t}" for s in states for t in ("dark", "light")])
+        calls.unlink()
+        self.check("Playing", "Ready", fault="colour")
+        self.assertEqual(calls.read_text().splitlines(), ["playing-dark", "playing-light", "ready-dark", "ready-light"])
+        self.check("Ready unknown")
+
+    def test_capture_failures(self):
+        self.check("Ready", success=True)
+        for fault in ("missing", "exit", "png", "json", "size", "erase", "shift", "ink"):
+            with self.subTest(fault=fault):
+                self.assertIn("ready-light", self.check("Ready", fault=fault))
+        self.check("Ready", fault="shift", target="ready-dark")
+
+    def test_difference_survives_cleanup(self):
+        from PIL import Image
+        output = self.check("Ready", fault="colour", target="*")
+        for theme in ("dark", "light"):
+            path, = self.root.rglob(f"ready-{theme}.png")
+            self.assertIn(str(path), output)
+            with Image.open(path) as image:
+                self.assertEqual(image.getpixel((100, 100)), (3, 3, 3))
+
+    def test_partial(self):
+        self.check("Ready", fault="title", target="*")
+        for flags in (("--below-title",), ("--within", "Difficulty")):
+            self.check("Ready", *flags, fault="title", target="*", success=True)
+            self.check("Ready", *flags, fault="oversize")
+            self.check("Ready", *flags, fault="shift", target="*")
+            self.check("Ready", *flags, fault="ink", target="*")
+        for name in ("unknown", "symbol"):
+            self.check("Ready", "--within", name)
+
+    def test_tree(self):
+        sys.path.insert(0, str(ROOT))
+        self.addCleanup(sys.path.pop, 0)
+        from tools import check_native
+        self.assertEqual(check_native.TIMEOUT, 30)
+        start = time.monotonic()
+        with contextlib.chdir(self.root), patch.dict(os.environ, FAULT="hang", TARGET="*"), \
+                patch.object(check_native, "TIMEOUT", 1), \
+                patch.object(sys, "argv", [str(CHECK), "Ready", "--program", str(Path(__file__).resolve())]):
+            with self.assertRaisesRegex(SystemExit, "ready-dark: .*timed out"):
+                check_native.main()
+        self.assertLess(time.monotonic() - start, 4)
+        pid = (self.root / "pid").read_text()
+        for _ in range(50):
+            status = Path(f"/proc/{pid}/stat")
+            if not status.exists() or status.read_text().split()[2] == "Z":
+                return
+            time.sleep(.02)
+        self.fail("sleeping child survived")
+
+
+if __name__ == "__main__":
+    capture()
