@@ -213,6 +213,17 @@ The design is in `design/`. This is the tool that will judge the built program. 
 
 **Corrected 2026-12-17:** The original model omitted scratch ownership and interpreter version. Use a new directory on each retry, remove temporary captures on exit and retain named difference images. Report capture and comparison failures by state with nonzero status. See design/SPEC.md, lines 151 to 158.
 
+**Corrected 2026-12-17 after plan review:** Use the following capture contract and regressions in `tests/test_check_native.py`.
+
+1. Each fresh output contains `<slug>-<theme>.png` and `layout.json` keyed by that slug, with scalar ink and fill. Require matching ordered items except colours and combine dark then light. Test each theme independently.
+2. Assert exact calls for all 14 states by default and for a subset, reject unknown states, omit one theme and corrupt the last requested state.
+3. Check the original selected box in `design/check_design.py` before rebasing a subtree. Reject a one pixel translation even with identical frames.
+4. Reject a failed exit with complete output, truncated PNG or JSON and missing output on retry.
+5. Default to `build/linux/Minesweeper.exe`, allow `--program` for fixtures, convert paths with wslpath and kill the Windows tree with taskkill or the local process group on timeout. Test a sleeping descendant and the deadline.
+6. Reopen retained state and theme difference PNGs and verify changed pixels. Report layout errors by name, missing captures without a fabricated image and image write failures with their cause.
+7. Section 9 proves Windows capture, tree termination and grey smoothing.
+8. Test both partial modes against included and excluded changes, absent and ambiguous targets.
+
 **Build order:**
 
 1. Write `tools/check_native.py`. Done when: it refuses a wrong frame.
@@ -274,7 +285,7 @@ The frame of every state: the row with the level, the counters, the board's plac
 - [ ] Lay out the window for each level and shape by `design/SPEC.md` "Layout" in `src/window.c`. Done when: the size equals `design/layout.json` for Easy, Medium and hexagons. Cheaper substitute: a fixed window.
 - [ ] Draw flags left, new game and time in `src/counters.c`. Done when: counts below zero, 999 and every digit keep their place. Cheaper substitute: moving digits.
 - [ ] Draw state and the mark "No guessing needed" in the foot in `src/window.c`. Done when: each state has its words, and the mark is there in every game but practice. Cheaper substitute: a message.
-- [ ] Start in one state with `--design-state` and `--theme`, with the clock stopped, no motion and transparency off, and leave its frame and element list in `--out`. Done when: a release build refuses it, two runs give the same bytes, and name, box, text, type, radius, ink and fill come from the live element tree in the notation of `design/layout.json`. Cheaper substitute: a list written by hand.
+- [ ] Start in one state with `--design-state` and `--theme`, with the clock stopped, no motion, grey smoothing and transparency off, and leave its frame and element list in `--out` per §7. Done when: a Windows capture proves grey smoothing regardless of desktop settings, a hung Windows fixture loses its whole tree under §7, a release build refuses it, two runs give the same bytes, and name, box, text, type, radius, ink and fill come from the live element tree in the notation of `design/layout.json`. Cheaper substitute: a list written by hand.
 - [ ] Draw that window at 96 DPI whatever the scale of the desktop, with its client area from y = 32 until the title bar is hosted. Done when: a desktop at 150 percent gives the same frames. Cheaper substitute: refusing to run.
 - [ ] Draw symbols with the SDK's icon control from the pinned SDK. Done when: `python3 design/check_design.py --symbols --pinned` passes. Cheaper substitute: copied outlines.
 - [ ] Raise the program from tier 0 to tier 1 in `app.json` and `CMakeLists.txt` with the first window call. Done when: the build's measured tier equals the declared one (the SDK refuses more than is used). Cheaper substitute: the highest tier.
