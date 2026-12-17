@@ -6,7 +6,7 @@
 enum { UNKNOWN = -1, PROVEN = -2, PLAYER_FLAG = -3, UNSURE = -4, LIMIT = 960 };
 typedef struct {
     int width, height, mines;
-    const int8_t *visible; /* clue 0..8 or a mark above */
+    const int8_t *visible; /* clue 0..8 on squares, 0..6 on hexagons, or a mark above */
     int capacity;
     Shape shape;
 } Position;

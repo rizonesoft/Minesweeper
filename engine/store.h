@@ -18,7 +18,7 @@ typedef struct {
     uint16_t extra_length;
     uint8_t extra[EXTRA_LIMIT];
 } Game;
-typedef enum { SAVE_OK, SAVE_DAMAGED, SAVE_NEWER } Decode;
+typedef enum { SAVE_OK, SAVE_DAMAGED, SAVE_UNSUPPORTED } Decode;
 
 uint32_t average_time(const Score *score);
 uint32_t win_percent(const Score *score);

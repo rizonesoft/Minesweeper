@@ -249,6 +249,17 @@ int reason_tests(Shape geometry) {
             if (failure) return failure;
         }
     }
+    /* A centre with neighbours on both sides of an odd row. Include
+       every arrangement, from zero to six (hex) or eight (square). */
+    p = (Position){3,3,0,view,9,shape};
+    for (unsigned m = 0; m < 512; m++) {
+        if (m & (1u<<4)) continue;
+        p.mines = population(m);
+        for (int i = 0; i < 9; i++) view[i] = UNKNOWN;
+        view[4] = number(m,3,4);
+        int failure = oracle(&p);
+        if (failure) return failure;
+    }
     uint32_t seed = 19;
     p = (Position){4,2,0,view,8,shape};
     for (int trial = 0; trial < 100000; trial++) {

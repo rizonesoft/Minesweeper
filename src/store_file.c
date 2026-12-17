@@ -12,7 +12,7 @@ static FileStatus inspect(const char *path, Game *game) {
     if (result != IM_OK) return FILE_READ_ERROR;
     Decode read = game_decode(game,(const uint8_t *)data,(int)length);
     im_free(data);
-    if (read == SAVE_NEWER) return FILE_UNSUPPORTED;
+    if (read == SAVE_UNSUPPORTED) return FILE_UNSUPPORTED;
     return read == SAVE_OK ? FILE_LOADED : FILE_DAMAGED;
 }
 

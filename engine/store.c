@@ -34,6 +34,7 @@ static void finish(Score *s, int win, uint32_t seconds) {
 }
 
 int game_move(Game *g, int index, Move move, uint64_t now) {
+    if (!g || (unsigned)g->board.shape > HEXAGON || (unsigned)g->level > CUSTOM) return 0;
     if (!board_move(&g->board,index,move,g->settings.questions,now)) return 0;
     if (!g->practice && g->level != CUSTOM && g->board.state >= CLEARED) {
         Score *shape = g->scores[g->board.shape];
@@ -47,7 +48,7 @@ int game_move(Game *g, int index, Move move, uint64_t now) {
     return 1;
 }
 
-/* Version 1, little endian. Fixed header, eight scores, one byte per cell,
+/* Version 2, little endian. Fixed header, eight scores, one byte per cell,
    optional (nonzero tag, u16 length, payload) records and a trailing CRC. */
 enum { HEADER = 26, SCORE_BYTES = 28, FIXED = HEADER+8*SCORE_BYTES };
 
@@ -78,13 +79,13 @@ static int settings_ok(Settings s) {
 }
 
 int game_encode(const Game *g, uint64_t now, uint8_t *p, int capacity) {
-    if (!g || !p || g->board.cells != g->cells || g->board.count < 1 || g->board.count > 960 ||
+    if (!g || !p || (unsigned)g->board.shape > HEXAGON || g->board.cells != g->cells || g->board.count < 1 || g->board.count > 960 ||
         g->board.width < 8 || g->board.width > 40 || g->board.count % g->board.width ||
         !settings_ok(g->settings) || !extensions(g->extra,g->extra_length)) return 0;
     const Board *b = &g->board;
     int n = FIXED+b->count+g->extra_length+4;
     if (capacity < n) return 0;
-    p[0]='M'; p[1]='S'; p[2]='W'; p[3]='P'; p[4]=1;
+    p[0]='M'; p[1]='S'; p[2]='W'; p[3]='P'; p[4]=2;
     p[5]=g->level; p[6]=g->board.shape; p[7]=g->practice;
     p[8]=b->width; p[9]=b->count/b->width;
     int mines = 0;
@@ -119,8 +120,11 @@ static int valid_score(Score r) {
 
 Decode game_decode(Game *g, const uint8_t *p, int n) {
     if (!g || !p || n < 5 || p[0]!='M' || p[1]!='S' || p[2]!='W' || p[3]!='P') return SAVE_DAMAGED;
-    if (p[4] > 1 || n > SAVE_LIMIT) return SAVE_NEWER;
-    if (p[4] != 1 || n < FIXED+4 || im_crc32(p,n-4) != get(p+n-4,4)) return SAVE_DAMAGED;
+    if (p[4] > 2 || n > SAVE_LIMIT) return SAVE_UNSUPPORTED;
+    if (!p[4] || n < FIXED+4 || im_crc32(p,n-4) != get(p+n-4,4)) return SAVE_DAMAGED;
+    /* Version 1 used square adjacency even for shape 1. Protect these
+       incompatible records instead of silently changing their clues. */
+    if (p[4] == 1 && p[6] == HEXAGON) return SAVE_UNSUPPORTED;
     Level l = {p[8],p[9],(int)get(p+10,2)};
     Settings settings = {p[13],p[14],p[15],p[16],p[17]};
     if (!valid_size(l,p[5]) || p[6] > 1 || p[7] > 1 || !settings_ok(settings)) return SAVE_DAMAGED;

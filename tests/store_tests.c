@@ -92,7 +92,7 @@ int store_tests(void) {
     }
     bytes[4]++;
     seal(n);
-    CHECK(game_decode(&loaded,bytes,n) == SAVE_NEWER);
+    CHECK(game_decode(&loaded,bytes,n) == SAVE_UNSUPPORTED);
     bytes[4]--;
     int bad[] = {5,6,7,8,9,10,11,12,13,14,15,16,17,26,n-9,n-7};
     for (unsigned i = 0; i < sizeof bad/sizeof *bad; i++) {
@@ -121,6 +121,17 @@ int store_tests(void) {
     n = game_encode(&game,1,bytes,sizeof bytes);
     CHECK(n && game_decode(&loaded,bytes,n) == SAVE_OK && loaded.board.state == READY);
     CHECK(loaded.board.left == 13 && loaded.cells[0].mark == FLAG);
+    game.board.shape = (Shape)2;
+    CHECK(!game_move(&game,1,OPEN,1) && game.board.state == READY);
+    CHECK(!game_encode(&game,1,bytes,sizeof bytes));
+    game.board.shape = SQUARE;
+    CHECK(bytes[4] == 2);
+    bytes[4] = 1;
+    seal(n);
+    CHECK(game_decode(&loaded,bytes,n) == SAVE_OK && loaded.board.shape == SQUARE);
+    bytes[6] = 1;
+    seal(n);
+    CHECK(game_decode(&loaded,bytes,n) == SAVE_UNSUPPORTED && loaded.board.shape == SQUARE);
     game.board.width = 0;
     CHECK(!game_encode(&game,0,bytes,sizeof bytes));
     return 0;

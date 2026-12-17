@@ -20,11 +20,13 @@ static int topology(void) {
                 CHECK(found == 1);
             }
             CHECK(expected == count);
-            if (shape == HEXAGON) for (int key = 0; key < 4; key++) for (int shift = 0; shift < 2; shift++) {
+            const Arrow keys[] = {GO_LEFT,GO_RIGHT,GO_UP,GO_DOWN};
+            if (shape == HEXAGON) for (int k = 0; k < 4; k++) for (int shift = 0; shift < 2; shift++) {
+                Arrow key = keys[k];
                 int x = col, y = row;
-                if (key < 2) x += key ? 1 : -1;
+                if (key == GO_LEFT || key == GO_RIGHT) x += key == GO_RIGHT ? 1 : -1;
                 else {
-                    y += key == 2 ? -1 : 1;
+                    y += key == GO_UP ? -1 : 1;
                     if (shift) x += row%2 ? 1 : -1;
                 }
                 int want = x < 0 || x >= w || y < 0 || y >= n/w ? i : y*w+x;

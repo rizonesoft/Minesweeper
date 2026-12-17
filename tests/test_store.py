@@ -54,7 +54,7 @@ class Storage(unittest.TestCase):
             run("load", expected=1)
         self.assertEqual(path.with_suffix(".bin.damaged").read_bytes(), b"broken")
         self.assertEqual(path.with_suffix(".bin.damaged.1").read_bytes(), b"more damage")
-        for future in (old[:4]+b"\x02"+old[5:], bytes(65537)):
+        for future in (old[:4]+b"\x03"+old[5:], bytes(65537)):
             path.write_bytes(future)
             run("load", expected=3)
             self.assertEqual(run(expected=3), future)
