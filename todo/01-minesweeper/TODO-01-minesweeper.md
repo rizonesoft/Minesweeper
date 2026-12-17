@@ -202,13 +202,16 @@ What is counted, and the bytes that keep it.
 **Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
 
 ## 7. Native frames and layouts against the design
+> **Started:** 2026-12-17T02:31:38Z
 
 The design is in `design/`. This is the tool that will judge the built program. The program's own side, the start that shows one state, comes with its window.
 
 **Phase:** 0
 **Needs:** none
 **Surface:** no
-**Threat model:** frames come from our own program; the checker runs in WSL and drives Windows; another Chromium may be installed.
+**Threat model:** Python 3.14 in WSL drives our trusted Windows build or a local test fixture. Each invocation owns fresh private scratch, with no competing writer inside it or hostile links, junctions or devices. Another Chromium may be installed.
+
+**Corrected 2026-12-17:** The original model omitted scratch ownership and interpreter version. Use a new directory on each retry, remove temporary captures on exit and retain named difference images. Report capture and comparison failures by state with nonzero status. See design/SPEC.md, lines 151 to 158.
 
 **Build order:**
 
