@@ -18,6 +18,7 @@ int game_start(Game *g, Level l, int level, int shape, int practice, const uint8
     if (mines != l.mines || !board_init(&g->board,(Shape)shape,l.width,l.height,g->cells,960,map,n)) return 0;
     g->revision++;
     g->entries = 0;
+    g->needs_layout = 0;
     g->level = level;
     g->practice = practice;
     return 1;
@@ -59,7 +60,7 @@ int game_move(Game *g, int index, Move move, uint64_t now) {
 }
 
 /* Little endian. Fixed header, eight scores, optional practice log
-   (version 3, otherwise version 2), one byte per current cell,
+   (3 with history, 4 awaiting a new layout, otherwise 2), one byte per current cell,
    optional (nonzero tag, u16 length, payload) records and a trailing CRC. */
 enum { HEADER = 26, SCORE_BYTES = 28, FIXED = HEADER+8*SCORE_BYTES };
 
@@ -87,7 +88,13 @@ static int room(const Game *g, int add) {
            FIXED+2+2*g->board.count+total*ENTRY_SIZE+g->extra_length+4 <= SAVE_LIMIT;
 }
 
-int game_full(const Game *g) { return g && g->practice && !room(g,1); }
+static int valid_game(const Game *g) {
+    return g && g->board.cells == g->cells && g->board.count > 0 && g->board.count <= 960 &&
+           g->board.width >= 8 && g->board.width <= 40 && !(g->board.count%g->board.width) &&
+           g->board.count/g->board.width <= 24 && (unsigned)g->board.shape <= HEXAGON;
+}
+
+int game_full(const Game *g) { return valid_game(g) && g->practice && !room(g,1); }
 
 int game_group(Game *g, const int16_t *indices, int count, Move move, uint64_t now) {
     if (move != OPEN && move != MARK) return 0;
@@ -95,13 +102,14 @@ int game_group(Game *g, const int16_t *indices, int count, Move move, uint64_t n
 }
 
 static int record(Game *g, const int16_t *indices, int count, Move move, int questions, uint64_t now) {
-    if (!g || !g->practice || !indices || count < 1 || count > g->board.count ||
+    if (!valid_game(g) || !g->practice || (g->needs_layout && move != MARK) || !indices || count < 1 || count > g->board.count ||
         (unsigned)move > CHORD || (count > 1 && move == CHORD) || !room(g,count)) return 0;
     Board next = g->board;
-    Cell cells[960];
+    Cell *cells = g->scratch;
     next.cells = cells;
     for (int i = 0; i < next.count; i++) cells[i] = g->cells[i];
     uint64_t elapsed = board_elapsed(&next,now);
+    if (g->entries && elapsed < get(g->log+next.count+g->entries*ENTRY_SIZE-8,8)) return 0;
     int used = 0;
     for (int i = 0; i < count; i++) {
         int at = indices[i];
@@ -122,6 +130,26 @@ static int record(Game *g, const int16_t *indices, int count, Move move, int que
     return 1;
 }
 
+int game_reopen(Game *g, int first, const uint8_t *map, int n, uint64_t now) {
+    if (!valid_game(g) || !g->needs_layout || !g->practice || g->board.state != READY ||
+        !map || n != g->board.count || first < 0 || first >= n || g->cells[first].mark == FLAG ||
+        !room(g,1)) return 0;
+    Board next;
+    int w = g->board.width;
+    if (!board_init(&next,g->board.shape,w,n/w,g->scratch,960,map,n) ||
+        next.safe != g->board.safe || next.cells[first].mine || next.cells[first].number) return 0;
+    for (int i = 0; i < n; i++) {
+        next.cells[i].mark = g->cells[i].mark;
+        next.left -= next.cells[i].mark == FLAG;
+        g->cells[i] = next.cells[i];
+        if (g->entries) g->log[i] = (g->log[i] & ~1) | map[i];
+    }
+    next.cells = g->cells;
+    g->board = next;
+    g->needs_layout = 0;
+    return game_move(g,first,OPEN,now);
+}
+
 /* Replay against the saved initial view. Old practice saves can begin
    with an in-progress board. No process-relative timestamp is stored. */
 static int replay(Board *b, Cell *cells, Level l, Shape shape, const uint8_t *log, int entries) {
@@ -136,7 +164,7 @@ static int replay(Board *b, Cell *cells, Level l, Shape shape, const uint8_t *lo
         Move move = (Move)((cmd >> 10) & 3);
         uint64_t time = get(p+2,8);
         if (cmd >= 16384 || (unsigned)move > CHORD || (b->state == READY && time) ||
-            (i && time < get(p+2-ENTRY_SIZE,8)) || (cmd & MORE && (!i || (previous & 1023) >= index ||
+            (i && time < get(p+2-ENTRY_SIZE,8)) || (cmd & MORE && (!i || (cmd & QUESTIONS) || (previous & 1023) >= index ||
             move == CHORD || (previous & 7168) != (cmd & 7168) || time != get(p+2-ENTRY_SIZE,8)))) return 0;
         if (!board_move(b,index,move,cmd & QUESTIONS,time)) return 0;
         previous = cmd;
@@ -145,22 +173,39 @@ static int replay(Board *b, Cell *cells, Level l, Shape shape, const uint8_t *lo
 }
 
 int game_undo(Game *g, uint64_t now) {
-    if (!g || !g->practice || !g->entries || g->entries > HISTORY_LIMIT || g->board.paused) return 0;
+    if (!valid_game(g) || !g->practice || !g->entries || g->entries > HISTORY_LIMIT || g->board.paused) return 0;
     Board *b = &g->board;
     int end = g->entries;
     const uint8_t *last;
     do {
         last = g->log+b->count+(--end)*ENTRY_SIZE;
     } while (end && (get(last,2) & MORE));
+    /* Three-state mark cycling has a unique inverse. Avoid replaying
+       the entire prefix for long runs of these individual actions. */
+    int cmd = (int)get(last,2);
+    if (end+1 == g->entries && (cmd & QUESTIONS) && ((cmd >> 10) & 3) == MARK) {
+        int at = cmd & 1023;
+        if (at >= b->count) return 0;
+        Cell *c = g->cells+at;
+        b->left += c->mark == FLAG;
+        c->mark = (c->mark+2)%3;
+        b->left -= c->mark == FLAG;
+        b->elapsed = get(last+2,8);
+        b->resumed = b->state == PLAYING ? now : 0;
+        g->entries--;
+        g->revision++;
+        return 1;
+    }
     Level l = {b->width,b->count/b->width,0};
     for (int i = 0; i < b->count; i++) l.mines += b->cells[i].mine;
     Board prior;
-    Cell cells[960];
+    Cell *cells = g->scratch;
     if (!replay(&prior,cells,l,b->shape,g->log,end)) return 0;
     for (int i = 0; i < b->count; i++) g->cells[i] = cells[i];
     prior.cells = g->cells;
     prior.elapsed = get(last+2,8);
     prior.resumed = prior.state == PLAYING ? now : 0;
+    if (prior.state == READY && b->state != READY) g->needs_layout = 1;
     *b = prior;
     g->entries = (uint16_t)end;
     g->revision++;
@@ -189,13 +234,13 @@ int game_encode(const Game *g, uint64_t now, uint8_t *p, int capacity) {
         !settings_ok(g->settings) || !extensions(g->extra,g->extra_length)) return 0;
     const Board *b = &g->board;
     if (g->entries && (!g->practice || !room(g,0))) return 0;
-    int offset = FIXED+(g->entries ? 2+b->count+ENTRY_SIZE*g->entries : 0);
+    int offset = FIXED+((g->entries || g->needs_layout) ? 2+b->count+ENTRY_SIZE*g->entries : 0);
     int n = offset+b->count+g->extra_length+4;
     if (capacity < n) return 0;
-    p[0]='M'; p[1]='S'; p[2]='W'; p[3]='P'; p[4]=g->entries ? 3 : 2;
-    if (g->entries) {
+    p[0]='M'; p[1]='S'; p[2]='W'; p[3]='P'; p[4]=g->needs_layout ? 4 : g->entries ? 3 : 2;
+    if (g->entries || g->needs_layout) {
         put(p+FIXED,g->entries,2);
-        for (int i = FIXED+2; i < offset; i++) p[i] = g->log[i-FIXED-2];
+        for (int i = FIXED+2; i < offset; i++) p[i] = g->entries ? g->log[i-FIXED-2] : pack(g->cells[i-FIXED-2]);
     }
     p[5]=g->level; p[6]=g->board.shape; p[7]=g->practice;
     p[8]=b->width; p[9]=b->count/b->width;
@@ -231,7 +276,7 @@ static int valid_score(Score r) {
 
 Decode game_decode(Game *g, const uint8_t *p, int n) {
     if (!g || !p || n < 5 || p[0]!='M' || p[1]!='S' || p[2]!='W' || p[3]!='P') return SAVE_DAMAGED;
-    if (p[4] > 3 || n > SAVE_LIMIT) return SAVE_UNSUPPORTED;
+    if (p[4] > 4 || n > SAVE_LIMIT) return SAVE_UNSUPPORTED;
     if (!p[4] || n < FIXED+4 || im_crc32(p,n-4) != get(p+n-4,4)) return SAVE_DAMAGED;
     /* Version 1 used square adjacency even for shape 1. Protect these
        incompatible records instead of silently changing their clues. */
@@ -240,16 +285,16 @@ Decode game_decode(Game *g, const uint8_t *p, int n) {
     Settings settings = {p[13],p[14],p[15],p[16],p[17]};
     if (!valid_size(l,p[5]) || p[6] > 1 || p[7] > 1 || !settings_ok(settings)) return SAVE_DAMAGED;
     int count = l.width*l.height, offset = FIXED, entries = 0;
-    if (p[4] == 3) {
+    if (p[4] >= 3) {
         entries = (int)get(p+FIXED,2);
-        if (!p[7] || entries < 1 || entries > HISTORY_LIMIT) return SAVE_DAMAGED;
+        if (!p[7] || (p[4] == 3 && !entries) || (p[4] == 4 && p[12] != READY) || entries > HISTORY_LIMIT) return SAVE_DAMAGED;
         offset += 2+count+ENTRY_SIZE*entries;
         if (offset+count+4 > n) return SAVE_DAMAGED;
         Board result;
-        Cell cells[960];
+        Cell *cells = g->scratch;
         if (!replay(&result,cells,l,(Shape)p[6],p+FIXED+2,entries) || result.state != p[12]) return SAVE_DAMAGED;
         for (int i = 0; i < count; i++) if (pack(cells[i]) != p[offset+i]) return SAVE_DAMAGED;
-        uint64_t last = get(p+offset-8,8), saved = get(p+18,8);
+        uint64_t last = entries ? get(p+offset-8,8) : 0, saved = get(p+18,8);
         if (saved < last || (result.state >= CLEARED && saved != last)) return SAVE_DAMAGED;
     }
     int extra = n-offset-count-4;
@@ -272,6 +317,7 @@ Decode game_decode(Game *g, const uint8_t *p, int n) {
         }
     }
     if (!board_restore(&g->board,(Shape)p[6],g->cells,l,(State)p[12],get(p+18,8),p+offset,count)) return SAVE_DAMAGED;
+    g->needs_layout = p[4] == 4;
     g->entries = (uint16_t)entries;
     for (int i = FIXED+2; i < offset; i++) g->log[i-FIXED-2] = p[i];
     g->revision++;

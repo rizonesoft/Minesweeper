@@ -49,7 +49,7 @@ static int history(int shape) {
     CHECK(game_undo(&restored,3) && restored.board.state == PLAYING && restored.board.hit == -1);
     CHECK(!restored.cells[0].open && restored.cells[12].open && board_elapsed(&restored.board,13) == 70);
     CHECK(game_undo(&restored,14) && restored.board.state == READY && restored.board.safe == 59);
-    CHECK(game_move(&restored,63,OPEN,15));
+    CHECK(game_reopen(&restored,63,map,64,15));
     bytes[26+8*28+2+64+1] = 255;
     uint32_t crc = im_crc32(bytes,n-4);
     for (int i = 0; i < 4; i++) bytes[n-4+i] = (uint8_t)(crc >> (8*i));
@@ -112,6 +112,88 @@ static int refusals(int shape) {
     return 0;
 }
 
+static struct Snapshot {
+    uint64_t elapsed;
+    int left, safe, hit;
+    State state;
+    uint8_t cells[64];
+} before[1000];
+
+static int mixed(int shape) {
+    const int ids[] = {3,7,33,19,24};
+    for (int i = 0; i < 64; i++) map[i] = 0;
+    for (int i = 0; i < 5; i++) map[ids[i]] = 1;
+    CHECK(game_start(&g,size,CUSTOM,shape,1,map,64));
+    g.settings.questions = 1;
+    for (int i = 0; i < 1000; i++) {
+        struct Snapshot *s = before+i;
+        s->elapsed = board_elapsed(&g.board,i);
+        s->left = g.board.left;
+        s->safe = g.board.safe;
+        s->hit = g.board.hit;
+        s->state = g.board.state;
+        for (int j = 0; j < 64; j++) s->cells[j] = g.cells[j].open*4+g.cells[j].mark;
+        if (!i) CHECK(game_move(&g,63,OPEN,i));
+        else if (i < 997) CHECK(game_move(&g,3,MARK,i));
+        else if (i < 999) {
+            CHECK(practice_ask(&g,&work,10000,&h) == HINT_LOOK);
+            CHECK(practice_why(&g,&work,&h) == HINT_ACTION);
+            CHECK(practice_apply(&g,&work,&h,i));
+        } else {
+            int k = 0;
+            while (k < 5 && g.cells[ids[k]].mark == FLAG) k++;
+            CHECK(k < 5 && game_move(&g,ids[k],OPEN,i) && g.board.state == LOST);
+        }
+    }
+    int n = game_encode(&g,1000,bytes,sizeof bytes);
+    CHECK(n && game_decode(&restored,bytes,n) == SAVE_OK);
+    for (int i = 999; i >= 0; i--) {
+        struct Snapshot *s = before+i;
+        CHECK(game_undo(&restored,2000-i));
+        Board *b = &restored.board;
+        CHECK(board_elapsed(b,2000-i) == s->elapsed && b->safe == s->safe && b->left == s->left);
+        CHECK(b->hit == s->hit && b->state == s->state);
+        for (int j = 0; j < 64; j++) CHECK(s->cells[j] == b->cells[j].open*4+b->cells[j].mark);
+    }
+    CHECK(!game_undo(&restored,2001) && restored.needs_layout);
+    return 0;
+}
+
+static int repairs(int shape) {
+    CHECK(start(shape,1));
+    CHECK(game_move(&g,63,OPEN,1) && game_undo(&g,2));
+    CHECK(!game_move(&g,3,OPEN,3) && g.board.state == READY);
+    CHECK(game_move(&g,6,MARK,4));
+    int n = game_encode(&g,4,bytes,sizeof bytes);
+    CHECK(n && game_decode(&restored,bytes,n) == SAVE_OK);
+    CHECK(!game_move(&restored,3,OPEN,1));
+    CHECK(!game_reopen(&restored,3,map,64,1));
+    for (int i = 0; i < 64; i++) map[i] = i >= 59;
+    CHECK(game_reopen(&restored,3,map,64,1) && restored.cells[3].open && restored.cells[6].mark == FLAG);
+    CHECK(game_undo(&restored,2) && game_undo(&restored,3) && restored.cells[6].mark == NONE);
+    CHECK(start(shape,1));
+    g.settings.questions = 1;
+    CHECK(game_move(&g,0,MARK,0) && game_move(&g,1,MARK,0));
+    n = game_encode(&g,0,bytes,sizeof bytes);
+    bytes[26+8*28+2+64+ENTRY_SIZE+1] |= 32;
+    uint32_t crc = im_crc32(bytes,n-4);
+    for (int i = 0; i < 4; i++) bytes[n-4+i] = (uint8_t)(crc >> (8*i));
+    CHECK(game_decode(&restored,bytes,n) == SAVE_DAMAGED);
+    g.board.count = 961;
+    CHECK(!game_move(&g,2,MARK,0));
+    g.board.count = 64;
+    g.board.width = 0;
+    CHECK(!game_undo(&g,1));
+    return 0;
+}
+
+static const char *read_count(const char *p, int expected) {
+    int n = 0;
+    if (!p || *p < '0' || *p > '9') return NULL;
+    while (*p >= '0' && *p <= '9') n = 10*n+*p++-'0';
+    return n == expected ? p : NULL;
+}
+
 static int seen[4], buttons[2][2];
 
 static int walk(Level l, int shape, uint8_t *layout, int undo) {
@@ -129,7 +211,14 @@ static int walk(Level l, int shape, uint8_t *layout, int undo) {
         if (h.rule == SINGLE) CHECK(h.clues == 1 && h.text[5] == '0'+g.cells[h.source[0]].number);
         if (h.rule == OVERLAP) CHECK(h.clues == 2 && h.text[12] == '0'+g.cells[h.source[0]].number &&
                                     h.text[22] == '0'+g.cells[h.source[1]].number);
-        if (h.rule == EXACT) CHECK(h.text[5] == '0'+work.proof.remaining);
+        if (h.rule == EXACT) {
+            int covered = 0;
+            for (int i = 0; i < n; i++) covered += work.view[i] < 0 && work.view[i] != PROVEN;
+            const char *end = read_count(h.text+5,work.proof.remaining);
+            CHECK(end);
+            while (*end && (*end < '0' || *end > '9')) end++;
+            CHECK(read_count(end,covered));
+        }
         int targets = h.targets, flag = h.mine, old = g.entries;
         int16_t indices[960];
         for (int i = 0; i < targets; i++) {
@@ -159,6 +248,9 @@ static int lesson(void) {
     CHECK(game_move(&g,44,OPEN,1));
     for (int i = 0; i < 4; i++) CHECK(game_move(&g,mf[i],MARK,1));
     CHECK(practice_ask(&g,&work,100000,&h) == HINT_LOOK && h.source[0] == 11);
+    uint32_t spent = 100000-work.solver.unspent;
+    CHECK(spent && practice_ask(&g,&work,spent-1,&h) == EXHAUSTED && !h.targets);
+    CHECK(practice_ask(&g,&work,spent,&h) == HINT_LOOK && !work.solver.unspent);
     CHECK(practice_why(&g,&work,&h) == HINT_ACTION && !h.mine);
     CHECK(equal(h.text,"This 2 already has all its mines, so its other neighbours are safe."));
     CHECK(board_pause(&g.board,1,2));
@@ -170,6 +262,7 @@ static int teach(int shape) {
     const int examples[][5] = {{18,38,37,28,9},{30,27,25,40,35},{39,24,40,34,36},
                                 {14,3,15,6,40},{34,18,10,1,17},{3,7,33,19,24}};
     for (int k = 0; k < 4; k++) seen[k] = 0;
+    for (int k = 0; k < 2; k++) buttons[k][0] = buttons[k][1] = 0;
     for (int t = 0; t < 6; t++) {
         if ((shape == HEXAGON && t < 3) || (shape == SQUARE && (t == 3 || t == 4))) continue;
         uint8_t layout[64] = {0};
@@ -192,11 +285,13 @@ int practice_tests(void) {
     int example = lesson();
     if (example) return example;
     for (int shape = 0; shape < 2; shape++) {
-        int result = history(shape);
+        int result = mixed(shape);
+        if (!result) result = repairs(shape);
+        if (!result) result = history(shape);
         if (!result) result = refusals(shape);
         if (!result) result = teach(shape);
+        if (!result) CHECK(buttons[0][0] && buttons[0][1] && buttons[1][0] && buttons[1][1]);
         if (result) return result;
     }
-    CHECK(buttons[0][0] && buttons[0][1] && buttons[1][0] && buttons[1][1]);
     return 0;
 }

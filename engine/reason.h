@@ -22,6 +22,7 @@ typedef struct {
 
 typedef struct { int count, need, cell[8]; } Fact;
 typedef struct {
+    uint32_t unspent; /* Remaining assignment budget after a deduction. */
     Fact fact[LIMIT];
     int order[LIMIT], begin[LIMIT+1], choice[LIMIT], used[LIMIT], left[LIMIT];
     int links[LIMIT][8], degree[LIMIT], group[LIMIT];

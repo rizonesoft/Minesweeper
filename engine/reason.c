@@ -234,6 +234,7 @@ ReasonResult reason(const Position *p, ReasonWork *w, uint32_t budget, Conclusio
     int groups = partition(w,n);
     for (int g = 0; g < groups; g++) if (!enumerate(p,w,g,&budget)) return EXHAUSTED;
     if (!combine(p,w,groups,total,free,flags)) return CONFLICT;
+    w->unspent = budget;
     out->kind = easiest(p,w,out);
     if (!out->kind) return AMBIGUOUS;
     out->groups = groups;

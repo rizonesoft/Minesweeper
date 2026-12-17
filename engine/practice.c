@@ -55,7 +55,7 @@ int practice_ask(const Game *g, Practice *w, uint32_t budget, Hint *h) {
         }
     }
     if (proved) {
-        result = reason(&p,&w->solver,budget,&w->proof);
+        result = reason(&p,&w->solver,w->solver.unspent,&w->proof);
         if (result != DEDUCED) return clear(w,h,result);
     }
     clear(w,h,HINT_LOOK);
@@ -96,7 +96,10 @@ int practice_why(const Game *g, Practice *w, Hint *h) {
                         ". The shared squares account for all the mines on one side, so the marked squares are safe.");
     } else {
         s = number(add(s,"With "),p->remaining);
-        s = add(s,p->remaining == 1 ? " mine left, " : " mines left, ");
+        int covered = 0;
+        for (int i = 0; i < g->board.count; i++) covered += w->view[i] < 0 && w->view[i] != PROVEN;
+        s = number(add(s,p->remaining == 1 ? " mine left for " : " mines left for "),covered);
+        s = add(s,covered == 1 ? " square, " : " squares, ");
         s = add(s,p->clues ? "every arrangement that fits the marked numbers " : "every possible arrangement ");
         add(s,p->mine ? "puts mines on the marked squares." : "leaves the marked squares safe.");
     }
