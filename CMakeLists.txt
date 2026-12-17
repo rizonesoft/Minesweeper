@@ -1,8 +1,10 @@
 cmake_minimum_required(VERSION 4.0)
 project(Minesweeper LANGUAGES C)
 include("${IMPOSSIBLE_SDK_DIR}/cmake/ImpossibleSDK.cmake")
-include_directories(engine)
+include_directories(engine src)
+set(APPEARANCE src/faces.c src/colours.c src/surface.c)
 set(ENGINE engine/engine.c engine/board.c)
 
-impossible_add_program(Minesweeper WINDOW TIER 0 SOURCES src/main.c ${ENGINE})
+impossible_add_program(Minesweeper WINDOW TIER 0 SOURCES src/main.c ${APPEARANCE} ${ENGINE})
 impossible_add_program(engine-tests CONSOLE TIER 0 SOURCES tests/engine_tests.c ${ENGINE})
+impossible_add_program(appearance-tests CONSOLE TIER 0 SOURCES tests/appearance_tests.c ${APPEARANCE})

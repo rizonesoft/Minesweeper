@@ -1,0 +1,135 @@
+#include <impossible/text.h>
+#include "appearance.h"
+
+static const char *names[] = {
+    [MS_dialogtop] = "dialogtop",
+    [MS_flyout] = "flyout",
+    [MS_frame] = "frame",
+    [MS_cyan] = "cyan",
+    [MS_orange] = "orange",
+    [MS_key] = "key",
+    [MS_key2] = "key2",
+    [MS_hot] = "hot",
+    [MS_line] = "line",
+    [MS_flag] = "flag",
+    [MS_base] = "base",
+    [MS_open] = "open",
+    [MS_t1] = "t1",
+    [MS_t2] = "t2",
+    [MS_shade] = "shade",
+    [MS_one] = "one",
+    [MS_two] = "two",
+    [MS_three] = "three",
+    [MS_four] = "four",
+    [MS_boardFlag] = "boardFlag",
+    [MS_surfaceTop] = "surfaceTop",
+    [MS_surfaceMiddle] = "surfaceMiddle",
+    [MS_surfaceBottom] = "surfaceBottom",
+    [MS_opaqueFlyout] = "opaqueFlyout",
+    [MS_tileEdge] = "tileEdge",
+    [MS_primaryTop] = "primaryTop",
+    [MS_primaryBottom] = "primaryBottom",
+    [MS_primaryText] = "primaryText",
+    [MS_primaryEdge] = "primaryEdge",
+    [MS_primaryShade] = "primaryShade",
+    [MS_hit] = "hit",
+    [MS_hitText] = "hitText",
+    [MS_toggleKnob] = "toggleKnob",
+    [MS_TextFillColorPrimary] = "TextFillColorPrimary",
+    [MS_TextFillColorSecondary] = "TextFillColorSecondary",
+    [MS_TextFillColorTertiary] = "TextFillColorTertiary",
+    [MS_TextFillColorDisabled] = "TextFillColorDisabled",
+    [MS_SubtleFillColorSecondary] = "SubtleFillColorSecondary",
+    [MS_SubtleFillColorTertiary] = "SubtleFillColorTertiary",
+    [MS_ControlFillColorDefault] = "ControlFillColorDefault",
+    [MS_ControlFillColorSecondary] = "ControlFillColorSecondary",
+    [MS_ControlFillColorTertiary] = "ControlFillColorTertiary",
+    [MS_ControlStrokeColorDefault] = "ControlStrokeColorDefault",
+    [MS_ControlStrokeColorSecondary] = "ControlStrokeColorSecondary",
+    [MS_ControlStrongStrokeColorDefault] = "ControlStrongStrokeColorDefault",
+    [MS_ControlAltFillColorSecondary] = "ControlAltFillColorSecondary",
+    [MS_SolidBackgroundFillColorBase] = "SolidBackgroundFillColorBase",
+    [MS_CardBackgroundFillColorDefault] = "CardBackgroundFillColorDefault",
+    [MS_CardStrokeColorDefault] = "CardStrokeColorDefault",
+    [MS_DividerStrokeColorDefault] = "DividerStrokeColorDefault",
+    [MS_SurfaceStrokeColorFlyout] = "SurfaceStrokeColorFlyout",
+    [MS_SurfaceStrokeColorDefault] = "SurfaceStrokeColorDefault",
+    [MS_SmokeFillColorDefault] = "SmokeFillColorDefault",
+};
+
+static im_text output;
+static Faces faces;
+static uint32_t pixels[64*80];
+
+static void number(uint32_t value) {
+    im_add(&output, " ");
+    im_add_number(&output,value,1);
+}
+
+static void row(const char *name, const uint32_t *values, int n) {
+    im_add(&output,name);
+    for (int i = 0; i < n; i++) number(values[i]);
+    im_add(&output,"\n");
+}
+
+static void frame(const char *name, const Style *style, bool active, bool backdrop) {
+    surface_draw(pixels,64,80,style,active,backdrop);
+    row(name,pixels,64*80);
+}
+
+int im_main(void) {
+    if (!faces_init(&faces)) return 1;
+    int weights[] = {300,400,600,700,900};
+    int extra[] = {183,215,8230};
+    for (int i = 0; i < 5; i++) {
+        const im_font *face = face_for(&faces,weights[i]);
+        im_add_number(&output,weights[i],1);
+        for (int j = 0; j < 98; j++) {
+            int cp = j < 95 ? 32+j : extra[j-95];
+            im_glyph_metrics metrics;
+            uint16_t glyph = im_font_glyph_index(face,cp);
+            if (!glyph || !im_font_glyph_metrics(face,glyph,&metrics)) return 2;
+            number(im_font_scale_units(face,metrics.advance_width,IM_ONE));
+        }
+        im_add(&output,"\n");
+    }
+
+    im_appearance system;
+    im_appearance_defaults(&system);
+    for (int i = 0; i < IM_SLOT_COUNT; i++) system.palette.slot[i] = 0xff123400u+i;
+    row("window", &system.palette.slot[IM_SLOT_COLOR_WINDOW],1);
+    row("highlight", &system.palette.slot[IM_SLOT_COLOR_HIGHLIGHT],1);
+    row("text", &system.palette.slot[IM_SLOT_COLOR_WINDOW_TEXT],1);
+    row("button", &system.palette.slot[IM_SLOT_COLOR_BUTTON_FACE],1);
+    row("grey", &system.palette.slot[IM_SLOT_COLOR_GRAY_TEXT],1);
+    Style style;
+    uint32_t colours[MS_COUNT][3];
+    for (int i = 0; i < 3; i++) {
+        system.palette.theme = (im_theme)i;
+        system.transparency_enabled = false;
+        style_update(&style,&system,FOLLOW_SYSTEM);
+        for (int j = 0; j < MS_COUNT; j++) colours[j][i] = style.colour[j];
+        if (i == IM_CONTRAST) {
+            style_update(&style,&system,FORCE_LIGHT);
+            if (style.palette.theme != IM_CONTRAST) return 3;
+            frame("contrast",&style,true,true);
+            continue;
+        }
+        frame(i ? "lightopaque" : "darkopaque",&style,true,true);
+        system.transparency_enabled = true;
+        style_update(&style,&system,FOLLOW_SYSTEM);
+        frame(i ? "lightmica" : "darkmica",&style,true,true);
+        frame(i ? "lightinactive" : "darkinactive",&style,false,true);
+        frame(i ? "lightrestored" : "darkrestored",&style,true,true);
+        frame(i ? "lightfallback" : "darkfallback",&style,true,false);
+    }
+    system.palette.theme = IM_DARK;
+    system.palette.slot[IM_SLOT_ACCENT]++;
+    style_update(&style,&system,FORCE_LIGHT);
+    if (style.palette.theme != IM_LIGHT || style.palette.slot[IM_SLOT_ACCENT] != system.palette.slot[IM_SLOT_ACCENT] ||
+        style.colour[MS_cyan] != colours[MS_cyan][IM_LIGHT]) return 4;
+    for (int j = 0; j < MS_COUNT; j++) row(names[j],colours[j],3);
+    bool ok = !output.failed && im_print(output.data);
+    im_text_free(&output);
+    return ok ? 0 : 5;
+}
