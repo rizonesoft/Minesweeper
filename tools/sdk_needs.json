@@ -64,5 +64,11 @@
     "sections": [
       "D07 T01 §23"
     ]
+  },
+  "optics": {
+    "what": "authored optical grid selection for symbols",
+    "sections": [
+      "D01 T02 §17"
+    ]
   }
 }

@@ -117,7 +117,7 @@ static bool capture(const Scene *scene, const char *theme, const char *folder) {
     style_update(&v.style,&system,im_equal(theme,"dark") ? FORCE_DARK : FORCE_LIGHT);
     im_canvas canvas = {.width=v.width,.height=v.height,.scale=1};
     canvas.pixels = im_alloc(v.width*v.height*sizeof(uint32_t));
-    bool ok = view_draw(&v,&canvas,false,0) && save(&v,scene,theme,folder,&canvas);
+    bool ok = view_draw(&v,&canvas,true,false,0) && save(&v,scene,theme,folder,&canvas);
     im_free(canvas.pixels);
     return ok;
 }

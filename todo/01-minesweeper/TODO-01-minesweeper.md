@@ -338,8 +338,10 @@ Check Hard and both custom extremes on each shape, 360 and 400 minima and statio
 The frame of every state: the row with the level, the counters, the board's place and the foot.
 
 **Phase:** 2
-**Needs:** display-session, activation
-**Parked 2026-12-17:** Impossible SDK D07 T01 §22 owns activation and redraw (request 1797477114792535-092eba). Adopt a green pin, bind the activation signal, prove live deactivate and restore without losing play and repeat the 96 DPI captures on a 150 percent desktop. The pinned control lacks optical grid selection (request 1797486178801474-05ebbd). Remove the small-symbol workaround on adoption. Recheck the isolated New game edge and light clock pixels recorded in the self-review before stamping.
+**Needs:** display-session, optics
+**Requested-by:** impossible/apps 1797546136993801-895ad8
+**Resumed 2026-12-18:** Adopted the window activation implementation in green SDK build 50146572696 (553ec37, pin commit 4285192). SDK stamp 302ea74 has identical program sources and its CI was cancelled. The next frame follows SDK activation and keeps the board and flags.
+**Parked 2026-12-18:** Impossible SDK D01 T02 §17 owns authored symbol grids (request 1797486178801474-05ebbd). Adopt a green SDK with that API and replace the small-symbol workaround with the SDK's 20 grid. Repeat the isolated New game edge and light clock checks in the self-review before stamping.
 **Surface:** yes
 **Fidelity:** `design/SPEC.md` "Layout" and "Acceptance", `design/frames/`, `design/layout.json`.
 **Job:** see at once how the game stands.
@@ -356,7 +358,7 @@ The frame of every state: the row with the level, the counters, the board's plac
 - [ ] Draw flags left, new game and time in `src/counters.c`. Done when: counts below zero, 999 and every digit keep their place. Cheaper substitute: moving digits.
 - [x] Draw state and the mark "No guessing needed" in the foot in `src/window.c`. Done when: each state has its words, and the mark is there in every game but practice. Cheaper substitute: a message.
 - [ ] Start in one state with `--design-state` and `--theme`, with the clock stopped, no motion, grey smoothing and transparency off, and leave its frame and element list in `--out` per §7. Done when: a Windows capture proves grey smoothing regardless of desktop settings, a hung Windows fixture loses its whole tree under §7, a separate capture build works via `--program`, a release build refuses it, two runs give the same bytes, and name, box, text, type, radius, ink and fill come from the live element tree in the notation of `design/layout.json`. Cheaper substitute: a list written by hand.
-- [ ] Draw that window at 96 DPI whatever the scale of the desktop, with its client area from y = 32 until the title bar is hosted. Done when: a desktop at 150 percent gives the same frames. Cheaper substitute: refusing to run.
+- [x] Draw that window at 96 DPI whatever the scale of the desktop, with its client area from y = 32 until the title bar is hosted. Done when: a desktop at 150 percent gives the same frames. Cheaper substitute: refusing to run.
 - [x] Draw symbols with the SDK's icon control from the pinned SDK. Done when: `python3 design/check_design.py --symbols --pinned` passes. Cheaper substitute: copied outlines.
 - [x] Raise the program from tier 0 to tier 1 in `app.json` and `CMakeLists.txt` with the first window call. Done when: the build's measured tier equals the declared one (the SDK refuses more than is used). Cheaper substitute: the highest tier.
 - [ ] Commit: `window: first row, counters and foot`
@@ -793,6 +795,8 @@ Everything that can be done by eye can be done by ear.
 ## 26. Every scale, contrast and size
 
 The frames are proved at 96 DPI, some of them without the title bar. This proves the rest, whole.
+
+**Monitor moves 2026-12-18:** SDK D07 T01 §24 (request 1797546811518384-1957c0) owns logical client sizing. Repeat the Ready window move from 144 to 96 DPI and back. On 553ec37 the requested 427 by 541 DIP client returned at 425 by 539 pixels at 96 DPI. Require the original logical size after moving without a resize.
 
 **Phase:** 2
 **Needs:** display-session

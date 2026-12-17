@@ -23,6 +23,61 @@ static void paint(im_window *window, im_canvas *canvas) {
     }
 }
 
+/* Check the first frame after each actual SDK activation transition. The
+   game has a flag and no running timer, so only the SDK requests redraw. */
+static im_window peer;
+static enum { INITIAL, OPEN_PEER, INACTIVE, CLOSE_PEER, RESTORED, FINISHED } stage;
+static bool mismatch;
+static uint32_t first;
+
+static void peer_paint(im_window *window, im_canvas *canvas) {
+    (void)window;
+    for (int i = 0; i < canvas->width*canvas->height; i++) canvas->pixels[i] = 0;
+}
+
+static void switch_window(im_window *window) {
+    if (stage == OPEN_PEER) {
+        stage = INACTIVE;
+        if (!im_window_open(&peer,true)) mismatch = true;
+    } else if (stage == CLOSE_PEER) {
+        stage = RESTORED;
+        if (!im_window_close(&peer)) mismatch = true;
+    } else if (stage == FINISHED) {
+        im_window_close(window);
+        return;
+    } else mismatch = true;
+    /* Leave a wakeup requested by a synchronous paint alone. */
+    if (mismatch || ((stage == INACTIVE || stage == RESTORED) && !im_window_request_frame(window,2000)))
+        im_window_close(window);
+}
+
+static void activation_paint(im_window *window, im_canvas *canvas) {
+    view_paint(window,canvas);
+    if (stage != INITIAL && stage != INACTIVE && stage != RESTORED) return;
+    bool active = im_window_is_active(window);
+    if (active != (stage != INACTIVE)) return;
+    if (stage == INITIAL) first = canvas->pixels[0];
+    if (v.style.palette.theme != IM_CONTRAST && (first == canvas->pixels[0]) != active)
+        mismatch = true;
+    if (!im_equal(v.flags,"013") || v.game.cells[0].mark != FLAG || v.game.board.state != READY)
+        mismatch = true;
+    stage++;
+    if (!im_window_request_frame(window,40)) im_window_close(window);
+}
+
+static int activation(void) {
+    im_window window;
+    CHECK(view_init(&v,&window,EASY,SQUARE,false));
+    CHECK(game_move(&v.game,0,MARK,0));
+    peer = (im_window){.title=L"Activation test",.width=100,.height=80,.paint=peer_paint};
+    window.paint = activation_paint;
+    window.tick = switch_window;
+    bool ran = im_window_run(&window,false);
+    if (peer.state) im_window_close(&peer);
+    CHECK(ran && stage == FINISHED && !mismatch && !im_window_open_count());
+    return 0;
+}
+
 static int focus(im_window *window) {
     Control order[] = {LEVEL,FLAGS,MORE,NEW_GAME,GRID};
     im_event tab = {.kind=IM_KEY_DOWN,.key=9};
@@ -112,6 +167,7 @@ int im_main(void) {
     view_layout(&v);
     CHECK(im_equal(v.seconds,"042") && im_equal(v.items[v.count-2].name,"Game over"));
     CHECK(game_ready(&v.game,board_level(EASY),EASY,SQUARE,0));
+    window.active = true;
     im_canvas canvas = {.pixels=pixels,.width=641,.height=812,.scale=1.5f};
     CHECK(view_event(&window,&(im_event){.kind=IM_DPI_CHANGED,.dpi=144,.scale=1.5f}));
     CHECK(view_event(&window,&(im_event){.kind=IM_THEME_CHANGED}));
@@ -122,22 +178,25 @@ int im_main(void) {
         if ((pixels[y*641+x] & (UINT32_MAX >> 8)) == (v.style.colour[MS_flag] & (UINT32_MAX >> 8))) ink++;
     CHECK(ink > 0);
     v.style.transparency = true;
-    CHECK(view_draw(&v,&canvas,true,32));
+    CHECK(view_draw(&v,&canvas,true,true,32));
     for (int i = 0; i < canvas.width*canvas.height; i++) CHECK((pixels[i] >> 24) >= 204);
     view_paint(&window,&canvas);
     uint32_t active = pixels[0];
-    v.active = false;
+    window.active = false;
+    v.hover = v.pressed = FLAGS;
+    CHECK(view_event(&window,&(im_event){.kind=IM_WINDOW_ACTIVE_CHANGED,.active=false}));
+    CHECK(!v.hover && !v.pressed);
     view_paint(&window,&canvas);
     CHECK(pixels[0] != active || v.style.palette.theme == IM_CONTRAST);
     CHECK(b->state == READY && b->left == 14);
-    v.active = true;
-    CHECK(!view_draw(&v,&(im_canvas){0},false,32));
+    window.active = true;
+    CHECK(!view_draw(&v,&(im_canvas){0},true,false,32));
     uint32_t sample[2];
     canvas.width = 427; canvas.height = 573; canvas.scale = 1;
-    CHECK(view_draw(&v,&canvas,false,0));
+    CHECK(view_draw(&v,&canvas,true,false,0));
     sample[0] = pixels[32*427]; sample[1] = pixels[330*427];
     canvas.height -= 32;
-    CHECK(view_draw(&v,&canvas,false,32));
+    CHECK(view_draw(&v,&canvas,true,false,32));
     CHECK(sample[0] == pixels[0] && sample[1] == pixels[298*427]);
     CHECK(im_window_run(&window,true));
     window.paint = paint;
@@ -146,5 +205,6 @@ int im_main(void) {
     b->resumed = (uint64_t)im_clock_monotonic_ns()/1000000;
     CHECK(im_window_run(&window,false));
     CHECK(ticks && paints >= 2 && advanced && !im_window_open_count());
+    CHECK(!activation());
     return 0;
 }

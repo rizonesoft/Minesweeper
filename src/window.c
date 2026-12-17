@@ -210,7 +210,7 @@ static bool draw_controls(View *v, im_surface s, int title) {
     return !v->failed;
 }
 
-bool view_draw(View *v, im_canvas *canvas, bool backdrop, int title) {
+bool view_draw(View *v, im_canvas *canvas, bool active, bool backdrop, int title) {
     int w = canvas->width, h = canvas->height;
     if (!canvas->pixels || w < 1 || h < 1 || w > 32767 || h > 32767 || canvas->scale < 1 || canvas->scale > 6) return false;
     im_fixed scale = (im_fixed)(canvas->scale*IM_ONE);
@@ -219,7 +219,7 @@ bool view_draw(View *v, im_canvas *canvas, bool backdrop, int title) {
     view_layout(v);
     im_surface s = {.pixels=canvas->pixels,.width=w,.height=h,.stride=w,.scale=scale,.palette=v->style.palette};
     if (!backdrop) {
-        surface_draw(canvas->pixels,w,h,&v->style,v->active,false,(title*scale+IM_ONE/2)/IM_ONE);
+        surface_draw(canvas->pixels,w,h,&v->style,active,false,(title*scale+IM_ONE/2)/IM_ONE);
         return draw_controls(v,s,title);
     }
 
@@ -230,7 +230,7 @@ bool view_draw(View *v, im_canvas *canvas, bool backdrop, int title) {
     bool ok = im_layer_push(&layers,(im_rect){0,0,PX(w),PX(h)},255,false,(im_radii){0}) == IM_LAYER_OK;
     if (ok) {
         uint32_t *argb = layers.frames[0].pixels;
-        surface_draw(argb,w,h,&v->style,v->active,true,(title*scale+IM_ONE/2)/IM_ONE);
+        surface_draw(argb,w,h,&v->style,active,true,(title*scale+IM_ONE/2)/IM_ONE);
         ok = draw_controls(v,s,title);
         if (ok) for (int i = 0; i < w*h; i++) canvas->pixels[i] = argb[i];
     }
@@ -267,6 +267,9 @@ bool view_event(im_window *window, const im_event *event) {
         }
     }
     switch (event->kind) {
+    case IM_WINDOW_ACTIVE_CHANGED:
+        if (!event->active) v->hover = v->pressed = NO_CONTROL;
+        return true;
     case IM_POINTER_CANCEL: case IM_TOUCH_CANCEL:
         v->hover = v->pressed = NO_CONTROL;
         return true;
@@ -297,7 +300,7 @@ void view_paint(im_window *window, im_canvas *canvas) {
     style_update(&v->style,&system,FOLLOW_SYSTEM);
     Board *b = &v->game.board;
     bool timing = b->state == PLAYING && !b->paused && board_seconds(b,v->now) < 999;
-    if (!view_draw(v,canvas,window->backdrop_active,32) ||
+    if (!view_draw(v,canvas,window->active,window->backdrop_active,32) ||
         (timing && !im_window_request_frame(window,1000-(uint32_t)(board_elapsed(b,v->now)%1000)))) {
         v->failed = window->failed = true;
     }
@@ -305,7 +308,6 @@ void view_paint(im_window *window, im_canvas *canvas) {
 
 bool view_init(View *v, im_window *window, int level, Shape shape, bool practice) {
     if (!faces_init(&v->faces) || !game_ready(&v->game,board_level((Difficulty)level),level,shape,practice)) return false;
-    v->active = true;
     v->scale = IM_ONE;
     view_measure(v);
     *window = (im_window){.title=L"Minesweeper",.width=v->width,.height=v->height-32,.user=v,

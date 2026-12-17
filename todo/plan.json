@@ -28,7 +28,8 @@
     "uia",
     "sound",
     "activation",
-    "storage"
+    "storage",
+    "optics"
   ],
   "probes": {
     "windows-host": [
@@ -90,6 +91,11 @@
       "python3",
       "tools/sdk_ready.py",
       "storage"
+    ],
+    "optics": [
+      "python3",
+      "tools/sdk_ready.py",
+      "optics"
     ]
   }
 }

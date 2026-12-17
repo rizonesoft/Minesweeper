@@ -29,7 +29,7 @@ typedef struct {
     im_fixed scale;
     im_fixed board_width, board_height;
     Control focus, hover, pressed;
-    bool keyboard, active, failed;
+    bool keyboard, failed;
     uint64_t now;
     char flags[8], seconds[8];
 } View;
@@ -38,7 +38,7 @@ void counter(char out[8], int value);
 bool view_init(View *v, im_window *window, int level, Shape shape, bool practice);
 void view_measure(View *v);
 void view_layout(View *v);
-bool view_draw(View *v, im_canvas *canvas, bool backdrop, int title);
+bool view_draw(View *v, im_canvas *canvas, bool active, bool backdrop, int title);
 bool view_event(im_window *window, const im_event *event);
 void view_paint(im_window *window, im_canvas *canvas);
 void view_tick(im_window *window);
