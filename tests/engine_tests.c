@@ -5,6 +5,26 @@ static Cell cells[250000];
 static uint8_t mines[250000];
 static Board b;
 
+static Board saved;
+static Cell saved_cells[250000];
+
+static void snapshot(void) {
+    saved = b;
+    for (int i = 0; i < b.count; i++) saved_cells[i] = cells[i];
+}
+
+static int unchanged(void) {
+    if (saved.cells != b.cells || saved.width != b.width || saved.count != b.count ||
+        saved.safe != b.safe || saved.left != b.left || saved.hit != b.hit || saved.state != b.state ||
+        saved.paused != b.paused || saved.elapsed != b.elapsed || saved.resumed != b.resumed) return 0;
+    for (int i = 0; i < b.count; i++) {
+        Cell a = saved_cells[i], c = cells[i];
+        if (a.mine != c.mine || a.number != c.number || a.open != c.open ||
+            a.mark != c.mark || a.next != c.next) return 0;
+    }
+    return 1;
+}
+
 static int limits(void) {
     const int levels[][3] = {{10,10,14},{15,13,34},{24,16,81}};
     for (int i = 0; i < 3; i++) {
@@ -13,21 +33,23 @@ static int limits(void) {
     }
     for (int w = 7; w <= 41; w++) for (int h = 7; h <= 25; h++) {
         int x = w < 8 ? 8 : w > 40 ? 40 : w, y = h < 8 ? 8 : h > 24 ? 24 : h;
-        int high = x*y*22/100, counts[] = {4,5,high,high+1};
-        for (int i = 0; i < 4; i++) {
-            Level l = board_custom(w,h,counts[i]);
-            CHECK(l.width == x && l.height == y && l.mines == (i < 2 ? 5 : high));
+        int high = x*y*22/100;
+        for (int count = 4; count <= high+1; count++) {
+            Level l = board_custom(w,h,count);
+            int expected = count == 4 ? 5 : count > high ? high : count;
+            CHECK(l.width == x && l.height == y && l.mines == expected);
         }
     }
     CHECK(board_init(&b,500,500,cells,250000,mines,250000));
     CHECK(board_move(&b,0,OPEN,0,0) && b.state == CLEARED && b.safe == 0);
+    snapshot();
     CHECK(!board_init(&b,500,500,cells,249999,mines,250000));
     CHECK(!board_init(&b,500,500,cells,250000,mines,249999));
     CHECK(!board_init(&b,INT32_MAX,INT32_MAX,cells,250000,mines,250000));
     CHECK(!board_init(&b,0,4,cells,250000,mines,250000));
     mines[1] = 2;
     CHECK(!board_init(&b,2,2,cells,4,mines,4));
-    CHECK(b.state == CLEARED && cells[0].open && cells[249999].open);
+    CHECK(unchanged());
     mines[1] = 0;
     return 0;
 }
@@ -47,7 +69,9 @@ static int marking(void) {
     CHECK(!board_move(&b,8,MARK,1,11) && !board_move(&b,8,CHORD,1,11));
     CHECK(!board_move(&b,1,OPEN,1,11) && !board_move(&b,1,CHORD,1,11));
     CHECK(board_pause(&b,1,11));
+    snapshot();
     CHECK(!board_move(&b,0,OPEN,1,12) && !board_move(&b,4,CHORD,1,12));
+    CHECK(unchanged());
     CHECK(board_pause(&b,0,13) && board_move(&b,1,MARK,1,13));
     CHECK(board_move(&b,1,OPEN,1,14) && b.state == CLEARED && cells[1].mark == NONE);
     mines[0] = 0;
@@ -71,8 +95,9 @@ static int examples(void) {
             CHECK(board_face(&b,47) == HIT && board_face(&b,91) == MINE);
         }
         CHECK(board_seconds(&b,90000) == 42);
+        snapshot();
         for (int i = 0; i < 100; i++) for (int m = OPEN; m <= CHORD; m++)
-            CHECK(!board_move(&b,i,m,1,90000));
+            CHECK(!board_move(&b,i,m,1,90000) && unchanged());
     }
     CHECK(board_init(&b,10,10,cells,100,mines,100));
     for (int i = 0; i < 15; i++) CHECK(board_move(&b,i,MARK,1,0));
