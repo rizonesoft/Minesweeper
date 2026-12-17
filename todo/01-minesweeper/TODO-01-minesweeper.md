@@ -36,7 +36,7 @@ title: "TODO-01 -- Minesweeper"
 | 2 | §2 | Reasoning solver | §1 | [x] |
 | 3 | §3 | Hexagon boards | §1, §2 | [x] |
 | 4 | §4 | Boards that never need a guess | §2, §3 | [ ] |
-| 5 | §5 | Practice: hints and undo | §2 | [ ] |
+| 5 | §5 | Practice: hints and undo | §2 | [x] |
 | 6 | §6 | Statistics and the kept game | §1 | [ ] |
 | 7 | §7 | Native frames and layouts against the design | -- | [x] |
 | 8 | §8 | Selenium UI and the colours of the contract | §7 | [x] |
@@ -202,9 +202,12 @@ Log one reversible group per successful practice action including flags, chords,
 - [x] Write each reason in the words of the contract for its kind. Done when: each kind has its sentence and names the right numbers. Cheaper substitute: one sentence.
 - [x] Detect flags that contradict the numbers. Done when: the contract warning is returned with no target, even when no individual wrong flag can be proved. Cheaper substitute: a hint built on it.
 - [x] Take back every move, a lost game included. Done when: any 1,000 moves undone give the first board. Cheaper substitute: one step.
-- [ ] Commit: `engine: hints and undo`
+- [x] Commit: `engine: hints and undo`
 
 **Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
+
+> **Verified:** 2026-12-17 | §5 | f76d6153dd0373ac8c2596c3af4ef4ed32601d4b
+> **Review:** `docs/reviews/d01-t01-s5.json`
 
 ## 6. Statistics and the kept game
 > **Started:** 2026-12-17T03:48:54Z
