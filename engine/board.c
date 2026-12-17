@@ -14,14 +14,15 @@ Level board_custom(int32_t width, int32_t height, int32_t mines) {
     return (Level){w,h,clamp(mines,5,w*h*22/100)};
 }
 
-static int neighbours(const Board *b, int i, int out[8]) {
-    int x = i % b->width, n = 0;
+int neighbours(int width, int count, int i, int out[8]) {
+    if (!out || width <= 0 || width > count || count > 250000 || count % width || i < 0 || i >= count) return 0;
+    int x = i % width, n = 0;
     for (int dy = -1; dy <= 1; dy++) {
-        int row = i + dy*b->width;
-        if (row < 0 || row >= b->count) continue;
+        int row = i + dy*width;
+        if (row < 0 || row >= count) continue;
         if (x) out[n++] = row-1;
         if (dy) out[n++] = row;
-        if (x+1 < b->width) out[n++] = row+1;
+        if (x+1 < width) out[n++] = row+1;
     }
     return n;
 }
@@ -38,7 +39,7 @@ int board_init(Board *b, int32_t width, int32_t height, Cell *cells, int32_t cap
     if (mines == count) return 0;
     *b = (Board){.cells=cells, .width=width, .count=count, .safe=count-mines, .left=mines, .hit=-1};
     for (int i = 0; i < count; i++) {
-        int near[8], n = neighbours(b,i,near);
+        int near[8], n = neighbours(b->width,b->count,i,near);
         cells[i] = (Cell){.mine=bitmap[i]};
         for (int j = 0; j < n; j++) cells[i].number += bitmap[near[j]];
     }
@@ -95,7 +96,7 @@ static void reveal(Board *b, int i) {
         cells[at].next = 0;
         b->safe--;
         if (cells[at].number) continue;
-        int near[8], n = neighbours(b,at,near);
+        int near[8], n = neighbours(b->width,b->count,at,near);
         for (int j = 0; j < n; j++) {
             Cell *c = cells+near[j];
             if (c->open || c->mark == FLAG) continue;
@@ -122,7 +123,7 @@ int board_move(Board *b, int32_t i, Move move, int questions, uint64_t now) {
         near[0] = i;
     } else if (move == CHORD && c->open && c->number) {
         int flags = 0;
-        n = neighbours(b,i,near);
+        n = neighbours(b->width,b->count,i,near);
         for (int j = 0; j < n; j++) flags += b->cells[near[j]].mark == FLAG;
         if (flags != c->number) return 0;
     } else return 0;

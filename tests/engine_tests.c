@@ -200,10 +200,13 @@ static int model(void) {
     return 0;
 }
 
+int reason_tests(void);
+
 int im_main(void) {
     int result = limits();
     if (!result) result = marking();
     if (!result) result = examples();
     if (!result) result = model();
-    return result ? result : corrupted;
+    if (result || corrupted) return result ? result : corrupted;
+    return reason_tests();
 }

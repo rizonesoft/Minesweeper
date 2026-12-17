@@ -112,11 +112,11 @@ Order by single clue, overlapping pair then exact total, with row-major clues an
 1. Write `engine/reason.c`. Done when: no conclusion is ever wrong.
 2. Cover it in `tests/engine_tests.c`. Done when: the checks fail on a planted fault.
 
-- [ ] Reason from one number at a time in `engine/reason.c`. Done when: 100,000 boards give no wrong conclusion. Cheaper substitute: guessing.
-- [ ] Reason from two numbers that overlap. Done when: the same test passes. Cheaper substitute: single numbers.
-- [ ] Count exactly by groups with the mines left, within a budget. Done when: small groups agree with trying every case. Cheaper substitute: estimates.
-- [ ] Return each conclusion with its squares, its numbers and its kind. Done when: a test rebuilds it from those squares alone. Cheaper substitute: the result.
-- [ ] Give the easiest conclusion first. Done when: no step is given while an easier one exists. Cheaper substitute: any.
+- [x] Reason from one number at a time in `engine/reason.c`. Done when: 100,000 boards give no wrong conclusion. Cheaper substitute: guessing.
+- [x] Reason from two numbers that overlap. Done when: the same test passes. Cheaper substitute: single numbers.
+- [x] Count exactly by groups with the mines left, within a budget. Done when: small groups agree with trying every case. Cheaper substitute: estimates.
+- [x] Return each conclusion with its squares, its numbers and its kind. Done when: a test rebuilds it from those squares alone. Cheaper substitute: the result.
+- [x] Give the easiest conclusion first. Done when: no step is given while an easier one exists. Cheaper substitute: any.
 - [ ] Commit: `engine: reasoning`
 
 **Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.

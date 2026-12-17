@@ -36,3 +36,4 @@ Face board_face(const Board *b, int32_t index);
 int board_pause(Board *b, int paused, uint64_t now);
 uint64_t board_elapsed(const Board *b, uint64_t now);
 int board_seconds(const Board *b, uint64_t now);
+int neighbours(int width, int count, int i, int out[8]);
