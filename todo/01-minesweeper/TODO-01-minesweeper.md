@@ -327,6 +327,11 @@ One typeface and one table of colours, so that no page brings its own.
 > **Review:** `docs/reviews/d01-t01-s8.json`
 
 ## 9. Window, first row and pages
+> **Started:** 2026-12-17T05:36:36Z
+
+**Corrected 2026-12-17:** The original checkpoint left the release launch, activation and capture boundary implicit. Open the normal SDK window, report startup or paint failures and adopt the activation API when available. Verify live scale changes at 150 percent and a 96 DPI capture target sharing its renderer. Check both themes on the completed regions, including missing ink, displacement and wrong fills. Reject malformed requests, unknown states, locked or unavailable paths and interrupted writes without a successful partial pair or access to saved play. Release rejects capture switches.
+
+Check Hard and both custom extremes on each shape, 360 and 400 minima and stationary board geometry through message changes (§14 messages, §24 scrolling). Test Difficulty, practice Undo and Hint, Flag, Pause only during play, More and New game in both Tab directions with keyboard-only focus (§§13, 15, 16 and 18 own actions). Bind footer and counters to board changes, timed repaint, pause, end, saturation and reset. Correct the preview's truncated negative magnitude and verify the largest surplus.
 
 **Integration:** Feed live appearance, activation (SDK request 1797477114792535-092eba) and backdrop changes into the §8 renderer. Verify the next frame without losing play. Use the embedded faces for every label.
 
