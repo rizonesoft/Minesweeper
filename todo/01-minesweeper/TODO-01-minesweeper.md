@@ -34,7 +34,7 @@ title: "TODO-01 -- Minesweeper"
 | ----- | ------- | ----------- | ---------- | ------ |
 | 1 | §1 | Board and rules | -- | [x] |
 | 2 | §2 | Reasoning solver | §1 | [x] |
-| 3 | §3 | Hexagon boards | §1, §2 | [ ] |
+| 3 | §3 | Hexagon boards | §1, §2 | [x] |
 | 4 | §4 | Boards that never need a guess | §2, §3 | [ ] |
 | 5 | §5 | Practice: hints and undo | §2 | [ ] |
 | 6 | §6 | Statistics and the kept game | §1 | [ ] |
@@ -147,9 +147,12 @@ Share integer tile bounds between §12 drawing and hit testing. Use the approved
 - [x] Run every test of rules and solver on hexagons. Done when: all pass. Cheaper substitute: squares only.
 - [x] Find the hexagon under a point in `engine/hex.c`, with rows shifted by half. Done when: a million points agree with the nearest centre. Cheaper substitute: the box around it.
 - [x] Move by arrow keys to the neighbour a person expects. Done when: the table of all six ways and edges passes. Cheaper substitute: skipping every other.
-- [ ] Commit: `engine: hexagon boards`
+- [x] Commit: `engine: hexagon boards`
 
 **Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
+
+> **Verified:** 2026-12-17 | §3 | 15f23f51ff9e38a71ee5dab811f4b4966d0a4637
+> **Review:** `docs/reviews/d01-t01-s3.json`
 
 ## 4. Boards that never need a guess
 
