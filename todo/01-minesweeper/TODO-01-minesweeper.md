@@ -62,7 +62,11 @@ title: "TODO-01 -- Minesweeper"
 | 28 | §28 | The operator's look | §27 | [ ] |
 
 ## 1. Board and rules
+> **Started:** 2026-12-17T02:51:41Z
 
+**Corrected 2026-12-17 after plan review:** Follow design/SPEC.md lines 91 to 102 and design/minesweeper.html lines 237 to 241 and 283 to 286. Use a supplied mine bitmap before §4 generates boards. Validate dimensions, capacity, bitmap and indices before mutation. The 500 square side is a storage stress case only. Clamp custom dimensions before the integer mine ceiling.
+
+Reject illegal and paused moves without changes. Keep flags through expansion, clear questions on open and test signed surplus flags. Independently check neighbours, zero regions and numbered borders, win exactly on the last safe tile, direct and chord loss with the hit mine, automatic flags and frozen results. Check reset, first valid open, injected milliseconds, pause exclusion, terminal time and display saturation. Plant a compiling behavioural fault and observe a failed assertion.
 Squares, mines, numbers and moves, for any size.
 
 **Phase:** 1
