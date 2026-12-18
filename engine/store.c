@@ -264,20 +264,84 @@ static int valid_score(Score r) {
            r.seconds >= (uint64_t)r.best*r.wins && r.seconds <= r.best+999ull*(r.wins-1);
 }
 
+/* For short histories, prove a chronological interleaving exists.
+   Only extend prefixes that can still reach both requested records. */
+static int can_finish(Score prefix, Score goal) {
+    if (prefix.wins > goal.wins || prefix.longest > goal.longest ||
+        prefix.games-prefix.wins > goal.games-goal.wins) return 0;
+    uint32_t wins = goal.wins-prefix.wins;
+    if (prefix.games-prefix.wins == goal.games-goal.wins) {
+        uint32_t tail = prefix.streak+wins;
+        return tail == goal.streak && (tail > prefix.longest ? tail : prefix.longest) == goal.longest;
+    }
+    return wins >= goal.streak && (prefix.longest == goal.longest || prefix.streak+wins >= goal.longest);
+}
+
+static int interleaves(const Score *levels, Score *played, Score goal, Score all) {
+    if (all.games == goal.games) return 1;
+    for (int win = 0; win <= 1; win++) {
+        Score next = all;
+        finish(&next,win,1);
+        if (!can_finish(next,goal)) continue;
+        for (int k = 0; k < ALL_LEVELS; k++) {
+            Score before = played[k];
+            Score after = before;
+            finish(&after,win,1);
+            if (!can_finish(after,levels[k])) continue;
+            played[k] = after;
+            if (interleaves(levels,played,goal,next)) return 1;
+            played[k] = before;
+        }
+    }
+    return 0;
+}
+
+/* Try each source of the final loss. Everything after it is a win
+   belonging to a level's current run. Earlier runs can span other
+   levels' losses, but cannot use the slot after the final loss. */
 static int valid_streaks(const Score *levels, Score total) {
     uint64_t current = 0, longest = 0;
-    int possible_last_loss = total.games == total.wins;
+    uint32_t losses = total.games-total.wins;
+    if (!losses) return 1;
     for (int k = 0; k < ALL_LEVELS; k++) {
-        Score level = levels[k];
-        current += level.streak;
-        longest += level.longest;
-        /* The level with the last loss contributes its entire final run.
-           Only losses on other levels can split a level's longest run. */
-        if (level.games > level.wins && level.streak <= total.streak) possible_last_loss = 1;
-        uint64_t other_losses = (uint64_t)(total.games-total.wins)-(level.games-level.wins);
-        if (level.longest > (1+other_losses)*total.longest) return 0;
+        current += levels[k].streak;
+        longest += levels[k].longest;
     }
-    return possible_last_loss && total.streak <= current && total.longest <= longest;
+    if (total.streak > current || total.longest > longest) return 0;
+    /* Bound replay independently of untrusted counters. At ten games
+       even a balanced split has at most 4200 orders of the levels. */
+    if (total.games <= 10) {
+        Score played[ALL_LEVELS] = {0};
+        return interleaves(levels,played,total,(Score){0});
+    }
+    for (int last = 0; last < ALL_LEVELS; last++) {
+        Score end = levels[last];
+        if (end.games == end.wins || end.streak > total.streak) continue;
+        uint64_t needed = end.streak, peak = 0;
+        for (int k = 0; k < ALL_LEVELS; k++) {
+            Score r = levels[k];
+            uint64_t others = losses-(r.games-r.wins);
+            uint64_t slots = others+(k == last);
+            uint32_t earlier = r.wins-r.streak;
+            if (r.longest > r.streak && r.longest > slots*total.longest) {
+                needed = UINT64_MAX;
+                break;
+            }
+            uint32_t contribution = earlier < r.longest ? earlier : r.longest;
+            if (k != last) {
+                uint64_t capacity = others*total.longest;
+                if (r.streak > capacity) needed += r.streak-capacity;
+                /* At most the surplus over the final run is available
+                   from this level's trailing wins for an earlier peak. */
+                uint64_t surplus = current-total.streak;
+                uint32_t available = r.streak < surplus ? r.streak : (uint32_t)surplus;
+                if (available > contribution) contribution = available;
+            }
+            peak += contribution;
+        }
+        if (needed <= total.streak && (total.longest == total.streak || peak >= total.longest)) return 1;
+    }
+    return 0;
 }
 
 Decode game_decode(Game *g, const uint8_t *p, int n) {

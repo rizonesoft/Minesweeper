@@ -69,6 +69,65 @@ static void seal(int n) {
     for (int i = 0; i < 4; i++) bytes[n-4+i] = (uint8_t)(crc >> (8*i));
 }
 
+/* Enumerate every chronological history through six finishes. For each
+   distinct set of level records, try every aggregate current/longest pair. */
+static int histories(void) {
+    enum { LIMIT = 6, SEQUENCES = 6*6*6*6*6*6 };
+    static struct { Score level[3]; uint64_t possible; } groups[SEQUENCES];
+    for (int size = 1, sequences = 6; size <= LIMIT; size++, sequences *= 6) {
+        int used = 0;
+        for (int i = 0; i < sequences; i++) {
+            Score record[4] = {0};
+            int events = i;
+            for (int j = 0; j < size; j++, events /= 6) {
+                for (int bucket = 0; bucket < 2; bucket++) {
+                    int k = bucket ? ALL_LEVELS : events%6/2;
+                    Score *r = &record[k];
+                    r->games++;
+                    if (events%2) {
+                        r->wins++;
+                        r->best = 1;
+                        r->seconds++;
+                        if (++r->streak > r->longest) r->longest = r->streak;
+                    } else r->streak = 0;
+                }
+            }
+            int group = 0;
+            for (; group < used; group++) {
+                int same = 1;
+                for (int k = 0; k < ALL_LEVELS; k++) {
+                    Score a = groups[group].level[k], b = record[k];
+                    if (a.games != b.games || a.wins != b.wins || a.streak != b.streak || a.longest != b.longest) same = 0;
+                }
+                if (same) break;
+            }
+            if (group == used) {
+                for (int k = 0; k < ALL_LEVELS; k++) groups[group].level[k] = record[k];
+                groups[used++].possible = 0;
+            }
+            Score all = record[ALL_LEVELS];
+            groups[group].possible |= 1ull << (all.streak*7+all.longest);
+        }
+        for (int i = 0; i < used; i++) {
+            Score total = {.games=size};
+            for (int k = 0; k < ALL_LEVELS; k++) {
+                game.scores[SQUARE][k] = groups[i].level[k];
+                total.wins += groups[i].level[k].wins;
+            }
+            total.seconds = total.wins;
+            total.best = total.wins != 0;
+            for (total.streak = 0; total.streak <= total.wins; total.streak++)
+                for (total.longest = total.streak; total.longest <= total.wins; total.longest++) {
+                    game.scores[SQUARE][ALL_LEVELS] = total;
+                    int n = game_encode(&game,1,bytes,sizeof bytes);
+                    int expected = (groups[i].possible >> (total.streak*7+total.longest)) & 1;
+                    CHECK(n && (game_decode(&loaded,bytes,n) == SAVE_OK) == expected);
+                }
+        }
+    }
+    return 0;
+}
+
 int store_tests(void) {
     int result = scores();
     if (result) return result;
@@ -80,9 +139,12 @@ int store_tests(void) {
     CHECK(game_move(&game,5,OPEN,10000));
     int n = game_encode(&game,13000,bytes,sizeof bytes);
     CHECK(n && !game_encode(&game,13000,bytes,n-1));
+    loaded.settings = (Settings){0,0,0,1,0};
     CHECK(game_decode(&loaded,bytes,n) == SAVE_OK);
     CHECK(loaded.board.paused && loaded.board.elapsed == 3000 && loaded.board.cells == loaded.cells);
     CHECK(loaded.practice && loaded.level == CUSTOM && loaded.settings.questions && loaded.settings.theme == 2);
+    CHECK(loaded.settings.timer == game.settings.timer && loaded.settings.sounds == game.settings.sounds &&
+          loaded.settings.animations == game.settings.animations);
     CHECK(loaded.cells[0].mark == QUESTION && loaded.board.left == 5);
     CHECK(board_pause(&loaded.board,0,1) && game_move(&loaded,0,MARK,2));
     CHECK(board_elapsed(&loaded.board,1001) == 4000);
@@ -152,6 +214,8 @@ int store_tests(void) {
     all->streak = 0;
     n = game_encode(&game,1,bytes,sizeof bytes);
     CHECK(n && game_decode(&loaded,bytes,n) == SAVE_OK);
+    result = histories();
+    if (result) return result;
     game.board.width = 0;
     CHECK(!game_encode(&game,0,bytes,sizeof bytes));
     return 0;
