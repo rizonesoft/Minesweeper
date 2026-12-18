@@ -479,6 +479,12 @@ Every way to open, flag and open around, and every way to change one's mind.
 
 Exercise both shapes through the event callback in `tests/play_tests.c`, including painted neighbours and mode, a complete game per input method, keyboard edges, cancellation on focus, capture and DPI loss, competing contacts, gaps, release outside, repeat keys, 469/470 ms and late delivery. SDK 8f2a47d exposes only primary mouse transitions. Request 1797637135132581-0a5013 asks impossible/apps for distinct buttons and system double clicks. Require actual SDK delivery before accepting these gestures.
 
+**Plan review:** Adopt the green SDK mouse delivery commit separately and test live Windows delivery before stamping. Register play-tests in CMake and test_window.py. Require cancelled gestures to leave cells, marks, clock and history unchanged even after re-entry. Clear pressed feedback. Test both release orders, correct, insufficient and misplaced flags, eligible neighbours and a winning chord on both shapes. Schedule a stationary 470 ms hold alongside the clock and consume its release.
+
+Route pre-opening marks through game_move. Only MADE starts time. Preserve Ready for BAD_REQUEST and UNPROVED and retain OFFER for §17. Exercise undo then open, full practice history and retry after reset. Both restart routes clear gestures, offers and history, keep level, shape, dimensions, practice, settings and scores, and select a fresh seed for a new opening.
+
+Check full mark cycles with and without questions, counter changes and both mode directions for each device. Test single activation per action key, both focused buttons, arrows at both row parities and boundaries, Home and End at row ends and Page Up and Down at column ends.
+
 **Phase:** 2
 **Needs:** display-session
 **Surface:** yes
