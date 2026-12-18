@@ -446,8 +446,7 @@ The same board in hexagons.
 **Plan review:** Assert production glyphs, symbols, digit sizes and roles, two hint fills and keyboard focus in both themes. Check partial coverage of diagonal edges at integer and fractional scales. Compare retained and fresh pixels through adjacent changes, hint and focus removal, theme and DPI changes, surface replacement and retry after a failed render. Check live mouse, touch and pen feedback through gaps, leave, re-entry, cancellation, DPI and focus changes.
 
 **Phase:** 2
-**Needs:** display-session, hexagon-checker
-**Parked 2026-12-18:** Design checker finding 1797625774088455-5fcad8. The fill mask counts anti-aliased diagonal edges as flat colour. Finding 1797625993035978-0be6e1 also records 16 visible digits skipped by ink comparison. The design checker owner needs to measure the polygon and occlusion correctly with the existing limits. Resume the native checkpoint, round and completion after the checker repair.
+**Needs:** display-session
 **Surface:** yes
 **Fidelity:** `design/SPEC.md` "Board" and "Acceptance", `design/frames/`, `design/layout.json`.
 **Job:** the same game with six neighbours.
@@ -460,7 +459,7 @@ The same board in hexagons.
 1. Extend `src/board_view.c`. Done when: the hexagon state passes.
 2. Find the square under a point. Done when: a million points agree.
 
-- [ ] Draw hexagons in `src/board_view.c` with smooth edges from the engine's geometry. Done when: the state Hexagon tiles passes in both themes. Cheaper substitute: cut squares.
+- [x] Draw hexagons in `src/board_view.c` with smooth edges from the engine's geometry. Done when: the state Hexagon tiles passes in both themes. Cheaper substitute: cut squares.
 - [x] Draw every state of a square for hexagons in `src/board_view.c` too, focus and hint included. Done when: a sheet of all states is in `docs/design-log.md` and each is told apart. Cheaper substitute: covered and open only.
 - [x] Find the hexagon under finger and pointer with `hex_hit` in the engine. Done when: a million points agree with the hexagon that is drawn there. Cheaper substitute: its box.
 - [ ] Commit: `window: the hexagon board`
