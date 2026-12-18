@@ -40,7 +40,7 @@ title: "TODO-01 -- Minesweeper"
 | 6 | §6 | Statistics and the kept game | §1 | [ ] |
 | 7 | §7 | Native frames and layouts against the design | -- | [x] |
 | 8 | §8 | Selenium UI and the colours of the contract | §7 | [x] |
-| 9 | §9 | Window, first row and pages | §7, §8, §4 | [ ] |
+| 9 | §9 | Window, first row and pages | §7, §8, §4 | [x] |
 | 10 | §10 | Windows 11 title bar | §9 | [ ] |
 | 11 | §11 | Square board | §9 | [ ] |
 | 12 | §12 | Hexagon board | §11, §3 | [ ] |
@@ -362,9 +362,12 @@ The frame of every state: the row with the level, the counters, the board's plac
 - [x] Draw that window at 96 DPI whatever the scale of the desktop, with its client area from y = 32 until the title bar is hosted. Done when: a desktop at 150 percent gives the same frames. Cheaper substitute: refusing to run.
 - [x] Draw symbols with the SDK's icon control from the pinned SDK. Done when: `python3 design/check_design.py --symbols --pinned` passes. Cheaper substitute: copied outlines.
 - [x] Raise the program from tier 0 to tier 1 in `app.json` and `CMakeLists.txt` with the first window call. Done when: the build's measured tier equals the declared one (the SDK refuses more than is used). Cheaper substitute: the highest tier.
-- [ ] Commit: `window: first row, counters and foot`
+- [x] Commit: `window: first row, counters and foot`
 
 **Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
+
+> **Verified:** 2026-12-18 | §9 | cdefe14608f7064f46604540dc2340ba513b5477
+> **Review:** `docs/reviews/d01-t01-s9.json`
 
 ## 10. Windows 11 title bar
 
