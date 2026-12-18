@@ -443,6 +443,8 @@ The same board in hexagons.
 
 **Corrected 2026-12-18:** The square-only window and capture paths currently omit hexagon cells. Use engine hex_box and hex_hit in the production board view, including fractional scale, title offset, alternating rows and gaps. Test live input against independent polygon containment at pixel centres. Keep the approved HF deal and moves in capture only. Use the real renderer for a labelled state sheet in both themes, including keyboard focus and both hint roles. Verify changed pixels and failure recovery. §13 owns actions, §18 connects hint commands and §24 handles fitting and scrolling.
 
+**Plan review:** Assert production glyphs, symbols, digit sizes and roles, two hint fills and keyboard focus in both themes. Check partial coverage of diagonal edges at integer and fractional scales. Compare retained and fresh pixels through adjacent changes, hint and focus removal, theme and DPI changes, surface replacement and retry after a failed render. Check live mouse, touch and pen feedback through gaps, leave, re-entry, cancellation, DPI and focus changes.
+
 **Phase:** 2
 **Needs:** display-session
 **Surface:** yes
