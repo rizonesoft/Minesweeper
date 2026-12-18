@@ -196,7 +196,8 @@ time.sleep(15)
         for name, states in [("Difficulty", ["ready", "medium", "hexagon-tiles"]),
                              ("Pause (P)", ["ready", "playing"]),
                              ("Flag with a tap (F)", ["ready", "playing"]),
-                             ("No guessing needed", ["ready", "lost", "cleared"]),
+                             ("No guessing needed", ["ready", "playing", "medium", "hexagon-tiles",
+                                                     "lost", "cleared", "paused"]),
                              ("Practice: hints and undo, not counted", ["practice-hint"])]:
             subprocess.run([sys.executable, ROOT / "tools/check_native.py", "--program", exe,
                             "--within", name, *states], check=True)
