@@ -94,6 +94,16 @@ def away_from_ink(layout, shape, system=SYSTEM):
             dy = abs(yy + .5 - y - h / 2) - (h / 2 - radius)
             distance = np.hypot(dx.clip(min=0), dy.clip(min=0)) + np.minimum(np.maximum(dx, dy), 0) - radius
             free[rows, cols] &= abs(distance) > 2
+        elif item.get("shape"):
+            # Distance from each pixel centre to the outline of the polygon. Its inside and the corners of its box are both fill.
+            rows = slice(max(0, top), min(shape[0], max(0, bottom)))
+            cols = slice(max(0, left), min(shape[1], max(0, right)))
+            yy, xx = np.ogrid[rows, cols]
+            corners = [(x + w * a, y + h * b) for a, b in item["shape"]]
+            for (ax, ay), (bx, by) in zip(corners, corners[1:] + corners[:1], strict=True):
+                along = ((xx + .5 - ax) * (bx - ax) + (yy + .5 - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)
+                along = along.clip(0, 1)
+                free[rows, cols] &= np.hypot(xx + .5 - ax - along * (bx - ax), yy + .5 - ay - along * (by - ay)) > 2
         else:
             for rows, cols in ((slice(max(0, top), top + 6), slice(max(0, left), right)),
                                (slice(max(0, bottom - 6), bottom), slice(max(0, left), right)),
