@@ -42,7 +42,7 @@ title: "TODO-01 -- Minesweeper"
 | 8 | §8 | Selenium UI and the colours of the contract | §7 | [x] |
 | 9 | §9 | Window, first row and pages | §7, §8, §4 | [x] |
 | 10 | §10 | Windows 11 title bar | §9 | [ ] |
-| 11 | §11 | Square board | §9 | [ ] |
+| 11 | §11 | Square board | §9 | [x] |
 | 12 | §12 | Hexagon board | §11, §3 | [ ] |
 | 13 | §13 | Playing by pointer, touch and keyboard | §11, §12 | [ ] |
 | 14 | §14 | Result under the board | §13, §6 | [ ] |
@@ -429,9 +429,12 @@ The board as approved, in all its states.
 - [x] Draw numbers 1 to 8 in their colours and weights in `src/board_view.c` per the Board contract. Done when: each has distinct monochrome ink and the correct role. Cheaper substitute: coloured dots.
 - [x] Use one geometry in `src/board_view.c` for drawing, hit testing and focus per Layout. Done when: a million points agree with independent rectangle containment including gaps, edges, custom bounds and 100 to 300 percent scale. Cheaper substitute: two.
 - [x] Draw only squares that changed in `src/board_view.c` per Board. Done when: 1,000 seeded random games equal a full redraw pixel for pixel, unchanged tiles avoid rasterisation and theme, scale, size and surface changes invalidate stale pixels. Cheaper substitute: everything.
-- [ ] Commit: `window: the square board`
+- [x] Commit: `window: the square board`
 
 **Test checkpoint:** `python3 tools/check_native.py "Ready" "Playing" "Medium" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel. The same with `"Lost" "Cleared" --within "Game board"`.
+
+> **Verified:** 2026-12-18 | §11 | 4da6008b77d4ca1c528e76cf0bcc1ea4042be657
+> **Review:** `docs/reviews/d01-t01-s11.json`
 
 ## 12. Hexagon board
 
