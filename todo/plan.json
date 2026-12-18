@@ -29,7 +29,8 @@
     "sound",
     "activation",
     "storage",
-    "optics"
+    "optics",
+    "pointer-leave"
   ],
   "probes": {
     "windows-host": [
@@ -96,6 +97,11 @@
       "python3",
       "tools/sdk_ready.py",
       "optics"
+    ],
+    "pointer-leave": [
+      "python3",
+      "tools/sdk_ready.py",
+      "pointer-leave"
     ]
   }
 }

@@ -88,7 +88,7 @@ The window is as wide as its board and 28 more, at least 360 and 400 in practice
 
 - Covered tile: radius 5, from `t1` to `t2`, a light upper edge of 1 and a lower one of 3 (2 in light). Under the pointer it is lighter with a cyan ring. Pressed and open: `open`, flat.
 - Digits are Bold, 0.55 of the tile; 1 to 4 have their colours, 5 is `flag`, 6 `cyan`, 7 primary and 8 secondary text. The digit itself tells them apart without colour.
-- Flag: the filled symbol, half the tile, in `flag`. Question mark: ?. After a loss the mines show, the one that was hit on `#c42b1c`, and a wrong flag becomes ✕ in `three`.
+- Flag: the filled symbol, half the tile, in `flag` in dark and `#a83f00` in light for contrast on the covered tile. Question mark: ?. After a loss the mines show, the one that was hit on `#c42b1c`, and a wrong flag becomes ✕ in `three`.
 - Hint: the numbers to look at have a cyan ring of 2, the squares it is about an orange ring of 3. On hexagons the fill says it.
 - Hexagons stand on their point, rows shifted by half, 1.155 times as high as wide, gaps of 2, digits 0.48 of the width. A square has the six beside it as neighbours. Hit testing follows the hexagon, not its box.
 

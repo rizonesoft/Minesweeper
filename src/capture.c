@@ -73,16 +73,16 @@ static void square_layout(im_text *s, const View *v, im_rect board) {
         im_add(s,",{\"name\":\"Row "); number(s,i/b->width+1);
         im_add(s,", column "); number(s,i%b->width+1);
         im_add(s,", "); im_add(s,t.name);
-        properties(s,&v->style,r,5,t.ink,t.fill);
+        properties(s,&v->style,r,TILE_RADIUS,t.ink,t.fill);
         if (t.text) {
             im_add(s,",\"text\":\""); im_add(s,t.text);
-            im_add(s,"\",\"type\":["); position(s,(r.right-r.left)*55/100);
+            im_add(s,"\",\"type\":["); position(s,square_type(r));
             im_add(s,",700]");
         }
         im_add(s,"}");
         if (t.face == FLAGGED || t.face == MINE || t.face == HIT || t.face == WRONG) {
             im_add(s,",{\"name\":\"symbol");
-            properties(s,&v->style,im_inset(r,(r.right-r.left)/4),0,t.ink,MS_COUNT);
+            properties(s,&v->style,square_symbol(r),0,t.ink,MS_COUNT);
             im_add(s,"}");
         }
     }

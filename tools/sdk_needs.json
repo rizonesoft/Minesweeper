@@ -70,5 +70,11 @@
     "sections": [
       "D01 T02 §17"
     ]
+  },
+  "pointer-leave": {
+    "what": "client exit notification for hover removal",
+    "sections": [
+      "D07 T01 §26"
+    ]
   }
 }

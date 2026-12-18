@@ -109,6 +109,63 @@ static int faces(void) {
     return 0;
 }
 
+static int focus_pixels(void) {
+    CHECK(game_ready(&v.game,board_level(EASY),EASY,SQUARE,false));
+    view_measure(&v);
+    style_update(&v.style,&(im_appearance){0},FORCE_DARK);
+    v.focus = GRID;
+    v.tile_focus = 43;
+    for (int q = 4; q <= 12; q++) {
+        im_canvas canvas = {.width=(427*q+2)/4,.height=300*q/4,.scale=q*.25f,.pixels=fresh};
+        v.keyboard = false;
+        CHECK(view_draw(&v,&canvas,true,false,32));
+        v.keyboard = true;
+        canvas.pixels = image;
+        CHECK(view_draw(&v,&canvas,true,false,32) && v.tile_draws == 1);
+        im_surface target = {.pixels=fresh,.width=canvas.width,.height=canvas.height,.stride=canvas.width,
+                             .scale=v.scale,.palette=v.style.palette};
+        im_fixed unit = q*IM_ONE/4;
+        im_rect expected = {137*unit,264*unit,173*unit,300*unit};
+        im_radii corners = {5*unit,5*unit,5*unit,5*unit};
+        im_stroke_argb(&target,expected,corners,2*unit,v.style.colour[MS_TextFillColorPrimary]);
+        for (int i = 0; i < canvas.width*canvas.height; i++) CHECK(image[i] == fresh[i]);
+    }
+    CHECK(view_event(&window,&(im_event){.kind=IM_WINDOW_FOCUS_LOST}));
+    CHECK(!v.keyboard);
+    v.focus = NO_CONTROL;
+    return 0;
+}
+
+static int dpi(void) {
+    v.scale = IM_ONE;
+    view_layout(&v);
+    CHECK(view_event(&window,&(im_event){.kind=IM_POINTER_DOWN,.x=90,.y=120}));
+    CHECK(v.tile_held == 1 && v.tile_hover == 1);
+    CHECK(view_event(&window,&(im_event){.kind=IM_DPI_CHANGED,.dpi=144,.scale=1.5f}));
+    CHECK(v.tile_held == -1 && v.tile_hover == -1 && !v.held && !v.pressed);
+    return 0;
+}
+
+static int contrast(void) {
+    im_appearance system = {0};
+    system.palette.theme = IM_CONTRAST;
+    for (int i = 0; i < IM_SLOT_COUNT; i++) system.palette.slot[i] = 0xff123400u+i;
+    style_update(&v.style,&system,FOLLOW_SYSTEM);
+    v.game.cells[1].open = 1;
+    im_canvas canvas = {.width=427,.height=541,.scale=1,.pixels=image};
+    CHECK(view_draw(&v,&canvas,true,false,32));
+    uint32_t outline = system.palette.slot[IM_SLOT_COLOR_BUTTON_TEXT]&0xffffff;
+    uint32_t open = system.palette.slot[IM_SLOT_COLOR_WINDOW]&0xffffff;
+    for (int i = 6; i < 30; i++) {
+        int sides[] = {(108+i)*427+20,(108+i)*427+55,108*427+20+i,143*427+20+i};
+        for (int j = 0; j < 4; j++) {
+            CHECK((image[sides[j]]&0xffffff) == outline);
+            CHECK((image[sides[j]+39]&0xffffff) == open);
+        }
+    }
+    return 0;
+}
+
 static int transitions(void) {
     CHECK(game_ready(&v.game,board_level(EASY),EASY,SQUARE,false));
     view_measure(&v);
@@ -141,10 +198,24 @@ static int transitions(void) {
     CHECK(!compare(canvas,true,false) && image[edge] == border);
     CHECK(board_move(b,0,MARK,1,0) && board_move(b,0,MARK,1,0));
     CHECK(!compare(canvas,true,false) && v.tile_draws == 1);
-    int changed = 0;
-    for (int y = 116; y < 136; y++) for (int x = 32; x < 44; x++)
-        if ((image[y*427+x]&0xffffff) == 0xffffff) changed++;
-    CHECK(changed > 0);
+    b->cells[0].mark = NONE;
+    canvas.pixels = fresh;
+    v.retain = false;
+    CHECK(view_draw(&v,&canvas,true,false,32));
+    v.retain = true;
+    im_surface blank = {.pixels=fresh,.width=427,.height=541,.stride=427,.scale=IM_ONE,.palette=v.style.palette};
+    const im_font *bold = &v.faces.bold;
+    uint16_t question = im_font_glyph_index(bold,'?');
+    im_glyph_metrics glyph;
+    CHECK(question && im_font_glyph_metrics(bold,question,&glyph));
+    im_font_metrics metrics = im_font_get_metrics(bold);
+    im_fixed size = PX(99)/5;
+    im_fixed x = PX(38)-im_font_scale_units(bold,glyph.advance_width,size)/2;
+    im_fixed y = PX(126)+im_font_scale_units(bold,metrics.ascent+metrics.descent,size)/2;
+    CHECK(im_font_draw_glyph(&blank,im_host_allocator(&v.host),bold,question,x,y,size,
+                             v.style.colour[MS_TextFillColorPrimary]));
+    for (int row = 108; row < 144; row++) for (int col = 20; col < 56; col++)
+        CHECK(image[row*427+col] == fresh[row*427+col]);
     b->state = LOST;
     b->cells[0].mark = FLAG;
     CHECK(!compare(canvas,true,false) && square_tile(&v,0).face == WRONG);
@@ -199,10 +270,22 @@ static int games(void) {
         while (mines[first]) first = (first+1)%64;
         CHECK(board_move(b,first,OPEN,1,0));
         CHECK(!compare(canvas,true,false));
-        for (int i = 0; i < 64 && b->state == PLAYING; i++) {
-            int at = random_word()%64;
-            if (board_move(b,at,i%3 ? OPEN : MARK,1,i+1)) break;
+        int flagged = random_word()%64;
+        while (!mines[flagged]) flagged = (flagged+1)%64;
+        CHECK(board_move(b,flagged,MARK,1,1));
+        CHECK(!compare(canvas,true,false) && v.tile_draws == 1);
+        CHECK(board_move(b,flagged,MARK,1,2));
+        CHECK(!compare(canvas,true,false) && v.tile_draws == 1);
+        int next = random_word()%64;
+        while (b->state == PLAYING) {
+            while (mines[next] || b->cells[next].open) next = (next+1)%64;
+            CHECK(board_move(b,next,OPEN,1,3));
+            if (game%2 && b->state == PLAYING) {
+                CHECK(!compare(canvas,true,false));
+                CHECK(board_move(b,flagged,OPEN,1,4));
+            }
         }
+        CHECK(b->state == LOST || b->state == CLEARED);
         CHECK(!compare(canvas,true,false));
         CHECK(v.tile_draws < 64);
     }
@@ -212,6 +295,9 @@ static int games(void) {
 int im_main(void) {
     CHECK(view_init(&v,&window,EASY,SQUARE,false));
     CHECK(!geometry());
+    CHECK(!focus_pixels());
+    CHECK(!contrast());
+    CHECK(!dpi());
     CHECK(!faces());
     CHECK(!transitions());
     CHECK(!games());

@@ -42,8 +42,8 @@ static im_fixed label(View *v, const Element *e, im_surface *s, int title) {
 void view_measure(View *v) {
     Board *b = &v->game.board;
     int w = b->width, h = b->count/w;
-    v->board_width = PX(w*39+9);
-    v->board_height = PX(h*39+9);
+    v->board_width = PX(square_extent(w));
+    v->board_height = PX(square_extent(h));
     if (b->shape == HEXAGON) {
         v->board_width = PX(w*38+19+16);
         v->board_height = PX(16+2*h)+(im_fixed)((int64_t)PX(36)*(866*h+300)/1000);
@@ -51,7 +51,7 @@ void view_measure(View *v) {
     int minimum = v->game.practice ? 400 : 360;
     v->width = v->board_width/IM_ONE+28;
     if (v->width < minimum) v->width = minimum;
-    v->height = 32+40+62+(v->board_height+IM_ONE/2)/IM_ONE+v->message+40;
+    v->height = BOARD_TOP+(v->board_height+IM_ONE/2)/IM_ONE+v->message+40;
 }
 
 static Element *box(View *v, const char *name, im_fixed x, im_fixed y, im_fixed w, im_fixed h, Colour ink) {
@@ -113,11 +113,11 @@ void view_layout(View *v) {
     v->count = 0;
     navigation(v,width);
     view_counters(v,width);
-    Element *wrap = box(v,"wrap",(width-v->board_width)/2,PX(134),v->board_width,v->board_height,PRIMARY);
+    Element *wrap = box(v,"wrap",(width-v->board_width)/2,PX(BOARD_TOP),v->board_width,v->board_height,PRIMARY);
     wrap->fill = MS_base;
     wrap->radius = 8;
     wrap->control = GRID;
-    im_fixed y = PX(134+v->message)+v->board_height;
+    im_fixed y = PX(BOARD_TOP+v->message)+v->board_height;
     const char *mark = v->game.practice ? "Practice: hints and undo, not counted" : "No guessing needed";
     Element *foot = view_text(v,mark,0,y,40,12,400,MS_TextFillColorSecondary);
     foot->inset = width-PX(18)-foot->width;
@@ -245,7 +245,14 @@ static Control hit(View *v, int x, int y) {
 
 bool view_event(im_window *window, const im_event *event) {
     View *v = window->user;
-    if (event->kind == IM_THEME_CHANGED || event->kind == IM_DPI_CHANGED) return true;
+    if (event->kind == IM_THEME_CHANGED) return true;
+    if (event->kind == IM_DPI_CHANGED || event->kind == IM_WINDOW_FOCUS_LOST ||
+        (event->kind == IM_WINDOW_ACTIVE_CHANGED && !event->active)) {
+        v->tile_hover = v->tile_held = -1;
+        v->held = v->hover = v->pressed = NO_CONTROL;
+        if (event->kind != IM_DPI_CHANGED) v->keyboard = false;
+        return true;
+    }
     if (event->kind == IM_KEY_DOWN && event->key == 9) {
         int i = 0;
         while (i < v->count && v->items[i].control != v->focus) i++;
@@ -260,14 +267,7 @@ bool view_event(im_window *window, const im_event *event) {
             }
         }
     }
-    if (event->kind == IM_WINDOW_ACTIVE_CHANGED) {
-        if (!event->active) {
-            v->tile_hover = v->tile_held = -1;
-            v->keyboard = false;
-            v->held = v->hover = v->pressed = NO_CONTROL;
-        }
-        return true;
-    }
+    if (event->kind == IM_WINDOW_ACTIVE_CHANGED) return true;
     if (v->held && event->pointer_id != v->pointer_id) return false;
     int old_tile = v->tile_hover;
     Control held = v->held;

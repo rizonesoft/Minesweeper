@@ -406,7 +406,8 @@ The board as approved, in all its states.
 **Plan review:** Enumerate the board separately from the 32 shell elements, guard capacity and render a 960-cell board with symbols. Compare production client hits and focus rectangles to independent pixel bounds including title offset and fractional DPI. Verify painted question and wrong marks, pointer exit, cancellation, keyboard-only tile focus and loss of focus. Check each numeral against the Bold glyph at 0.55 tile size in both palettes. Count tile draws through live paint including timer, activation, transparency, focus removal, surface replacement and failed render followed by retry. Preserve fresh full render equality.
 
 **Phase:** 2
-**Needs:** display-session
+**Needs:** display-session, pointer-leave
+**Parked 2026-12-18:** Impossible SDK D07 T01 §26 (request 1797560308415050-7d3f96, answer 1797560487784627-58d12e) owns client leave tracking and dispatch. Adopt a green SDK and clear hover on uncaptured exit, with tests for the next paint, re-entry and held contacts. The round remains open on finding 2.
 **Surface:** yes
 **Fidelity:** `design/SPEC.md` "Board" and "Acceptance", `design/frames/`, `design/layout.json`.
 **Job:** read the numbers and choose a square.
