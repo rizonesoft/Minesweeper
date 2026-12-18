@@ -138,10 +138,16 @@ class Storage(unittest.TestCase):
         self.assertEqual(path.exists(), 0 in result)
         if 0 in result:
             self.assertEqual(path.read_bytes(), new)
+        path.write_bytes(b"retry")
+        self.assertEqual(run("new", expected=4), b"retry")
+        self.assertEqual(run("new", "retry", expected=25), new)
+        self.assertEqual(path.with_suffix(".bin.damaged.4").read_bytes(), b"retry")
+        self.assertEqual(run("new", "retry"), new)
         for future in (old[:4]+b"\x06"+old[5:], bytes(107137)):
             path.write_bytes(future)
             run("load", expected=3)
             self.assertEqual(run(expected=3), future)
+            self.assertEqual(run("retry", expected=3), future)
         path.write_bytes(old)
         path.chmod(0o444)
         try:
@@ -155,6 +161,7 @@ class Storage(unittest.TestCase):
         path.write_bytes(b"locked")
         with path.open("rb"):
             self.assertEqual(run("load", expected=7), b"locked")
+            self.assertEqual(run("retry", expected=7), b"locked")
         run("load", expected=2)
         self.assertEqual(run(), old)
         rng = random.Random(42)
@@ -190,8 +197,12 @@ if __name__ == "__main__":
         os.environ["LOCALAPPDATA"] = directory
         if Path(sys.argv[1]).name == "storage-faults.exe":
             Storage().assertEqual(subprocess.run([sys.argv[1]], cwd=directory, timeout=10).returncode, 24)
+            folder = Path(directory) / "Minesweeper"
+            folder.mkdir()
+            (folder / "game.bin").write_bytes(b"failed recovery write")
             subprocess.run([sys.argv[1], "isolated-profile"], cwd=directory, check=True, timeout=15)
-            parts = list((Path(directory) / "Minesweeper").glob("game.bin.imtx-*.part"))
+            Storage().assertEqual((folder / "game.bin.damaged").read_bytes(), b"failed recovery write")
+            parts = list(folder.glob("game.bin.imtx-*.part"))
             Storage().assertEqual(len(parts), 1)
         else:
             Storage().exercise(sys.argv[1], Path(directory))

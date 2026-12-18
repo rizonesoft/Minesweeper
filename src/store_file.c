@@ -64,14 +64,21 @@ FileStatus file_load(Game *game) {
     im_file_lock_release(lock);
     if (status == FILE_MISSING || status == FILE_ARCHIVED) {
         memset(game,0,sizeof *game);
+        game->settings = (Settings){.questions=1, .timer=1, .animations=1};
         game_ready(game,board_level(EASY),EASY,SQUARE,false);
     }
     return status;
 }
 
-static FileStatus replace_game(im_file_lock *lock, FileWork *work, int n) {
+static FileStatus replace_game(im_file_lock *lock, FileWork *work, int n, bool *archived) {
     const char *path = im_file_lock_path(lock);
     FileStatus status = inspect(path,&work->previous);
+    if (status == FILE_DAMAGED && archived) {
+        status = quarantine(path);
+        if (status != FILE_ARCHIVED) return status;
+        *archived = true;
+        status = FILE_MISSING;
+    }
     if (status != FILE_MISSING && status != FILE_LOADED) return status;
     im_result result = im_file_lock_write(lock,work->bytes,n,status == FILE_LOADED);
     if (result != IM_OK) return failure(result,FILE_WRITE_ERROR);
@@ -84,14 +91,19 @@ static FileStatus replace_game(im_file_lock *lock, FileWork *work, int n) {
     return same ? FILE_SAVED : FILE_WRITE_ERROR;
 }
 
-FileStatus file_save(const Game *game, uint64_t now, FileWork *work) {
+FileStatus file_save_recovering(const Game *game, uint64_t now, FileWork *work, bool *archived) {
+    if (archived) *archived = false;
     if (!game || !work || game == &work->previous) return FILE_WRITE_ERROR;
     int n = game_encode(game,now,work->bytes,SAVE_LIMIT);
     if (!n) return FILE_WRITE_ERROR;
     im_file_lock *lock = NULL;
     im_result result = acquire(&lock);
     if (result != IM_OK) return failure(result,FILE_WRITE_ERROR);
-    FileStatus status = replace_game(lock,work,n);
+    FileStatus status = replace_game(lock,work,n,archived);
     im_file_lock_release(lock);
     return status;
+}
+
+FileStatus file_save(const Game *game, uint64_t now, FileWork *work) {
+    return file_save_recovering(game,now,work,NULL);
 }

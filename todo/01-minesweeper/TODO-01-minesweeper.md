@@ -688,7 +688,7 @@ Close the window in the middle of a game and find it there again.
 2. Break the file. Done when: the program starts.
 
 - [ ] Keep board, marks, clock, level, shape and place of the window after each move in `src/store_file.c`. Done when: a killed program comes back with the last move. Cheaper substitute: on closing only.
-- [ ] Show one damage warning on FILE_ARCHIVED from §6 and start clean without warning on FILE_MISSING. Done when: two copies racing to recover show one warning between them and relaunch shows none. Cheaper substitute: warn on every empty start.
+- [ ] Show one damage warning on FILE_ARCHIVED from §6 or the archive flag from file_save_recovering, even if the subsequent save fails. Start clean without warning on FILE_MISSING. Done when: two copies racing to recover show one warning between them and relaunch shows none. Cheaper substitute: warn on every empty start.
 - [ ] Acknowledge a move as saved only on FILE_SAVED. Done when: failed quarantine, busy, memory, read and write errors offer retry without losing the last good file or unsaved moves, and unsupported saves stay protected. Cheaper substitute: ignore errors.
 - [ ] Come back paused when a game was running. Done when: the clock does not run before the player does. Cheaper substitute: running at once.
 - [ ] Start a new player at Easy and Ready. Done when: no demo board and no demo time is ever there. Cheaper substitute: the fixture.

@@ -255,8 +255,29 @@ int game_encode(const Game *g, uint64_t now, uint8_t *p, int capacity) {
 static int valid_score(Score r) {
     if (r.wins > r.games || r.streak > r.longest || r.longest > r.wins) return 0;
     if (!r.wins) return !r.best && !r.seconds;
-    return r.best && r.best <= 999 && r.longest && (r.games != r.wins || r.streak == r.wins) &&
+    /* Each loss ends one earlier run. A record longer than the current
+       run must fit entirely among the wins preceding that last run. */
+    uint32_t earlier = r.wins-r.streak;
+    if (earlier > (uint64_t)(r.games-r.wins)*r.longest ||
+        (r.longest > r.streak && earlier < r.longest)) return 0;
+    return r.best && r.best <= 999 && r.longest &&
            r.seconds >= (uint64_t)r.best*r.wins && r.seconds <= r.best+999ull*(r.wins-1);
+}
+
+static int valid_streaks(const Score *levels, Score total) {
+    uint64_t current = 0, longest = 0;
+    int possible_last_loss = total.games == total.wins;
+    for (int k = 0; k < ALL_LEVELS; k++) {
+        Score level = levels[k];
+        current += level.streak;
+        longest += level.longest;
+        /* The level with the last loss contributes its entire final run.
+           Only losses on other levels can split a level's longest run. */
+        if (level.games > level.wins && level.streak <= total.streak) possible_last_loss = 1;
+        uint64_t other_losses = (uint64_t)(total.games-total.wins)-(level.games-level.wins);
+        if (level.longest > (1+other_losses)*total.longest) return 0;
+    }
+    return possible_last_loss && total.streak <= current && total.longest <= longest;
 }
 
 Decode game_decode(Game *g, const uint8_t *p, int n) {
@@ -295,7 +316,8 @@ Decode game_decode(Game *g, const uint8_t *p, int n) {
         for (int k = 0; k < 4; k++, at += SCORE_BYTES) {
             Score r = {get(p+at,4),get(p+at+4,4),get(p+at+8,4),get(p+at+12,4),get(p+at+16,4),get(p+at+20,8)};
             if (!valid_score(r)) return SAVE_DAMAGED;
-            if (k == ALL_LEVELS && (games != r.games || wins != r.wins || seconds != r.seconds || best != r.best))
+            if (k == ALL_LEVELS && (games != r.games || wins != r.wins || seconds != r.seconds ||
+                                    best != r.best || !valid_streaks(scores[s],r)))
                 return SAVE_DAMAGED;
             scores[s][k] = r;
             games += r.games;

@@ -22,7 +22,8 @@ int im_main(void) {
         FileStatus status = file_load(&game);
         if ((status == FILE_ARCHIVED || status == FILE_MISSING) &&
             (game.board.state != READY || game.board.cells != game.cells || game.level != EASY ||
-             game.extra_length || game.settings.theme)) return 23;
+             game.extra_length || game.settings.theme || !game.settings.questions || !game.settings.timer ||
+             game.settings.sounds || !game.settings.animations)) return 23;
         if (status != FILE_LOADED) return status;
         if (!game.board.paused || !board_pause(&game.board,0,1) ||
             board_elapsed(&game.board,1001) != 2000 || !game_move(&game,0,MARK,1002)) return 20;
@@ -35,6 +36,12 @@ int im_main(void) {
     game.extra[0] = 1;
     game.extra[1] = (EXTRA_LIMIT-3) & 255;
     game.extra[2] = (EXTRA_LIMIT-3) >> 8;
+    if (im_has_argument(L"retry")) {
+        bool archived;
+        FileStatus status = file_save_recovering(&game,1010,&work,&archived);
+        if (archived) return status == FILE_SAVED ? 25 : 26;
+        return status == FILE_SAVED ? 0 : status;
+    }
     int loop = im_has_argument(L"loop");
     if (loop) im_print("ready\n");
     for (int i = 0; i < (loop ? 64 : 1); i++) {

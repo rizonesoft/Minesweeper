@@ -8,7 +8,11 @@ typedef enum {
 typedef struct { Game previous; uint8_t bytes[SAVE_LIMIT]; } FileWork;
 
 /* Each call holds the per-user lock only for its own transaction.
-   FILE_MISSING and FILE_ARCHIVED start clean. Only the caller receiving
-   FILE_ARCHIVED should warn the player. Other errors require a retry. */
+   FILE_MISSING and FILE_ARCHIVED start clean. Warn on FILE_ARCHIVED only.
+   A normal save refuses damaged files without touching them. */
 FileStatus file_load(Game *game);
 FileStatus file_save(const Game *game, uint64_t now, FileWork *work);
+
+/* Retry after FILE_DAMAGED with the live game intact. Pass a non-null
+   archive flag to allow recovery. Warn once if set, even on write failure. */
+FileStatus file_save_recovering(const Game *game, uint64_t now, FileWork *work, bool *archived);

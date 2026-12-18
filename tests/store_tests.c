@@ -22,9 +22,11 @@ static int scores(void) {
     unsigned played[2][4] = {{0}}, wins[2][4] = {{0}}, streak[2][4] = {{0}};
     unsigned longest[2][4] = {{0}}, total[2][4] = {{0}}, best[2][4] = {{0}};
     CHECK(!win_percent(&game.scores[0][0]) && !average_time(&game.scores[0][0]));
+    int custom[2] = {0};
     for (int i = 0; i < 500; i++) {
-        int shape = i%2, level = i%4 == 3 ? CUSTOM : (i/2)%3;
+        int shape = i%2, level = (i/2)%4;
         int win = i%7 != 0, practice = i%11 == 0;
+        if (level == CUSTOM && !practice) custom[shape]++;
         CHECK(start(level,shape,practice));
         int first = game.board.left;
         CHECK(game_move(&game,first,OPEN,100));
@@ -58,6 +60,7 @@ static int scores(void) {
             if (played[s][k]) CHECK(win_percent(sco) == 100*wins[s][k]/played[s][k]);
         }
     }
+    CHECK(custom[0] && custom[1]);
     return 0;
 }
 
@@ -112,11 +115,14 @@ int store_tests(void) {
     bytes[n-8] = 0;
     seal(n);
     CHECK(game_decode(&loaded,bytes,n) == SAVE_DAMAGED);
+    uint8_t seen[1024] = {0};
     for (int j = 0; j < 100000; j++) {
-        int length = random_word()%1024;
+        int length = random_word() >> 22;
+        seen[length] = 1;
         for (int i = 0; i < length; i++) bytes[i] = (uint8_t)(random_word() >> 24);
         CHECK(game_decode(&loaded,bytes,length) == SAVE_DAMAGED);
     }
+    for (int i = 0; i < 1024; i++) CHECK(seen[i]);
     CHECK(loaded.board.elapsed == 3000 && loaded.cells[0].mark == NONE);
     CHECK(start(EASY,0,0));
     CHECK(game_move(&game,0,MARK,0));
@@ -134,6 +140,18 @@ int store_tests(void) {
     bytes[6] = 1;
     seal(n);
     CHECK(game_decode(&loaded,bytes,n) == SAVE_UNSUPPORTED && loaded.board.shape == SQUARE);
+    for (int k = 0; k < 4; k++) game.scores[SQUARE][k] = (Score){0};
+    Score *easy = &game.scores[SQUARE][EASY], *all = &game.scores[SQUARE][ALL_LEVELS];
+    *easy = *all = (Score){3,2,0,1,1,2};
+    n = game_encode(&game,1,bytes,sizeof bytes);
+    CHECK(n && game_decode(&loaded,bytes,n) == SAVE_DAMAGED);
+    *easy = *all = (Score){2,1,0,1,1,1};
+    all->streak = 1;
+    n = game_encode(&game,1,bytes,sizeof bytes);
+    CHECK(n && game_decode(&loaded,bytes,n) == SAVE_DAMAGED);
+    all->streak = 0;
+    n = game_encode(&game,1,bytes,sizeof bytes);
+    CHECK(n && game_decode(&loaded,bytes,n) == SAVE_OK);
     game.board.width = 0;
     CHECK(!game_encode(&game,0,bytes,sizeof bytes));
     return 0;

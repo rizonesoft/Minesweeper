@@ -9,7 +9,10 @@ static FileWork work;
 int im_main(void) {
     if (!im_has_argument(L"isolated-profile")) return 24;
     CHECK(game_ready(&game,board_level(EASY),EASY,SQUARE,false));
-    CHECK(file_save(&game,0,&work) == FILE_SAVED);
+    bool archived = false;
+    im_file_test_fail_next(IM_FILE_FAULT_FLUSH,0);
+    CHECK(file_save_recovering(&game,0,&work,&archived) == FILE_WRITE_ERROR && archived);
+    CHECK(file_save_recovering(&game,0,&work,&archived) == FILE_SAVED && !archived);
     game.settings.theme = 1;
     const im_file_fault_kind failures[] = {IM_FILE_FAULT_WRITE,IM_FILE_FAULT_WRITE_ZERO,
         IM_FILE_FAULT_FLUSH,IM_FILE_FAULT_REPLACE,IM_FILE_FAULT_ABANDON_BEFORE_REPLACE};
