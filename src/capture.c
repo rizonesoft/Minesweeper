@@ -62,27 +62,27 @@ static void properties(im_text *s, const Style *style, im_rect r, int radius, Co
     im_add(s,"\"");
 }
 
-static void square_layout(im_text *s, const View *v, im_rect board) {
+static void board_layout(im_text *s, const View *v, im_rect board) {
     const Board *b = &v->game.board;
     im_add(s,",{\"name\":\"Game board");
     properties(s,&v->style,board,0,MS_TextFillColorPrimary,MS_COUNT);
     im_add(s,"}");
     for (int i = 0; i < b->count; i++) {
-        Tile t = square_tile(v,i);
-        im_rect r = square_box(v,i,IM_ONE,0);
+        Tile t = board_tile(v,i);
+        im_rect r = tile_box(v,i,IM_ONE,0);
         im_add(s,",{\"name\":\"Row "); number(s,i/b->width+1);
         im_add(s,", column "); number(s,i%b->width+1);
         im_add(s,", "); im_add(s,t.name);
-        properties(s,&v->style,r,TILE_RADIUS,t.ink,t.fill);
+        properties(s,&v->style,r,b->shape == HEXAGON ? 0 : TILE_RADIUS,t.ink,t.fill);
         if (t.text) {
             im_add(s,",\"text\":\""); im_add(s,t.text);
-            im_add(s,"\",\"type\":["); position(s,square_type(r));
+            im_add(s,"\",\"type\":["); position(s,tile_type(v,r));
             im_add(s,",700]");
         }
         im_add(s,"}");
         if (t.face == FLAGGED || t.face == MINE || t.face == HIT || t.face == WRONG) {
             im_add(s,",{\"name\":\"symbol");
-            properties(s,&v->style,square_symbol(r),0,t.ink,MS_COUNT);
+            properties(s,&v->style,tile_symbol(r),0,t.ink,MS_COUNT);
             im_add(s,"}");
         }
     }
@@ -103,7 +103,7 @@ static void layout(im_text *s, const View *v, const Scene *scene) {
             number(s,e->size); im_add(s,","); number(s,e->weight); im_add(s,"]");
         }
         im_add(s,"}");
-        if (e->control == GRID && v->game.board.shape == SQUARE) square_layout(s,v,r);
+        if (e->control == GRID) board_layout(s,v,r);
     }
     im_add(s,"]}}");
 }
@@ -142,22 +142,19 @@ static bool deal(View *v, const Scene *scene) {
                                      80,88,94,95,102,116,125,126,130,135,146,151,165,178,183,189,193};
     Board *b = &v->game.board;
     if (scene->state == READY) return true;
-    if (b->shape == HEXAGON) {
-        b->state = scene->state;
-        return true;
-    }
+    static const uint8_t hex[] = {26,28,35,41,46,47,56,63,68,74,83,87,89,96};
     bool large = v->game.level == MEDIUM;
     uint8_t mines[195] = {0};
-    const uint8_t *positions = large ? medium : easy;
+    const uint8_t *positions = large ? medium : b->shape == HEXAGON ? hex : easy;
     int count = large ? sizeof medium : sizeof easy;
     if (b->left != count || b->count > (int)sizeof mines) return false;
     for (int i = 0; i < count; i++) {
         if (positions[i] >= b->count) return false;
         mines[positions[i]] = 1;
     }
-    if (!board_init(b,SQUARE,b->width,b->count/b->width,v->game.cells,960,mines,b->count) ||
+    if (!board_init(b,b->shape,b->width,b->count/b->width,v->game.cells,960,mines,b->count) ||
         !board_move(b,large ? 97 : 44,OPEN,0,0)) return false;
-    if (!large) for (int i = 0; i < 4; i++) if (!board_move(b,easy[i],MARK,0,0)) return false;
+    if (!large && b->shape == SQUARE) for (int i = 0; i < 4; i++) if (!board_move(b,easy[i],MARK,0,0)) return false;
     if (scene->state == LOST && !board_move(b,47,OPEN,0,0)) return false;
     if (scene->state == CLEARED) {
         for (int i = 0; i < b->count; i++) {

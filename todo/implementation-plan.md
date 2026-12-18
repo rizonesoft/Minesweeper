@@ -31,27 +31,27 @@ Sections: 6 | Checklist items: 38
 
 Sections: 19 | Checklist items: 111
 
-| Status | Reference   | Deliverable                                 | Needs                           | Items |
-| ------ | ----------- | ------------------------------------------- | ------------------------------- | ----- |
-| [x]    | D01 T01 §8  | Selenium UI and the colours of the contract | display-session                 | 5     |
-| [x]    | D01 T01 §9  | Window, first row and pages                 | display-session                 | 8     |
-| [ ]    | D01 T01 §10 | Windows 11 title bar                        | display-session, caption        | 6     |
-| [x]    | D01 T01 §11 | Square board                                | display-session                 | 5     |
-| [ ]    | D01 T01 §12 | Hexagon board                               | display-session                 | 4     |
-| [ ]    | D01 T01 §13 | Playing by pointer, touch and keyboard      | display-session                 | 7     |
-| [ ]    | D01 T01 §14 | Result under the board                      | display-session                 | 4     |
-| [ ]    | D01 T01 §15 | Level and More menus                        | display-session, menus, dialog  | 6     |
-| [ ]    | D01 T01 §16 | Pause                                       | display-session                 | 4     |
-| [ ]    | D01 T01 §17 | Custom board                                | display-session, dialog, number | 6     |
-| [ ]    | D01 T01 §18 | Practice in the window                      | display-session                 | 7     |
-| [ ]    | D01 T01 §19 | Statistics and help                         | display-session, dialog         | 5     |
-| [ ]    | D01 T01 §20 | Settings                                    | display-session, settings       | 6     |
-| [ ]    | D01 T01 §21 | The game that waits                         | display-session                 | 7     |
-| [ ]    | D01 T01 §22 | Sounds                                      | display-session, sound          | 6     |
-| [ ]    | D01 T01 §23 | Motion                                      | display-session                 | 5     |
-| [ ]    | D01 T01 §24 | Large boards, zoom and maximise             | display-session, scroll         | 6     |
-| [ ]    | D01 T01 §25 | Screen reader                               | display-session, uia            | 7     |
-| [ ]    | D01 T01 §26 | Every scale, contrast and size              | display-session                 | 7     |
+| Status | Reference   | Deliverable                                 | Needs                            | Items |
+| ------ | ----------- | ------------------------------------------- | -------------------------------- | ----- |
+| [x]    | D01 T01 §8  | Selenium UI and the colours of the contract | display-session                  | 5     |
+| [x]    | D01 T01 §9  | Window, first row and pages                 | display-session                  | 8     |
+| [ ]    | D01 T01 §10 | Windows 11 title bar                        | display-session, caption         | 6     |
+| [x]    | D01 T01 §11 | Square board                                | display-session                  | 5     |
+| [ ]    | D01 T01 §12 | Hexagon board                               | display-session, hexagon-checker | 4     |
+| [ ]    | D01 T01 §13 | Playing by pointer, touch and keyboard      | display-session                  | 7     |
+| [ ]    | D01 T01 §14 | Result under the board                      | display-session                  | 4     |
+| [ ]    | D01 T01 §15 | Level and More menus                        | display-session, menus, dialog   | 6     |
+| [ ]    | D01 T01 §16 | Pause                                       | display-session                  | 4     |
+| [ ]    | D01 T01 §17 | Custom board                                | display-session, dialog, number  | 6     |
+| [ ]    | D01 T01 §18 | Practice in the window                      | display-session                  | 7     |
+| [ ]    | D01 T01 §19 | Statistics and help                         | display-session, dialog          | 5     |
+| [ ]    | D01 T01 §20 | Settings                                    | display-session, settings        | 6     |
+| [ ]    | D01 T01 §21 | The game that waits                         | display-session                  | 7     |
+| [ ]    | D01 T01 §22 | Sounds                                      | display-session, sound           | 6     |
+| [ ]    | D01 T01 §23 | Motion                                      | display-session                  | 5     |
+| [ ]    | D01 T01 §24 | Large boards, zoom and maximise             | display-session, scroll          | 6     |
+| [ ]    | D01 T01 §25 | Screen reader                               | display-session, uia             | 7     |
+| [ ]    | D01 T01 §26 | Every scale, contrast and size              | display-session                  | 7     |
 
 ### Phase 3: Endurance and release
 
@@ -71,4 +71,4 @@ Sections: 1 | Checklist items: 3
 
 Progress: 10/28 verified sections, 3 ready to run now.
 
-Checklist: 62/165 items completed (includes Commit items).
+Checklist: 64/165 items completed (includes Commit items).

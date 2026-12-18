@@ -44,7 +44,7 @@ static int geometry(void) {
                 view_event(&window,&(im_event){.kind=IM_POINTER_MOVE,.x=x,.y=y});
                 CHECK(v.tile_hover == expected);
                 if (expected >= 0) {
-                    im_rect r = square_box(&v,expected,v.scale,32);
+                    im_rect r = tile_box(&v,expected,v.scale,32);
                     CHECK(r.left == (start+78*col)*q*(IM_ONE/8) && r.top == (108+39*row)*q*(IM_ONE/4));
                     CHECK(r.right-r.left == PX(9*q) && r.bottom-r.top == PX(9*q));
                 }
@@ -52,8 +52,8 @@ static int geometry(void) {
         }
     }
     v.scale = IM_ONE;
-    CHECK(square_hit(&v,-1,108) == -1 && square_hit(&v,20,107) == -1);
-    CHECK(square_hit(&v,20,108) == 0 && square_hit(&v,56,108) == -1 && square_hit(&v,59,108) == 1);
+    CHECK(tile_hit(&v,-1,108) == -1 && tile_hit(&v,20,107) == -1);
+    CHECK(tile_hit(&v,20,108) == 0 && tile_hit(&v,56,108) == -1 && tile_hit(&v,59,108) == 1);
     v.tile_hover = -1;
     v.hover = NO_CONTROL;
     return 0;
@@ -95,7 +95,7 @@ static int faces(void) {
             CHECK(view_draw(&v,&(im_canvas){.pixels=fresh,.width=s.width,.height=s.height,.scale=canvas.scale},true,false,32));
             v.retain = true;
             for (int i = 0; i < 8; i++) {
-                im_rect r = square_box(&v,i,s.scale,32);
+                im_rect r = tile_box(&v,i,s.scale,32);
                 uint16_t glyph = im_font_glyph_index(&v.faces.bold,'1'+i);
                 im_glyph_metrics g;
                 CHECK(glyph && im_font_glyph_metrics(&v.faces.bold,glyph,&g));
@@ -272,7 +272,7 @@ static int transitions(void) {
         CHECK(image[row*427+col] == fresh[row*427+col]);
     b->state = LOST;
     b->cells[0].mark = FLAG;
-    CHECK(!compare(canvas,true,false) && square_tile(&v,0).face == WRONG);
+    CHECK(!compare(canvas,true,false) && board_tile(&v,0).face == WRONG);
     b->cells[0].mark = NONE;
     canvas.pixels = fresh;
     v.retain = false;
@@ -289,7 +289,7 @@ static int transitions(void) {
     im_host host = v.host;
     v.host.alloc = NULL;
     b->cells[1].mine = 1;
-    CHECK(!square_draw(&v,&target,32,true) && !v.cache);
+    CHECK(!board_draw(&v,&target,32,true) && !v.cache);
     v.host = host;
     CHECK(!compare(canvas,true,false) && v.tile_draws == 100);
     v.host.alloc = NULL;

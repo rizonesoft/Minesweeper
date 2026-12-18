@@ -49,6 +49,8 @@ int board_restore(Board *b, Shape shape, Cell *cells, Level size, State state, u
 typedef struct { int x, y, w, h; } HexBox;
 typedef enum { GO_LEFT, GO_RIGHT, GO_UP, GO_DOWN } Arrow;
 int hex_box(int width, int count, int size, int index, HexBox *out);
+/* x and y are scaled board-local coordinates with the given common denominator. */
+int hex_hit_scaled(int width, int count, int size, int64_t x, int64_t y, int scale);
 int hex_hit(int width, int count, int size, int x, int y);
 /* Invalid input returns -1. An arrow at an edge keeps the current index.
    Vertical arrows keep the column. Shift selects the other diagonal. */

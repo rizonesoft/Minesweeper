@@ -162,10 +162,8 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
         } else if (e->control == GRID) {
             im_fill_argb(&s,r,radii,v->style.colour[e->fill]);
             im_stroke_argb(&s,r,radii,scale,v->style.colour[MS_line]);
-            if (v->game.board.shape == SQUARE) {
-                if (!square_draw(v,&s,title,active)) return false;
-                continue;
-            }
+            if (!board_draw(v,&s,title,active)) return false;
+            continue;
         } else if (e->control == NEW_GAME) {
             im_fixed radius = PX(e->radius);
             /* The circular reset control fills through its inset one-pixel border. */
@@ -290,8 +288,8 @@ bool view_event(im_window *window, const im_event *event) {
         v->pointer_kind = event->pointer_kind;
         v->hover = NO_CONTROL;
         v->held = v->pressed = v->focus = hit(v,event->x,event->y);
-        v->tile_hover = v->tile_held = v->held == GRID && v->game.board.shape == SQUARE ?
-                                      square_hit(v,event->x,event->y) : -1;
+        v->tile_hover = v->tile_held = v->held == GRID ?
+                                      tile_hit(v,event->x,event->y) : -1;
         if (v->tile_held >= 0) v->tile_focus = v->tile_held;
         return true;
     case IM_POINTER_UP: case IM_TOUCH_UP:
@@ -300,13 +298,13 @@ bool view_event(im_window *window, const im_event *event) {
         v->hover = event->kind == IM_POINTER_UP || event->pointer_kind == IM_POINTER_KIND_PEN ?
                    hit(v,event->x,event->y) : NO_CONTROL;
         v->tile_held = -1;
-        v->tile_hover = v->hover == GRID && v->game.board.shape == SQUARE ? square_hit(v,event->x,event->y) : -1;
+        v->tile_hover = v->hover == GRID ? tile_hit(v,event->x,event->y) : -1;
         break;
     case IM_POINTER_MOVE: case IM_TOUCH_MOVE: {
         Control over = hit(v,event->x,event->y);
         bool tracking = v->held || event->kind == IM_POINTER_MOVE || event->pointer_kind == IM_POINTER_KIND_PEN;
-        if (tracking) v->tile_hover = over == GRID && v->game.board.shape == SQUARE ?
-                                      square_hit(v,event->x,event->y) : -1;
+        if (tracking) v->tile_hover = over == GRID ?
+                                      tile_hit(v,event->x,event->y) : -1;
         if (v->held) v->pressed = over == v->held ? over : NO_CONTROL;
         else if (tracking) {
             v->pointer_id = event->pointer_id;

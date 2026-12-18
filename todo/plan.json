@@ -30,7 +30,8 @@
     "activation",
     "storage",
     "optics",
-    "pointer-leave"
+    "pointer-leave",
+    "hexagon-checker"
   ],
   "probes": {
     "windows-host": [
@@ -97,6 +98,11 @@
       "python3",
       "tools/sdk_ready.py",
       "optics"
+    ],
+    "hexagon-checker": [
+      "python3",
+      "-c",
+      "import json; from design import check_design as c; layout=json.loads(c.LAYOUT.read_text())['hexagon-tiles']; mask=c.away_from_ink(layout, layout['size'][::-1]); raise SystemExit(int(mask[146,31]))"
     ],
     "pointer-leave": [
       "python3",

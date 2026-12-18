@@ -12,6 +12,7 @@ impossible_add_program(capture-fault CONSOLE TIER 1 SOURCES tests/capture_fault.
 target_compile_definitions(capture-fault PRIVATE im_write=capture_write_failed)
 impossible_add_program(window-tests CONSOLE TIER 1 SOURCES tests/window_tests.c ${WINDOW_SOURCES})
 impossible_add_program(board-view-tests CONSOLE TIER 1 SOURCES tests/board_view_tests.c ${WINDOW_SOURCES})
+impossible_add_program(hex-view-tests CONSOLE TIER 1 SOURCES tests/hex_view_tests.c ${WINDOW_SOURCES})
 impossible_add_program(engine-tests CONSOLE TIER 0 SOURCES tests/engine_tests.c tests/hex_tests.c tests/make_tests.c tests/practice_tests.c tests/reason_tests.c tests/store_tests.c ${ENGINE})
 impossible_add_program(appearance-tests CONSOLE TIER 0 SOURCES tests/appearance_tests.c ${APPEARANCE})
 impossible_add_program(file-tests CONSOLE TIER 0 SOURCES tests/file_tests.c src/store_file.c engine/board.c engine/store.c)

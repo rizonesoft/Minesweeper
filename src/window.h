@@ -31,6 +31,7 @@ typedef struct {
     im_fixed scale;
     im_fixed board_width, board_height;
     struct SquareCache *cache;
+    uint8_t tile_hint[960];
     int tile_hover, tile_held, tile_focus, tile_draws;
     bool retain;
     Control focus, hover, held, pressed;
