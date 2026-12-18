@@ -1,4 +1,5 @@
 #include "board_view.h"
+#include "play.h"
 #include "layer.h"
 #include "path.h"
 
@@ -69,7 +70,7 @@ Tile board_tile(const View *v, int i) {
     }
     t.focused = v->keyboard && v->focus == GRID && i == v->tile_focus;
     t.hover = t.fill == MS_t1 && i == v->tile_hover && !b->paused && b->state <= PLAYING;
-    t.pressed = t.hover && v->pressed == GRID && v->tile_held == i;
+    t.pressed = t.fill == MS_t1 && !b->paused && b->state <= PLAYING && play_pressed(v,i);
     if (t.pressed) {
         t.fill = MS_open;
         t.hint = TILE_NONE;

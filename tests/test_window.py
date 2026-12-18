@@ -24,6 +24,9 @@ class Window(unittest.TestCase):
     def test_shell(self):
         subprocess.run([str(Path(os.environ["IMPOSSIBLE_BUILD"]) / "window-tests.exe")], check=True, timeout=30)
 
+    def test_play(self):
+        subprocess.run([str(Path(os.environ["IMPOSSIBLE_BUILD"]) / "play-tests.exe")], check=True, timeout=120)
+
     def test_hex_board(self):
         subprocess.run([str(Path(os.environ["IMPOSSIBLE_BUILD"]) / "hex-view-tests.exe")],
                        check=True, timeout=120)

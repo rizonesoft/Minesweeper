@@ -225,14 +225,20 @@ static int transitions(void) {
     im_event pen = {.kind=IM_TOUCH_MOVE,.pointer_kind=IM_POINTER_KIND_PEN,.pointer_id=17,.x=38,.y=126};
     CHECK(view_event(&window,&pen));
     CHECK(!compare(canvas,true,false) && v.tile_draws == 1 && image[centre] != normal);
-    uint32_t hovered = image[centre];
+    /* A marked square stays covered on pen release, so the same hover
+       and leave pixels can be compared after play is wired. */
+    CHECK(game_move(&v.game,0,MARK,0));
+    CHECK(!compare(canvas,true,false) && image[edge] != border);
+    uint32_t hovered = image[edge];
     pen.kind = IM_TOUCH_DOWN;
     CHECK(view_event(&window,&pen));
-    CHECK(!compare(canvas,true,false) && v.tile_draws == 1 && image[centre] != hovered);
+    CHECK(!compare(canvas,true,false) && v.tile_draws == 1 && image[edge] != hovered);
     pen.kind = IM_TOUCH_UP;
     CHECK(view_event(&window,&pen));
-    CHECK(!compare(canvas,true,false) && v.tile_draws == 1 && image[centre] == hovered);
+    CHECK(!compare(canvas,true,false) && v.tile_draws == 1 && image[edge] == hovered);
     CHECK(!view_event(&window,&leave) && v.tile_hover == 0);
+    CHECK(v.game.cells[0].mark == FLAG && v.game.board.state == READY);
+    CHECK(game_ready(&v.game,board_level(EASY),EASY,SQUARE,false));
     pen.kind = IM_POINTER_LEAVE;
     CHECK(view_event(&window,&pen));
     CHECK(!compare(canvas,true,false) && v.tile_draws == 1 && image[centre] == normal);
@@ -282,7 +288,6 @@ static int transitions(void) {
     uint32_t ink = v.style.colour[MS_three];
     CHECK(im_icon_draw_grid(&target,im_host_allocator(&v.host),IM_ICON_CLEAR,IM_ICON_REGULAR,IM_ICON_GRID_20,
                             (im_rect){PX(29),PX(117),PX(47),PX(135)},ink,ink,false));
-    CHECK(image[centre] != normal);
     for (int y = 108; y < 144; y++) for (int x = 20; x < 56; x++)
         CHECK(image[y*427+x] == fresh[y*427+x]);
     /* Failure before the board or during a tile draw must discard cached pixels. */

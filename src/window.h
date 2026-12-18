@@ -4,7 +4,7 @@
 #include "button.h"
 #include "host.h"
 #include "icon.h"
-#include "store.h"
+#include "make.h"
 
 #define PX(x) ((x)*IM_ONE)
 
@@ -23,6 +23,15 @@ typedef struct {
 
 typedef struct {
     Game game;
+    Maker maker;
+    Opening offer;
+    uint32_t seed, contact_time;
+    uint32_t double_ms, last_down;
+    int last_tile;
+    uint64_t hold_due;
+    bool flag_mode, cancelled, key_down[256];
+    int action_key;
+    Move gesture;
     Faces faces;
     im_host host;
     Style style;

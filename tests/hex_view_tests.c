@@ -109,7 +109,8 @@ static int feedback(void) {
         CHECK(view_event(&window,&event) && v.tile_hover < 0 && !board_tile(&v,0).pressed);
         CHECK(!frame(4) && pixels[131*443+40] == normal);
         event.x = 40;
-        CHECK(view_event(&window,&event) && board_tile(&v,0).pressed);
+        /* Re-entry can restore hover, never the cancelled action. */
+        CHECK(view_event(&window,&event) && !board_tile(&v,0).pressed && v.cancelled);
         event.kind = IM_POINTER_LEAVE;
         CHECK(!view_event(&window,&event) && v.tile_held == 0);
         event.kind = kind ? IM_TOUCH_CANCEL : IM_POINTER_CANCEL;

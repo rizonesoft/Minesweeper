@@ -1,4 +1,5 @@
 #include "board_view.h"
+#include "play.h"
 #include <impossible/thread.h>
 #include <impossible/win_host.h>
 #include <impossible/appearance.h>
@@ -102,7 +103,9 @@ static void navigation(View *v, im_fixed width) {
         im_fixed x = width-PX(49+(4-i)*42);
         bool disabled = (!i && !v->game.entries) || (i == 3 && v->game.board.state != PLAYING);
         Element *e = view_button(v,(Control)(BACK+i),names[i],x,PX(40),disabled);
-        view_symbol(v,icons[i],x+PX(11),PX(43),18,e->ink);
+        bool selected = e->control == FLAGS && v->flag_mode;
+        Element *symbol = view_symbol(v,icons[i],x+PX(11),PX(43),18,selected ? MS_cyan : e->ink);
+        if (selected && v->style.palette.theme == IM_CONTRAST) symbol->variant = IM_ICON_FILLED;
     }
 }
 
@@ -243,15 +246,22 @@ static Control hit(View *v, int x, int y) {
 
 bool view_event(im_window *window, const im_event *event) {
     View *v = window->user;
+    if (event->kind != IM_POINTER_MOVE && event->kind != IM_TOUCH_MOVE)
+        v->now = (uint64_t)im_clock_monotonic_ns()/1000000;
     if (event->kind == IM_THEME_CHANGED) return true;
     if (event->kind == IM_DPI_CHANGED || event->kind == IM_WINDOW_FOCUS_LOST ||
         (event->kind == IM_WINDOW_ACTIVE_CHANGED && !event->active)) {
         v->tile_hover = v->tile_held = -1;
         v->held = v->hover = v->pressed = NO_CONTROL;
-        if (event->kind != IM_DPI_CHANGED) v->keyboard = false;
+        play_cancel(v);
+        if (event->kind != IM_DPI_CHANGED) {
+            v->keyboard = false;
+            memset(v->key_down,0,sizeof v->key_down);
+        }
         return true;
     }
     if (event->kind == IM_KEY_DOWN && event->key == 9) {
+        play_cancel(v);
         int i = 0;
         while (i < v->count && v->items[i].control != v->focus) i++;
         int direction = event->mods & IM_MOD_SHIFT ? -1 : 1;
@@ -266,6 +276,8 @@ bool view_event(im_window *window, const im_event *event) {
         }
     }
     if (event->kind == IM_WINDOW_ACTIVE_CHANGED) return true;
+    if (event->kind == IM_KEY_DOWN || event->kind == IM_KEY_UP) return play_key(v,event);
+    if (v->action_key) return false;
     if (v->held && event->pointer_id != v->pointer_id) return false;
     int old_tile = v->tile_hover;
     Control held = v->held;
@@ -279,6 +291,7 @@ bool view_event(im_window *window, const im_event *event) {
         break;
     case IM_POINTER_CANCEL: case IM_TOUCH_CANCEL:
         if (event->pointer_id != v->pointer_id) return false;
+        play_cancel(v);
         v->tile_hover = v->tile_held = -1;
         v->held = v->hover = v->pressed = NO_CONTROL;
         break;
@@ -292,9 +305,11 @@ bool view_event(im_window *window, const im_event *event) {
         v->tile_hover = v->tile_held = v->held == GRID ?
                                       tile_hit(v,event->x,event->y) : -1;
         if (v->tile_held >= 0) v->tile_focus = v->tile_held;
+        play_down(v,event);
         return true;
     case IM_POINTER_UP: case IM_TOUCH_UP:
         if (!v->held) return false;
+        play_up(v,event,hit(v,event->x,event->y),tile_hit(v,event->x,event->y));
         v->held = v->pressed = NO_CONTROL;
         v->hover = event->kind == IM_POINTER_UP || event->pointer_kind == IM_POINTER_KIND_PEN ?
                    hit(v,event->x,event->y) : NO_CONTROL;
@@ -306,7 +321,8 @@ bool view_event(im_window *window, const im_event *event) {
         bool tracking = v->held || event->kind == IM_POINTER_MOVE || event->pointer_kind == IM_POINTER_KIND_PEN;
         if (tracking) v->tile_hover = over == GRID ?
                                       tile_hit(v,event->x,event->y) : -1;
-        if (v->held) v->pressed = over == v->held ? over : NO_CONTROL;
+        if (v->held == GRID && (over != GRID || v->tile_hover != v->tile_held)) play_cancel(v);
+        if (v->held) v->pressed = !v->cancelled && over == v->held ? over : NO_CONTROL;
         else if (tracking) {
             v->pointer_id = event->pointer_id;
             v->pointer_kind = event->pointer_kind;
@@ -321,19 +337,25 @@ bool view_event(im_window *window, const im_event *event) {
 
 void view_tick(im_window *window) {
     View *v = window->user;
+    v->now = (uint64_t)im_clock_monotonic_ns()/1000000;
+    play_hold(v);
     if (!im_window_invalidate(window,0,0,32767,32767)) v->failed = window->failed = true;
 }
 
 void view_paint(im_window *window, im_canvas *canvas) {
     View *v = window->user;
     v->now = (uint64_t)im_clock_monotonic_ns()/1000000;
+    play_hold(v);
     im_appearance system;
     im_appearance_read_window(window,&system);
+    v->double_ms = system.double_click_ms;
     style_update(&v->style,&system,FOLLOW_SYSTEM);
     Board *b = &v->game.board;
     bool timing = b->state == PLAYING && !b->paused && board_seconds(b,v->now) < 999;
+    uint32_t delay = timing ? 1000-(uint32_t)(board_elapsed(b,v->now)%1000) : 0;
+    if (v->hold_due && (!delay || v->hold_due-v->now < delay)) delay = (uint32_t)(v->hold_due-v->now);
     if (!view_draw(v,canvas,window->active,window->backdrop_active,32) ||
-        (timing && !im_window_request_frame(window,1000-(uint32_t)(board_elapsed(b,v->now)%1000)))) {
+        (delay && !im_window_request_frame(window,delay))) {
         v->failed = window->failed = true;
     }
 }
@@ -341,6 +363,7 @@ void view_paint(im_window *window, im_canvas *canvas) {
 bool view_init(View *v, im_window *window, int level, Shape shape, bool practice) {
     if (!faces_init(&v->faces) || !game_ready(&v->game,board_level((Difficulty)level),level,shape,practice)) return false;
     v->scale = IM_ONE;
+    v->game.settings = (Settings){.questions=1,.timer=1,.animations=1};
     v->tile_hover = v->tile_held = -1;
     v->retain = true;
     view_measure(v);

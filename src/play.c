@@ -1,0 +1,158 @@
+#include "play.h"
+#include <impossible/thread.h>
+
+enum { ENTER = 13, SPACE = 32, PAGE_UP, PAGE_DOWN, END, HOME, LEFT, UP, RIGHT, DOWN,
+       F2 = 113, HOLD_MS = 470 };
+
+void play_cancel(View *v) {
+    v->cancelled = true;
+    v->hold_due = v->last_down = 0;
+    v->action_key = 0;
+    v->pressed = NO_CONTROL;
+}
+
+static void restart(View *v) {
+    Game *g = &v->game;
+    Board *b = &g->board;
+    int mines = b->count-b->safe;
+    if (g->needs_layout != 2) {
+        mines = 0;
+        for (int i = 0; i < b->count; i++) mines += b->cells[i].mine;
+    }
+    Level size = {b->width,b->count/b->width,mines};
+    if (!game_ready(g,size,g->level,b->shape,g->practice)) return;
+    game_decline(&v->offer);
+    play_cancel(v);
+    v->held = v->hover = NO_CONTROL;
+    v->tile_held = v->tile_hover = -1;
+    v->tile_focus = v->message = 0;
+    v->flag_mode = false;
+    memset(v->tile_hint,0,sizeof v->tile_hint);
+    view_layout(v);
+}
+
+static void act(View *v, Control control, int tile, Move move) {
+    Game *g = &v->game;
+    if (control == NEW_GAME) { restart(v); return; }
+    if (control == FLAGS) { v->flag_mode = !v->flag_mode; return; }
+    if (control != GRID || tile < 0 || tile >= g->board.count || g->board.paused ||
+        g->board.state > PLAYING || game_full(g)) return;
+    if (move == OPEN && g->needs_layout) {
+        if (g->cells[tile].mark == FLAG) return;
+        if (!v->seed) v->seed = (uint32_t)im_clock_monotonic_ns();
+        v->seed = v->seed*1664525u+1013904223u;
+        /* Only MADE installs the proved board. Keep OFFER for the custom
+           board dialog. All other refusals leave Ready available for retry. */
+        if (game_first(g,&v->maker,&v->offer,tile,v->seed,MAKE_LIMIT,v->now) != MADE) return;
+    } else if (!game_move(g,tile,move,v->now)) return;
+    game_decline(&v->offer);
+    memset(v->tile_hint,0,sizeof v->tile_hint);
+}
+
+static int destination(const Board *b, int i, int key, bool shift) {
+    int w = b->width, x = i%w;
+    switch (key) {
+    case HOME: return i-x;
+    case END: return i-x+w-1;
+    case PAGE_UP: return x;
+    case PAGE_DOWN: return b->count-w+x;
+    }
+    if (b->shape == HEXAGON) {
+        static const Arrow directions[] = {GO_LEFT,GO_UP,GO_RIGHT,GO_DOWN};
+        return hex_arrow(w,b->count,i,directions[key-LEFT],shift);
+    }
+    if (key == LEFT && x) return i-1;
+    if (key == RIGHT && x+1 < w) return i+1;
+    if (key == UP && i >= w) return i-w;
+    if (key == DOWN && i+w < b->count) return i+w;
+    return i;
+}
+
+bool play_key(View *v, const im_event *event) {
+    int k = event->key;
+    if ((unsigned)k >= 256 || !k) return false;
+    if (event->kind == IM_KEY_UP) {
+        v->key_down[k] = false;
+        if (k != v->action_key) return false;
+        v->action_key = 0;
+        v->pressed = NO_CONTROL;
+        if (!(event->mods & (IM_MOD_CTRL|IM_MOD_ALT))) act(v,v->focus,v->tile_focus,v->gesture);
+        return true;
+    }
+    v->last_down = 0;
+    bool repeat = v->key_down[k];
+    v->key_down[k] = true;
+    if (event->mods & (IM_MOD_CTRL|IM_MOD_ALT)) return false;
+    if (k == F2) {
+        if (!repeat) { restart(v); v->keyboard = true; }
+        return true;
+    }
+    if (v->held || v->action_key) return false;
+    if (v->focus == GRID && k >= PAGE_UP && k <= DOWN) {
+        v->tile_focus = destination(&v->game.board,v->tile_focus,k,event->mods & IM_MOD_SHIFT);
+        v->keyboard = true;
+        return true;
+    }
+    if (k == 'F') {
+        if (!repeat) act(v,v->focus == GRID ? GRID : FLAGS,v->tile_focus,MARK);
+        v->keyboard = true;
+        return true;
+    }
+    if ((k != SPACE && k != ENTER) || (v->focus != FLAGS && v->focus != GRID && v->focus != NEW_GAME)) return false;
+    if (!repeat) {
+        v->action_key = k;
+        v->keyboard = true;
+        v->pressed = v->focus;
+        v->gesture = k == ENTER && v->focus == GRID && v->game.cells[v->tile_focus].open ? CHORD : OPEN;
+    }
+    return true;
+}
+
+void play_down(View *v, const im_event *event) {
+    v->cancelled = false;
+    v->gesture = v->flag_mode ? MARK : OPEN;
+    v->contact_time = event->timestamp_ms;
+    v->hold_due = 0;
+    bool twice = v->last_down && event->timestamp_ms && event->pointer_kind == IM_POINTER_KIND_MOUSE &&
+                 event->timestamp_ms-v->last_down <= v->double_ms && v->tile_held == v->last_tile;
+    v->last_down = 0;
+    if (v->tile_held < 0) return;
+    if (twice && v->game.cells[v->tile_held].open) v->gesture = CHORD;
+    if (event->pointer_kind == IM_POINTER_KIND_PEN && (event->pen_flags & IM_PEN_FLAG_BARREL)) v->gesture = MARK;
+    if (event->pointer_kind == IM_POINTER_KIND_TOUCH || event->pointer_kind == IM_POINTER_KIND_PEN)
+        v->hold_due = v->now+HOLD_MS;
+}
+
+void play_hold(View *v) {
+    if (!v->hold_due || v->now < v->hold_due) return;
+    play_cancel(v);
+    act(v,GRID,v->tile_held,MARK);
+}
+
+void play_up(View *v, const im_event *event, Control over, int tile) {
+    bool remember = false;
+    if (!v->cancelled && over == v->held && (over != GRID || tile == v->tile_held)) {
+        uint32_t elapsed = event->timestamp_ms-v->contact_time;
+        bool held = v->hold_due && (v->contact_time && event->timestamp_ms ?
+                    elapsed >= HOLD_MS && elapsed < 0x80000000u : v->now >= v->hold_due);
+        remember = over == GRID && tile >= 0 && event->pointer_kind == IM_POINTER_KIND_MOUSE &&
+                   v->gesture != CHORD && v->game.cells[tile].open;
+        act(v,over,tile,held ? MARK : v->gesture);
+    }
+    play_cancel(v);
+    if (remember) {
+        v->last_tile = tile;
+        v->last_down = v->contact_time;
+    }
+}
+
+bool play_pressed(const View *v, int index) {
+    if (v->pressed != GRID) return false;
+    const Board *b = &v->game.board;
+    int tile = v->action_key ? v->tile_focus : v->tile_held;
+    if (v->gesture != CHORD) return index == tile;
+    if (tile < 0 || !b->cells[tile].open || !b->cells[tile].number || b->cells[index].mark == FLAG) return false;
+    int near[8], n = neighbours(b->shape,b->width,b->count,tile,near);
+    for (int j = 0; j < n; j++) if (near[j] == index) return true;
+    return false;
+}

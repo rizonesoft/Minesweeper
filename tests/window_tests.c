@@ -8,16 +8,41 @@ static View v;
 static uint32_t pixels[641*812];
 static int ticks, paints;
 static bool advanced;
+static int holds;
+static uint64_t deadline;
+static im_event finger;
 
 static void tick(im_window *window) {
-    if (++ticks > 3) { im_window_close(window); return; }
+    if (++ticks > 10) { im_window_close(window); return; }
     view_tick(window);
 }
 
 static void paint(im_window *window, im_canvas *canvas) {
+    /* Leave a stationary contact down across the actual SDK frame timer,
+       first on Ready and then with a clock deadline already pending. */
+    if (holds < 2 && !deadline) {
+        im_fixed scale = (im_fixed)(canvas->scale*IM_ONE);
+        v.scale = scale;
+        finger = (im_event){.kind=IM_TOUCH_DOWN,.pointer_kind=IM_POINTER_KIND_TOUCH,.pointer_id=42,
+                            .x=(38+39*holds)*scale/IM_ONE,.y=126*scale/IM_ONE};
+        window->event(window,&finger);
+        deadline = v.hold_due;
+    }
     view_paint(window,canvas);
     paints++;
-    if (ticks && board_seconds(&v.game.board,v.now) > 1) {
+    if (holds < 2) {
+        if (v.game.cells[holds].mark != FLAG) return;
+        if (v.now < deadline || v.held != GRID || v.hold_due) { im_window_close(window); return; }
+        finger.kind = IM_TOUCH_UP;
+        window->event(window,&finger);
+        if (v.game.cells[holds].mark != FLAG) { im_window_close(window); return; }
+        if (++holds == 1) {
+            v.game.board.state = PLAYING;
+            v.game.board.resumed = v.now;
+        }
+        deadline = 0;
+        view_tick(window);
+    } else if (ticks && board_seconds(&v.game.board,v.now) > 1) {
         advanced = v.tile_draws == 0;
         im_window_close(window);
     }
@@ -267,10 +292,9 @@ int im_main(void) {
     CHECK(im_window_run(&window,true));
     window.paint = paint;
     window.tick = tick;
-    b->state = PLAYING;
-    b->resumed = (uint64_t)im_clock_monotonic_ns()/1000000;
+    CHECK(b->state == READY);
     CHECK(im_window_run(&window,false));
-    CHECK(ticks && paints >= 2 && advanced && !im_window_open_count());
+    CHECK(holds == 2 && ticks && paints >= 2 && advanced && !im_window_open_count());
     square_release(&v);
     CHECK(!activation());
     square_release(&v);
