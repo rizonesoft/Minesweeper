@@ -471,7 +471,13 @@ The same board in hexagons.
 
 ## 13. Playing by pointer, touch and keyboard
 
+> **Started:** 2026-12-18T23:39:23Z
+
 Every way to open, flag and open around, and every way to change one's mind.
+
+**Corrected 2026-12-19:** Wire `src/play.c` through the production window, renderer and build. Follow design/SPEC.md Rules and Keyboard, touch and screen reader. Use game_first for a proved first opening and game_move thereafter. Preserve marks, practice, settings and scores, reset only the game on restart. §14 owns end messages, §15 menus, §16 pause, §17 custom offers, §18 hint and undo, §20 settings, §21 persistence, §22 sound, §23 motion, §24 zoom, §25 announcements.
+
+Exercise both shapes through the event callback in `tests/play_tests.c`, including painted neighbours and mode, a complete game per input method, keyboard edges, cancellation on focus, capture and DPI loss, competing contacts, gaps, release outside, repeat keys, 469/470 ms and late delivery. SDK 8f2a47d exposes only primary mouse transitions. Request 1797637135132581-0a5013 asks impossible/apps for distinct buttons and system double clicks. Require actual SDK delivery before accepting these gestures.
 
 **Phase:** 2
 **Needs:** display-session
@@ -488,11 +494,11 @@ Every way to open, flag and open around, and every way to change one's mind.
 2. Break off each gesture. Done when: nothing is opened.
 
 - [ ] Open with click, tap, Space and Enter in `src/play.c`. Done when: leaving the square before release opens nothing. Cheaper substitute: acting on press.
-- [ ] Flag with right click, long press of 470 ms and F. Done when: the long press flags once and does not open on release. Cheaper substitute: right click only.
-- [ ] Open around with double click, middle click, both buttons and Enter. Done when: pressed neighbours show while held and nothing opens when the flags do not match. Cheaper substitute: double click only.
-- [ ] Switch flag mode with its button and F outside the board. Done when: a tap flags and the button shows that it is on. Cheaper substitute: a hidden mode.
-- [ ] Move by arrows, Home, End, Page Up and Page Down. Done when: a whole board is finished by keyboard alone. Cheaper substitute: Tab through all squares.
-- [ ] Start a new game with the button and F2. Done when: the board is Ready at 000 with the same level. Cheaper substitute: a question each time.
+- [ ] Flag with right click, long press of 470 ms and F in `src/play.c`. Done when: the long press flags once and does not open on release. Cheaper substitute: right click only.
+- [ ] Open around with double click, middle click, both buttons and Enter in `src/play.c`. Done when: pressed neighbours show while held and nothing opens when the flags do not match. Cheaper substitute: double click only.
+- [ ] Switch flag mode with its button and F outside the board in `src/play.c`. Done when: a tap flags and the button shows that it is on. Cheaper substitute: a hidden mode.
+- [ ] Move by arrows, Home, End, Page Up and Page Down in `src/play.c`. Done when: a whole board is finished by keyboard alone. Cheaper substitute: Tab through all squares.
+- [ ] Start a new game with the button and F2 in `src/play.c`. Done when: the board is Ready at 000 with the same level. Cheaper substitute: a question each time.
 - [ ] Commit: `window: playing`
 
 **Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
