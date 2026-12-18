@@ -30,6 +30,9 @@ typedef struct {
     int count, width, height, message;
     im_fixed scale;
     im_fixed board_width, board_height;
+    struct SquareCache *cache;
+    int tile_hover, tile_held, tile_focus, tile_draws;
+    bool retain;
     Control focus, hover, held, pressed;
     uint32_t pointer_id;
     bool keyboard, failed;

@@ -24,6 +24,17 @@ class Window(unittest.TestCase):
     def test_shell(self):
         subprocess.run([str(Path(os.environ["IMPOSSIBLE_BUILD"]) / "window-tests.exe")], check=True, timeout=30)
 
+    def test_square_board(self):
+        subprocess.run([str(Path(os.environ["IMPOSSIBLE_BUILD"]) / "board-view-tests.exe")],
+                       check=True, timeout=900)
+
+    @unittest.skipUnless(os.name == "posix", "WSL native comparator")
+    def test_square_frames(self):
+        exe = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve() / "window-capture.exe"
+        for args in (["Ready", "Playing", "Medium", "--below-title"],
+                     ["Lost", "Cleared", "--within", "Game board"]):
+            subprocess.run([sys.executable, ROOT / "tools/check_native.py", "--program", exe, *args], check=True)
+
     def test_launch_and_capture(self):
         build = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve()
         if os.name == "nt":
@@ -95,6 +106,14 @@ class Window(unittest.TestCase):
             self.assertEqual(run(capture, *options, folder), 1)
         self.assertEqual(layout.read_bytes(), b"reserved")
         self.assertFalse((folder / "ready-dark.png").exists())
+        # A process interrupted between publications can leave just the PNG.
+        partial = folder / "interrupted"
+        partial.mkdir()
+        stale = partial / "ready-dark.png"
+        stale.write_bytes(b"interrupted")
+        self.assertEqual(run(capture, *options, partial), 1)
+        self.assertEqual(stale.read_bytes(), b"interrupted")
+        self.assertFalse((partial / "layout.json").exists())
         pairs = []
         for index in range(2):
             dest = folder / str(index)

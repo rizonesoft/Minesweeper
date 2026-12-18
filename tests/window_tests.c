@@ -1,4 +1,4 @@
-#include "window.h"
+#include "board_view.h"
 #include <impossible/text.h>
 #include <impossible/thread.h>
 
@@ -18,7 +18,7 @@ static void paint(im_window *window, im_canvas *canvas) {
     view_paint(window,canvas);
     paints++;
     if (ticks && board_seconds(&v.game.board,v.now) > 1) {
-        advanced = true;
+        advanced = v.tile_draws == 0;
         im_window_close(window);
     }
 }
@@ -254,6 +254,8 @@ int im_main(void) {
     b->resumed = (uint64_t)im_clock_monotonic_ns()/1000000;
     CHECK(im_window_run(&window,false));
     CHECK(ticks && paints >= 2 && advanced && !im_window_open_count());
+    square_release(&v);
     CHECK(!activation());
+    square_release(&v);
     return 0;
 }

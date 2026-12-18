@@ -1,4 +1,4 @@
-#include "window.h"
+#include "board_view.h"
 #include <impossible/text.h>
 #include <impossible/file.h>
 #include <impossible/thread.h>
@@ -48,6 +48,46 @@ static void colour(im_text *s, const Style *style, Colour id) {
     im_add(s,")");
 }
 
+static void properties(im_text *s, const Style *style, im_rect r, int radius, Colour ink, Colour fill) {
+    im_add(s,"\",\"box\":[");
+    position(s,r.left); im_add(s,","); position(s,r.top); im_add(s,",");
+    position(s,r.right-r.left); im_add(s,","); position(s,r.bottom-r.top);
+    im_add(s,"],\"radius\":"); number(s,radius);
+    im_add(s,",\"ink\":\""); colour(s,style,ink);
+    im_add(s,"\",\"fill\":\"");
+    if (fill == MS_t1) {
+        im_add(s,"linear-gradient("); colour(s,style,MS_t1);
+        im_add(s,", "); colour(s,style,MS_t2); im_add(s,")");
+    } else colour(s,style,fill);
+    im_add(s,"\"");
+}
+
+static void square_layout(im_text *s, const View *v, im_rect board) {
+    const Board *b = &v->game.board;
+    im_add(s,",{\"name\":\"Game board");
+    properties(s,&v->style,board,0,MS_TextFillColorPrimary,MS_COUNT);
+    im_add(s,"}");
+    for (int i = 0; i < b->count; i++) {
+        Tile t = square_tile(v,i);
+        im_rect r = square_box(v,i,IM_ONE,0);
+        im_add(s,",{\"name\":\"Row "); number(s,i/b->width+1);
+        im_add(s,", column "); number(s,i%b->width+1);
+        im_add(s,", "); im_add(s,t.name);
+        properties(s,&v->style,r,5,t.ink,t.fill);
+        if (t.text) {
+            im_add(s,",\"text\":\""); im_add(s,t.text);
+            im_add(s,"\",\"type\":["); position(s,(r.right-r.left)*55/100);
+            im_add(s,",700]");
+        }
+        im_add(s,"}");
+        if (t.face == FLAGGED || t.face == MINE || t.face == HIT || t.face == WRONG) {
+            im_add(s,",{\"name\":\"symbol");
+            properties(s,&v->style,im_inset(r,(r.right-r.left)/4),0,t.ink,MS_COUNT);
+            im_add(s,"}");
+        }
+    }
+}
+
 /* Scene names and text come only from the fixed in-program vocabulary. */
 static void layout(im_text *s, const View *v, const Scene *scene) {
     im_add(s,"{\""); im_add(s,scene->name); im_add(s,"\":{\"size\":[");
@@ -55,17 +95,15 @@ static void layout(im_text *s, const View *v, const Scene *scene) {
     for (int i = 0; i < v->count; i++) {
         const Element *e = &v->items[i];
         if (i) im_add(s,",");
-        im_add(s,"{\"name\":\""); im_add(s,e->name); im_add(s,"\",\"box\":[");
-        position(s,e->x); im_add(s,","); position(s,e->y); im_add(s,",");
-        position(s,e->width); im_add(s,","); position(s,e->height);
-        im_add(s,"],\"radius\":"); number(s,e->radius);
-        im_add(s,",\"ink\":\""); colour(s,&v->style,e->ink);
-        im_add(s,"\",\"fill\":\""); colour(s,&v->style,e->fill); im_add(s,"\"");
+        im_add(s,"{\"name\":\""); im_add(s,e->name);
+        im_rect r = {e->x,e->y,e->x+e->width,e->y+e->height};
+        properties(s,&v->style,r,e->radius,e->ink,e->fill);
         if (e->size) {
             im_add(s,",\"text\":\""); im_add(s,e->name); im_add(s,"\",\"type\":[");
             number(s,e->size); im_add(s,","); number(s,e->weight); im_add(s,"]");
         }
         im_add(s,"}");
+        if (e->control == GRID && v->game.board.shape == SQUARE) square_layout(s,v,r);
     }
     im_add(s,"]}}");
 }
@@ -97,6 +135,38 @@ static bool save(View *v, const Scene *scene, const char *theme, const char *fol
     return ok;
 }
 
+/* Reproduce the preview's fixed deals through the actual reveal and mark rules. */
+static bool deal(View *v, const Scene *scene) {
+    static const uint8_t easy[] = {1,2,30,41,47,50,52,58,65,66,68,71,80,91};
+    static const uint8_t medium[] = {1,2,12,21,25,26,31,40,41,44,49,50,51,52,53,73,74,
+                                     80,88,94,95,102,116,125,126,130,135,146,151,165,178,183,189,193};
+    Board *b = &v->game.board;
+    if (scene->state == READY) return true;
+    if (b->shape == HEXAGON) {
+        b->state = scene->state;
+        return true;
+    }
+    bool large = v->game.level == MEDIUM;
+    uint8_t mines[195] = {0};
+    const uint8_t *positions = large ? medium : easy;
+    int count = large ? sizeof medium : sizeof easy;
+    if (b->left != count || b->count > (int)sizeof mines) return false;
+    for (int i = 0; i < count; i++) {
+        if (positions[i] >= b->count) return false;
+        mines[positions[i]] = 1;
+    }
+    if (!board_init(b,SQUARE,b->width,b->count/b->width,v->game.cells,960,mines,b->count) ||
+        !board_move(b,large ? 97 : 44,OPEN,0,0)) return false;
+    if (!large) for (int i = 0; i < 4; i++) if (!board_move(b,easy[i],MARK,0,0)) return false;
+    if (scene->state == LOST && !board_move(b,47,OPEN,0,0)) return false;
+    if (scene->state == CLEARED) {
+        for (int i = 0; i < b->count; i++) {
+            if (!b->cells[i].mine && !b->cells[i].open && !board_move(b,i,OPEN,0,0)) return false;
+        }
+    }
+    return b->state == scene->state && b->left == board_level(v->game.level).mines-scene->marked;
+}
+
 static bool capture(const Scene *scene, const char *theme, const char *folder) {
     static View v;
     im_window window;
@@ -104,9 +174,9 @@ static bool capture(const Scene *scene, const char *theme, const char *folder) {
     if (!view_init(&v,&window,im_equal(name,"medium") ? MEDIUM : EASY,
                    im_equal(name,"hexagon-tiles") ? HEXAGON : SQUARE,im_equal(name,"practice-hint"))) return false;
     Board *b = &v.game.board;
-    b->state = scene->state;
+    v.retain = false;
+    if (!deal(&v,scene)) return false;
     b->paused = im_equal(name,"paused");
-    b->left -= scene->marked;
     /* The engine counts the first running second as 001. */
     b->elapsed = scene->seconds ? (scene->seconds-1)*1000 : 0;
     v.message = scene->message;

@@ -1,4 +1,4 @@
-#include "window.h"
+#include "board_view.h"
 #include <impossible/thread.h>
 #include <impossible/win_host.h>
 #include <impossible/appearance.h>
@@ -55,6 +55,10 @@ void view_measure(View *v) {
 }
 
 static Element *box(View *v, const char *name, im_fixed x, im_fixed y, im_fixed w, im_fixed h, Colour ink) {
+    if (v->count >= (int)(sizeof v->items/sizeof *v->items)) {
+        v->failed = true;
+        return &v->items[v->count-1];
+    }
     Element *e = &v->items[v->count++];
     *e = (Element){.name=name,.x=x,.y=y,.width=w,.height=h,.ink=ink,.fill=MS_COUNT};
     return e;
@@ -136,7 +140,7 @@ static bool draw_symbol(View *v, im_surface *surface, Element *e, im_rect r) {
                              IM_ICON_GRID_20,r,ink,ink,false);
 }
 
-static bool draw_controls(View *v, im_surface s, int title) {
+static bool draw_controls(View *v, im_surface s, int title, bool active) {
     im_fixed scale = s.scale;
     for (int i = 0; i < v->count; i++) {
         Element *e = &v->items[i];
@@ -155,8 +159,14 @@ static bool draw_controls(View *v, im_surface s, int title) {
             r.right = ((int64_t)r.right+IM_ONE/2)/IM_ONE*IM_ONE;
             r.bottom = ((int64_t)r.bottom+IM_ONE/2)/IM_ONE*IM_ONE;
             if (!draw_symbol(v,&s,e,r)) return false;
-        } else if (e->control == GRID) im_fill_argb(&s,r,radii,v->style.colour[e->fill]);
-        else if (e->control == NEW_GAME) {
+        } else if (e->control == GRID) {
+            im_fill_argb(&s,r,radii,v->style.colour[e->fill]);
+            im_stroke_argb(&s,r,radii,scale,v->style.colour[MS_line]);
+            if (v->game.board.shape == SQUARE) {
+                if (!square_draw(v,&s,title,active)) return false;
+                continue;
+            }
+        } else if (e->control == NEW_GAME) {
             im_fixed radius = PX(e->radius);
             /* The circular reset control fills through its inset one-pixel border. */
             im_resource_override resources[] = {
@@ -183,7 +193,7 @@ static bool draw_controls(View *v, im_surface s, int title) {
     return !v->failed;
 }
 
-bool view_draw(View *v, im_canvas *canvas, bool active, bool backdrop, int title) {
+static bool render(View *v, im_canvas *canvas, bool active, bool backdrop, int title) {
     int w = canvas->width, h = canvas->height;
     if (!canvas->pixels || w < 1 || h < 1 || w > 32767 || h > 32767 || canvas->scale < 1 || canvas->scale > 6) return false;
     im_fixed scale = (im_fixed)(canvas->scale*IM_ONE);
@@ -193,7 +203,7 @@ bool view_draw(View *v, im_canvas *canvas, bool active, bool backdrop, int title
     im_surface s = {.pixels=canvas->pixels,.width=w,.height=h,.stride=w,.scale=scale,.palette=v->style.palette};
     if (!backdrop) {
         surface_draw(canvas->pixels,w,h,&v->style,active,false,(title*scale+IM_ONE/2)/IM_ONE);
-        return draw_controls(v,s,title);
+        return draw_controls(v,s,title,active);
     }
 
     /* A plain SDK surface is RGB. Compose into the SDK's premultiplied
@@ -204,11 +214,22 @@ bool view_draw(View *v, im_canvas *canvas, bool active, bool backdrop, int title
     if (ok) {
         uint32_t *argb = layers.frames[0].pixels;
         surface_draw(argb,w,h,&v->style,active,true,(title*scale+IM_ONE/2)/IM_ONE);
-        ok = draw_controls(v,s,title);
+        ok = draw_controls(v,s,title,active);
         if (ok) for (int i = 0; i < w*h; i++) canvas->pixels[i] = argb[i];
     }
     im_layer_destroy(&layers);
     return ok;
+}
+
+bool view_draw(View *v, im_canvas *canvas, bool active, bool backdrop, int title) {
+    /* Failure belongs to this frame. The host records a failed live paint
+       independently, and a retry must never reuse an incomplete frame. */
+    v->failed = false;
+    v->tile_draws = 0;
+    if (render(v,canvas,active,backdrop,title)) return true;
+    square_release(v);
+    v->failed = true;
+    return false;
 }
 
 static Control hit(View *v, int x, int y) {
@@ -240,13 +261,20 @@ bool view_event(im_window *window, const im_event *event) {
         }
     }
     if (event->kind == IM_WINDOW_ACTIVE_CHANGED) {
-        if (!event->active) v->held = v->hover = v->pressed = NO_CONTROL;
+        if (!event->active) {
+            v->tile_hover = v->tile_held = -1;
+            v->keyboard = false;
+            v->held = v->hover = v->pressed = NO_CONTROL;
+        }
         return true;
     }
     if (v->held && event->pointer_id != v->pointer_id) return false;
+    int old_tile = v->tile_hover;
+    Control held = v->held;
     Control before = v->pressed, hover = v->hover;
     switch (event->kind) {
     case IM_POINTER_CANCEL: case IM_TOUCH_CANCEL:
+        v->tile_hover = v->tile_held = -1;
         v->held = v->hover = v->pressed = NO_CONTROL;
         break;
     case IM_POINTER_DOWN: case IM_TOUCH_DOWN:
@@ -255,21 +283,29 @@ bool view_event(im_window *window, const im_event *event) {
         v->pointer_id = event->pointer_id;
         v->hover = NO_CONTROL;
         v->held = v->pressed = v->focus = hit(v,event->x,event->y);
+        v->tile_hover = v->tile_held = v->held == GRID && v->game.board.shape == SQUARE ?
+                                      square_hit(v,event->x,event->y) : -1;
+        if (v->tile_held >= 0) v->tile_focus = v->tile_held;
         return true;
     case IM_POINTER_UP: case IM_TOUCH_UP:
         if (!v->held) return false;
         v->held = v->pressed = NO_CONTROL;
         v->hover = event->kind == IM_POINTER_UP ? hit(v,event->x,event->y) : NO_CONTROL;
+        v->tile_held = -1;
+        v->tile_hover = v->hover == GRID && v->game.board.shape == SQUARE ? square_hit(v,event->x,event->y) : -1;
         break;
     case IM_POINTER_MOVE: case IM_TOUCH_MOVE: {
         Control over = hit(v,event->x,event->y);
+        bool tracking = v->held || event->kind == IM_POINTER_MOVE || event->pointer_kind == IM_POINTER_KIND_PEN;
+        if (tracking) v->tile_hover = over == GRID && v->game.board.shape == SQUARE ?
+                                      square_hit(v,event->x,event->y) : -1;
         if (v->held) v->pressed = over == v->held ? over : NO_CONTROL;
         else if (event->kind == IM_POINTER_MOVE || event->pointer_kind == IM_POINTER_KIND_PEN) v->hover = over;
         break;
     }
     default: return false;
     }
-    return before != v->pressed || hover != v->hover;
+    return held != v->held || before != v->pressed || hover != v->hover || old_tile != v->tile_hover;
 }
 
 void view_tick(im_window *window) {
@@ -294,6 +330,8 @@ void view_paint(im_window *window, im_canvas *canvas) {
 bool view_init(View *v, im_window *window, int level, Shape shape, bool practice) {
     if (!faces_init(&v->faces) || !game_ready(&v->game,board_level((Difficulty)level),level,shape,practice)) return false;
     v->scale = IM_ONE;
+    v->tile_hover = v->tile_held = -1;
+    v->retain = true;
     view_measure(v);
     *window = (im_window){.title=L"Minesweeper",.width=v->width,.height=v->height-32,.user=v,
         .min_width=practice ? 400 : 360,.min_height=182,

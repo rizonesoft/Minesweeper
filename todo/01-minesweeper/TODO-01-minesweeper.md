@@ -419,10 +419,10 @@ The board as approved, in all its states.
 1. Write `src/board_view.c`. Done when: the square states pass.
 2. Draw only what changed. Done when: both ways give the same frame.
 
-- [ ] Draw covered, open, pressed, hovered, flagged, questioned, hit and wrongly flagged squares in `src/board_view.c`. Done when: the board of the states Playing, Ready, Lost and Cleared passes in both themes. Cheaper substitute: one tile picture.
-- [ ] Draw numbers 1 to 8 in their colours and weights in `src/board_view.c` per the Board contract. Done when: each has distinct monochrome ink and the correct role. Cheaper substitute: coloured dots.
-- [ ] Use one geometry in `src/board_view.c` for drawing, hit testing and focus per Layout. Done when: a million points agree with independent rectangle containment including gaps, edges, custom bounds and 100 to 300 percent scale. Cheaper substitute: two.
-- [ ] Draw only squares that changed in `src/board_view.c` per Board. Done when: 1,000 seeded random games equal a full redraw pixel for pixel, unchanged tiles avoid rasterisation and theme, scale, size and surface changes invalidate stale pixels. Cheaper substitute: everything.
+- [x] Draw covered, open, pressed, hovered, flagged, questioned, hit and wrongly flagged squares in `src/board_view.c`. Done when: the board of the states Playing, Ready, Lost and Cleared passes in both themes. Cheaper substitute: one tile picture.
+- [x] Draw numbers 1 to 8 in their colours and weights in `src/board_view.c` per the Board contract. Done when: each has distinct monochrome ink and the correct role. Cheaper substitute: coloured dots.
+- [x] Use one geometry in `src/board_view.c` for drawing, hit testing and focus per Layout. Done when: a million points agree with independent rectangle containment including gaps, edges, custom bounds and 100 to 300 percent scale. Cheaper substitute: two.
+- [x] Draw only squares that changed in `src/board_view.c` per Board. Done when: 1,000 seeded random games equal a full redraw pixel for pixel, unchanged tiles avoid rasterisation and theme, scale, size and surface changes invalidate stale pixels. Cheaper substitute: everything.
 - [ ] Commit: `window: the square board`
 
 **Test checkpoint:** `python3 tools/check_native.py "Ready" "Playing" "Medium" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel. The same with `"Lost" "Cleared" --within "Game board"`.
