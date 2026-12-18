@@ -1,4 +1,5 @@
 """Exercise the SDK's real file replacement and Windows process termination."""
+from contextlib import ExitStack
 import os
 from pathlib import Path
 import random
@@ -16,6 +17,25 @@ ROOT = Path(__file__).resolve().parents[1]
 class Storage(unittest.TestCase):
     def test_windows_files(self):
         exe = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve() / "file-tests.exe"
+        self.windows(exe)
+
+    def test_sdk_faults(self):
+        # The SDK forbids the fault library in the app's shipping build tree.
+        build = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve()
+        cache = {line.split(":", 1)[0]: line.split("=", 1)[1]
+                 for line in (build / "CMakeCache.txt").read_text().splitlines()
+                 if line and not line.startswith(("#", "//")) and "=" in line}
+        cmake = cache["CMAKE_COMMAND"]
+        keys = ("CMAKE_MAKE_PROGRAM", "CMAKE_TOOLCHAIN_FILE", "IMPOSSIBLE_LLVM",
+                "IMPOSSIBLE_LLVM_RUNTIMES", "IMPOSSIBLE_SDK_DIR")
+        with tempfile.TemporaryDirectory() as out:
+            subprocess.run([cmake, "-S", ROOT, "-B", out, "-G", "Ninja",
+                            *(f"-D{k}={cache[k]}" for k in keys if k in cache),
+                            "-DCMAKE_BUILD_TYPE=Release", "-DMINESWEEPER_FILE_TESTS=ON"], check=True)
+            subprocess.run([cmake, "--build", out, "--target", "storage-faults"], check=True)
+            self.windows(Path(out) / "storage-faults.exe")
+
+    def windows(self, exe):
         if os.name == "nt":
             command = [sys.executable, __file__, str(exe)]
         else:
@@ -31,22 +51,75 @@ class Storage(unittest.TestCase):
                 child.stdin.close()
 
     def exercise(self, exe, folder):
-        path = folder / "game.bin"
+        path = folder / "Minesweeper/game.bin"
         shutil.copyfile(Path(exe).with_name("file-faults.exe"), folder / "file-faults.exe")
         exe = shutil.copyfile(exe, folder / "file-tests.exe")
 
+        command = [exe, "isolated-profile"]
+
         def run(*args, expected=0):
-            result = subprocess.run([exe, *args], cwd=folder, timeout=10)
+            result = subprocess.run([*command, *args], cwd=folder, timeout=10)
             self.assertEqual(result.returncode, expected, args)
             return path.read_bytes() if path.exists() else None
 
         faults = exe.with_name("file-faults.exe")
-        subprocess.run([faults], cwd=folder, check=True, timeout=10)
+        for program in (exe, faults):
+            self.assertEqual(subprocess.run([program], cwd=folder, timeout=10).returncode, 24)
+        self.assertFalse(path.parent.exists())
+        subprocess.run([faults, "isolated-profile"], cwd=folder, check=True, timeout=10)
         run("load", expected=1)
+        path.mkdir()
+        for args, code in ((["load"], 6), ([], 5)):
+            self.assertEqual(subprocess.run([*command, *args], cwd=folder, timeout=10).returncode, code)
+            self.assertTrue(path.is_dir())
+        path.rmdir()
         old = run()
         new = run("new")
         self.assertNotEqual(old, new)
         run("load")
+        other = folder / "other"
+        other.mkdir()
+        subprocess.run([*command, "load"], cwd=other, timeout=10, check=True)
+        self.assertFalse((other / "game.bin").exists())
+        self.assertFalse((folder / "game.bin").exists())
+        env = dict(os.environ, LOCALAPPDATA=str(other))
+        subprocess.run(command, cwd=folder, env=env, timeout=10, check=True)
+        self.assertEqual((other / "Minesweeper/game.bin").read_bytes(), old)
+        self.assertEqual(path.read_bytes(), new)
+        env.pop("LOCALAPPDATA")
+        env["USERPROFILE"] = str(other)
+        (other / "AppData/Local").mkdir(parents=True)
+        subprocess.run(command, cwd=folder, env=env, timeout=10, check=True)
+        self.assertEqual((other / "AppData/Local/Minesweeper/game.bin").read_bytes(), old)
+        env.pop("USERPROFILE")
+        self.assertEqual(subprocess.run(command, cwd=folder, env=env, timeout=10).returncode, 5)
+        self.assertFalse((folder / "game.bin").exists())
+        with path.with_suffix(".bin.lock").open("rb"):
+            self.assertEqual(run("load", expected=9), new)
+            self.assertEqual(run(expected=9), new)
+
+        def pair(first, second, snapshots=None):
+            with ExitStack() as stack:
+                children = []
+                try:
+                    for mode in (first, second):
+                        child = stack.enter_context(subprocess.Popen(
+                            [*command, mode, "wait"], cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE))
+                        children.append(child)
+                        self.assertEqual(child.stdout.readline().strip(), b"ready")
+                    for index, child in enumerate(children):
+                        child.stdin.close()
+                        if snapshots:
+                            self.assertEqual(child.wait(timeout=10), 0)
+                            self.assertEqual(path.read_bytes(), snapshots[index])
+                    return sorted(child.wait(timeout=10) for child in children)
+                finally:
+                    for child in children:
+                        if child.poll() is None:
+                            child.kill()
+
+        pair("old", "new", (old, new))
+        pair("new", "old", (new, old))
         for damage in (b"broken", b"more damage"):
             path.write_bytes(damage)
             self.assertEqual(run(expected=4), damage)
@@ -54,6 +127,17 @@ class Storage(unittest.TestCase):
             run("load", expected=1)
         self.assertEqual(path.with_suffix(".bin.damaged").read_bytes(), b"broken")
         self.assertEqual(path.with_suffix(".bin.damaged.1").read_bytes(), b"more damage")
+        path.write_bytes(b"shared")
+        self.assertEqual(pair("load", "load"), [1, 2])
+        self.assertEqual(path.with_suffix(".bin.damaged.2").read_bytes(), b"shared")
+        run("load", expected=1)
+        path.write_bytes(b"race")
+        result = pair("load", "new")
+        self.assertIn(result, ([0, 2], [2, 4]))
+        self.assertEqual(path.with_suffix(".bin.damaged.3").read_bytes(), b"race")
+        self.assertEqual(path.exists(), 0 in result)
+        if 0 in result:
+            self.assertEqual(path.read_bytes(), new)
         for future in (old[:4]+b"\x06"+old[5:], bytes(107137)):
             path.write_bytes(future)
             run("load", expected=3)
@@ -78,7 +162,7 @@ class Storage(unittest.TestCase):
         for i in range(200):
             if not i:
                 path.unlink()
-            with subprocess.Popen([exe, "new", "loop"], cwd=folder, stdout=subprocess.PIPE) as child:
+            with subprocess.Popen([*command, "new", "loop"], cwd=folder, stdout=subprocess.PIPE) as child:
                 try:
                     self.assertEqual(child.stdout.readline().strip(), b"ready")
                     # Anchor some kills on each side of a known commit even on slow disks.
@@ -103,4 +187,11 @@ if __name__ == "__main__":
     own_job()
     threading.Thread(target=watch_parent, daemon=True).start()
     with tempfile.TemporaryDirectory() as directory:
-        Storage().exercise(sys.argv[1], Path(directory))
+        os.environ["LOCALAPPDATA"] = directory
+        if Path(sys.argv[1]).name == "storage-faults.exe":
+            Storage().assertEqual(subprocess.run([sys.argv[1]], cwd=directory, timeout=10).returncode, 24)
+            subprocess.run([sys.argv[1], "isolated-profile"], cwd=directory, check=True, timeout=15)
+            parts = list((Path(directory) / "Minesweeper").glob("game.bin.imtx-*.part"))
+            Storage().assertEqual(len(parts), 1)
+        else:
+            Storage().exercise(sys.argv[1], Path(directory))

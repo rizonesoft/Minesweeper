@@ -16,4 +16,13 @@ impossible_add_program(engine-tests CONSOLE TIER 0 SOURCES tests/engine_tests.c 
 impossible_add_program(appearance-tests CONSOLE TIER 0 SOURCES tests/appearance_tests.c ${APPEARANCE})
 impossible_add_program(file-tests CONSOLE TIER 0 SOURCES tests/file_tests.c src/store_file.c engine/board.c engine/store.c)
 impossible_add_program(file-faults CONSOLE TIER 0 SOURCES tests/file_faults.c src/store_file.c engine/board.c engine/store.c)
-target_compile_definitions(file-faults PRIVATE im_write=fault_write)
+target_compile_definitions(file-faults PRIVATE im_file_lock_write=fault_write)
+
+# Configure in a separate temporary tree. SDK test binaries cannot ship.
+if(MINESWEEPER_FILE_TESTS)
+    add_executable(storage-faults tests/storage_faults.c src/store_file.c engine/board.c engine/store.c)
+    target_compile_features(storage-faults PRIVATE c_std_23)
+    target_compile_options(storage-faults PRIVATE -ffunction-sections -fdata-sections -nostdlib -fno-builtin -Wall -Wextra -Werror)
+    target_link_options(storage-faults PRIVATE -nostdlib -Wl,--gc-sections -Wl,-u,impossible_start -Wl,-e,impossible_start -Wl,--subsystem,console)
+    target_link_libraries(storage-faults PRIVATE ImpossibleFileTest ImpossibleParts)
+endif()

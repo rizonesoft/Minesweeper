@@ -8,17 +8,18 @@ static int reported;
 
 /* The SDK reports IM_FAILED for short or failed writes and failed flushes.
    Also exercise a success acknowledgement without a committed file. */
-im_result fault_write(const char *path, const void *data, size_t length, bool replace, const char *unique) {
-    (void)path; (void)data; (void)length; (void)replace; (void)unique;
+im_result fault_write(im_file_lock *lock, const void *data, size_t length, bool replace) {
+    (void)lock; (void)data; (void)length; (void)replace;
     return reported ? IM_OK : IM_FAILED;
 }
 
 int im_main(void) {
+    if (!im_has_argument(L"isolated-profile")) return 24;
     uint8_t map[100] = {0};
     for (int i = 0; i < 14; i++) map[i] = 1;
     if (!fixture_start(&g,board_level(EASY),EASY,0,0,map,100)) return 1;
-    if (file_save("absent.bin",&g,1,&work) != FILE_WRITE_ERROR) return 2;
+    if (file_save(&g,1,&work) != FILE_WRITE_ERROR) return 2;
     reported = 1;
-    if (file_save("absent.bin",&g,1,&work) != FILE_READ_ERROR) return 3;
+    if (file_save(&g,1,&work) != FILE_READ_ERROR) return 3;
     return 0;
 }

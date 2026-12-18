@@ -233,8 +233,9 @@ Use the SDK on Windows with a private ordinary directory and fixed filename. Ser
 Register engine and adapter in production and run both test targets. Check first and subsequent saves, real kills around replacement with byte comparisons and a succeeding retry, opposite close orders, concurrent recovery, repeated damage and unreadable or unwritable files. Exercise short writes, flush and disk failures at the SDK write boundary. Check user and working directory isolation on folder integration. Plant faults to verify rejection.
 
 **Phase:** 1
-**Needs:** storage
-**Parked 2026-12-17:** Impossible SDK request 1797479294276426-fab1f9 awaits a crash-released cross-process file guard and per-user folder API. The SDK team assigned D07 T01 §23, including a distinct read allocation failure. The private-path adapter requires exclusive access. Pin the green SDK, enforce this in load and save, verify path isolation, concurrent damage recovery and opposite close orders, and finish the notification handoff to §21 before stamping.
+**Needs:** none
+**Requested-by:** impossible/apps 1797580671453578-5342e2
+**Resumed 2026-12-18:** SDK D07 T01 §23 shipped the per-user folder, exclusive transactions, read allocation status and test hooks at 702bdfc. Use the guard for inspection through quarantine or verified replacement. Keep fault injection in a separate test build.
 **Surface:** no
 **Threat model:** the file can be missing, cut short, damaged, read-only or written by a newer version; two copies of the program can run; the program can be killed during a write.
 
@@ -248,8 +249,8 @@ Register engine and adapter in production and run both test targets. Check first
 - [x] Read any bytes in `engine/store.c`. Done when: each cut-off prefix and 100,000 random files give a clean start or the data and never a crash. Cheaper substitute: trusting the file.
 - [x] Keep what a newer version wrote and this one does not know. Done when: an unknown field is still there after a save. Cheaper substitute: dropping it.
 - [x] Replace the file in one step in `src/store_file.c`. Done when: killing the program at 200 random moments leaves the old or the new file. Cheaper substitute: writing in place.
-- [ ] Set a damaged file aside as `.damaged` and say so once. Done when: the program starts clean and the old bytes are kept. Cheaper substitute: deleting it.
-- [ ] Let two copies of the program share the file. Done when: the last one closed wins whole, and no mixture is ever read. Cheaper substitute: a lock that stops the second.
+- [x] Set a damaged file aside as `.damaged` and say so once. Done when: the program starts clean and the old bytes are kept. Cheaper substitute: deleting it.
+- [x] Let two copies of the program share the file. Done when: the last one closed wins whole, and no mixture is ever read. Cheaper substitute: a lock that stops the second.
 - [ ] Commit: `engine: statistics and the kept game`
 
 **Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
@@ -687,6 +688,8 @@ Close the window in the middle of a game and find it there again.
 2. Break the file. Done when: the program starts.
 
 - [ ] Keep board, marks, clock, level, shape and place of the window after each move in `src/store_file.c`. Done when: a killed program comes back with the last move. Cheaper substitute: on closing only.
+- [ ] Show one damage warning on FILE_ARCHIVED from §6 and start clean without warning on FILE_MISSING. Done when: two copies racing to recover show one warning between them and relaunch shows none. Cheaper substitute: warn on every empty start.
+- [ ] Acknowledge a move as saved only on FILE_SAVED. Done when: failed quarantine, busy, memory, read and write errors offer retry without losing the last good file or unsaved moves, and unsupported saves stay protected. Cheaper substitute: ignore errors.
 - [ ] Come back paused when a game was running. Done when: the clock does not run before the player does. Cheaper substitute: running at once.
 - [ ] Start a new player at Easy and Ready. Done when: no demo board and no demo time is ever there. Cheaper substitute: the fixture.
 - [ ] Bring the window back inside a screen that is still there. Done when: a removed monitor never hides it. Cheaper substitute: the old place.

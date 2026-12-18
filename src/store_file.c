@@ -1,7 +1,27 @@
 #include "store_file.h"
 #include <impossible/file.h>
 #include <impossible/text.h>
-#include <impossible/thread.h>
+
+static FileStatus failure(im_result result, FileStatus other) {
+    if (result == IM_NO_MEMORY) return FILE_NO_MEMORY;
+    if (result == IM_BUSY) return FILE_BUSY;
+    return other;
+}
+
+/* Keep the absolute target and its sidecar guard together. Never use the
+   process working directory, even if the user's profile is unavailable. */
+static im_result acquire(im_file_lock **lock) {
+    char *directory = NULL;
+    im_result result = im_app_data_dir("Minesweeper",&directory);
+    if (result != IM_OK) return result;
+    im_text path = {0};
+    im_add(&path,directory);
+    im_add(&path,"\\game.bin");
+    im_free(directory);
+    result = path.failed ? IM_NO_MEMORY : im_file_lock_acquire(path.data,2000,lock);
+    im_text_free(&path);
+    return result;
+}
 
 static FileStatus inspect(const char *path, Game *game) {
     char *data = NULL;
@@ -9,17 +29,14 @@ static FileStatus inspect(const char *path, Game *game) {
     im_result result = im_read(path,SAVE_LIMIT,&data,&length);
     if (result == IM_MISSING) return FILE_MISSING;
     if (result == IM_TOO_LARGE) return FILE_UNSUPPORTED;
-    if (result != IM_OK) return FILE_READ_ERROR;
+    if (result != IM_OK) return failure(result,FILE_READ_ERROR);
     Decode read = game_decode(game,(const uint8_t *)data,(int)length);
     im_free(data);
     if (read == SAVE_UNSUPPORTED) return FILE_UNSUPPORTED;
     return read == SAVE_OK ? FILE_LOADED : FILE_DAMAGED;
 }
 
-FileStatus file_load(const char *path, Game *game) {
-    if (!game || !path) return FILE_READ_ERROR;
-    FileStatus status = inspect(path,game);
-    if (status != FILE_DAMAGED) return status;
+static FileStatus quarantine(const char *path) {
     for (int i = 0; i < 1000; i++) {
         im_text archive = {0};
         im_add(&archive,path);
@@ -28,35 +45,53 @@ FileStatus file_load(const char *path, Game *game) {
             im_add(&archive,".");
             im_add_number(&archive,i,1);
         }
-        im_result moved = archive.failed ? IM_FAILED : im_move(path,archive.data);
+        im_result moved = archive.failed ? IM_NO_MEMORY : im_move(path,archive.data);
         im_text_free(&archive);
         if (moved == IM_OK) return FILE_ARCHIVED;
-        if (moved != IM_EXISTS) break;
+        if (moved != IM_EXISTS) return failure(moved,FILE_ARCHIVE_ERROR);
     }
     return FILE_ARCHIVE_ERROR;
 }
 
-FileStatus file_save(const char *path, const Game *game, uint64_t now, FileWork *work) {
-    if (!path || !work || game == &work->previous) return FILE_WRITE_ERROR;
-    int n = game_encode(game,now,work->bytes,SAVE_LIMIT);
-    if (!n) return FILE_WRITE_ERROR;
+FileStatus file_load(Game *game) {
+    if (!game) return FILE_READ_ERROR;
+    im_file_lock *lock = NULL;
+    im_result result = acquire(&lock);
+    if (result != IM_OK) return failure(result,FILE_READ_ERROR);
+    const char *path = im_file_lock_path(lock);
+    FileStatus status = inspect(path,game);
+    if (status == FILE_DAMAGED) status = quarantine(path);
+    im_file_lock_release(lock);
+    if (status == FILE_MISSING || status == FILE_ARCHIVED) {
+        memset(game,0,sizeof *game);
+        game_ready(game,board_level(EASY),EASY,SQUARE,false);
+    }
+    return status;
+}
+
+static FileStatus replace_game(im_file_lock *lock, FileWork *work, int n) {
+    const char *path = im_file_lock_path(lock);
     FileStatus status = inspect(path,&work->previous);
     if (status != FILE_MISSING && status != FILE_LOADED) return status;
-    im_text unique = {0};
-    im_add_number(&unique,im_thread_id(),1);
-    im_add(&unique,".");
-    im_add_number(&unique,im_now(),1);
-    im_add(&unique,".");
-    im_add_number(&unique,(uint64_t)im_clock_monotonic_ns(),1);
-    im_result result = unique.failed ? IM_FAILED :
-        im_write(path,work->bytes,n,status == FILE_LOADED,unique.data);
-    im_text_free(&unique);
-    if (result != IM_OK) return FILE_WRITE_ERROR;
+    im_result result = im_file_lock_write(lock,work->bytes,n,status == FILE_LOADED);
+    if (result != IM_OK) return failure(result,FILE_WRITE_ERROR);
     char *saved = NULL;
     size_t length = 0;
-    if (im_read(path,SAVE_LIMIT,&saved,&length) != IM_OK) return FILE_READ_ERROR;
-    bool same = length == (size_t)n;
-    for (int i = 0; same && i < n; i++) same = (uint8_t)saved[i] == work->bytes[i];
+    result = im_read(path,SAVE_LIMIT,&saved,&length);
+    if (result != IM_OK) return failure(result,FILE_READ_ERROR);
+    bool same = length == (size_t)n && !memcmp(saved,work->bytes,length);
     im_free(saved);
     return same ? FILE_SAVED : FILE_WRITE_ERROR;
+}
+
+FileStatus file_save(const Game *game, uint64_t now, FileWork *work) {
+    if (!game || !work || game == &work->previous) return FILE_WRITE_ERROR;
+    int n = game_encode(game,now,work->bytes,SAVE_LIMIT);
+    if (!n) return FILE_WRITE_ERROR;
+    im_file_lock *lock = NULL;
+    im_result result = acquire(&lock);
+    if (result != IM_OK) return failure(result,FILE_WRITE_ERROR);
+    FileStatus status = replace_game(lock,work,n);
+    im_file_lock_release(lock);
+    return status;
 }
