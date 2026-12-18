@@ -145,8 +145,12 @@ static bool deal(View *v, const Scene *scene) {
     static const uint8_t hex[] = {26,28,35,41,46,47,56,63,68,74,83,87,89,96};
     bool large = v->game.level == MEDIUM;
     uint8_t mines[195] = {0};
-    const uint8_t *positions = large ? medium : b->shape == HEXAGON ? hex : easy;
-    int count = large ? sizeof medium : sizeof easy;
+    const struct { const uint8_t *positions; int count; } deals[] = {
+        {easy,sizeof easy}, {medium,sizeof medium}, {hex,sizeof hex}
+    };
+    int index = large ? 1 : b->shape == HEXAGON ? 2 : 0;
+    const uint8_t *positions = deals[index].positions;
+    int count = deals[index].count;
     if (b->left != count || b->count > (int)sizeof mines) return false;
     for (int i = 0; i < count; i++) {
         if (positions[i] >= b->count) return false;

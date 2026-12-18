@@ -278,6 +278,7 @@ bool view_event(im_window *window, const im_event *event) {
         v->tile_hover = -1;
         break;
     case IM_POINTER_CANCEL: case IM_TOUCH_CANCEL:
+        if (event->pointer_id != v->pointer_id) return false;
         v->tile_hover = v->tile_held = -1;
         v->held = v->hover = v->pressed = NO_CONTROL;
         break;

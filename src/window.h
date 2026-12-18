@@ -30,7 +30,7 @@ typedef struct {
     int count, width, height, message;
     im_fixed scale;
     im_fixed board_width, board_height;
-    struct SquareCache *cache;
+    struct BoardCache *cache;
     uint8_t tile_hint[960];
     int tile_hover, tile_held, tile_focus, tile_draws;
     bool retain;

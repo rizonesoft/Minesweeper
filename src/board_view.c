@@ -66,12 +66,15 @@ Tile board_tile(const View *v, int i) {
     }
     if (b->shape == HEXAGON) {
         t.hint = v->tile_hint[i];
-        if (t.hint == TILE_TARGET && v->style.palette.theme == IM_CONTRAST) t.ink = MS_hitText;
     }
     t.focused = v->keyboard && v->focus == GRID && i == v->tile_focus;
     t.hover = t.fill == MS_t1 && i == v->tile_hover && !b->paused && b->state <= PLAYING;
     t.pressed = t.hover && v->pressed == GRID && v->tile_held == i;
-    if (t.pressed) t.fill = MS_open;
+    if (t.pressed) {
+        t.fill = MS_open;
+        t.hint = TILE_NONE;
+    }
+    if (t.hint == TILE_TARGET && v->style.palette.theme == IM_CONTRAST) t.ink = MS_hitText;
     return t;
 }
 
@@ -241,9 +244,10 @@ static bool paint_tile(View *v, im_surface *s, Tile t, im_rect r) {
 
 /* The SDK supplies a fresh target for each paint. Retain the visible tile
    pixels separately so the shell can repaint without rasterising the board. */
-struct SquareCache {
+struct BoardCache {
     int width, height, title, columns, rows;
     bool active, backdrop, transparency;
+    Shape shape;
     im_fixed scale;
     uint32_t colours[MS_COUNT];
     Tile tiles[CAPACITY];
@@ -256,10 +260,10 @@ void square_release(View *v) {
 }
 
 static bool matches(const View *v, const im_surface *s, int title, bool active) {
-    const struct SquareCache *cache = v->cache;
+    const struct BoardCache *cache = v->cache;
     const Board *b = &v->game.board;
     if (!cache || cache->width != s->width || cache->height != s->height || cache->scale != s->scale ||
-        cache->title != title || cache->columns != b->width || cache->rows != b->count/b->width ||
+        cache->shape != b->shape || cache->title != title || cache->columns != b->width || cache->rows != b->count/b->width ||
         cache->active != active || cache->backdrop != !!s->layers ||
         cache->transparency != v->style.transparency) return false;
     for (int i = 0; i < MS_COUNT; i++) if (cache->colours[i] != v->style.colour[i]) return false;
@@ -267,24 +271,52 @@ static bool matches(const View *v, const im_surface *s, int title, bool active) 
 }
 
 static bool same(Tile a, Tile b) {
-    return a.face == b.face && a.number == b.number && a.hover == b.hover &&
+    return a.hint == b.hint && a.face == b.face && a.number == b.number && a.hover == b.hover &&
            a.pressed == b.pressed && a.focused == b.focused;
+}
+
+/* Staggered tiles share scanlines. Paint every path touching a changed
+   band on fresh background, then restore the other lines from the prior
+   frame. Include the outer half of the two-DIP keyboard stroke. */
+static bool draw_hexagons(View *v, im_surface *s, int title, bool reuse, uint32_t *out) {
+    int count = v->game.board.count;
+    struct BoardCache *cache = v->retain ? v->cache : NULL;
+    int first = s->height, last = 0, start = s->height, end = 0;
+    for (int i = 0; i < count; i++) {
+        im_rect r = tile_box(v,i,s->scale,title);
+        int top = (r.top-s->scale)/IM_ONE;
+        int bottom = (r.bottom+s->scale+IM_ONE-1)/IM_ONE;
+        if (top < 0) top = 0;
+        if (bottom > s->height) bottom = s->height;
+        if (top >= bottom) continue;
+        if (top < first) first = top;
+        if (bottom > last) last = bottom;
+        Tile t = board_tile(v,i);
+        if (reuse && same(cache->tiles[i],t)) continue;
+        if (cache) cache->tiles[i] = t;
+        if (top < start) start = top;
+        if (bottom > end) end = bottom;
+    }
+    for (int i = 0; start < end && i < count; i++) {
+        im_rect r = tile_box(v,i,s->scale,title);
+        if (r.bottom+s->scale <= PX(start) || r.top-s->scale >= PX(end) ||
+            r.right+s->scale <= 0 || r.left-s->scale >= PX(s->width)) continue;
+        if (!paint_tile(v,s,board_tile(v,i),r)) { square_release(v); return false; }
+        v->tile_draws++;
+    }
+    if (cache) for (int y = first; y < last; y++) {
+        uint32_t *saved = cache->pixels+y*s->width;
+        uint32_t *live = out+y*s->stride;
+        if (y >= start && y < end) memcpy(saved,live,s->width*sizeof *live);
+        else memcpy(live,saved,s->width*sizeof *live);
+    }
+    return true;
 }
 
 bool board_draw(View *v, im_surface *s, int title, bool active) {
     const Board *b = &v->game.board;
     if (b->count < 1 || b->count > CAPACITY || b->width < 1 || b->count%b->width) return false;
     v->tile_draws = 0;
-    if (b->shape == HEXAGON) {
-        square_release(v);
-        for (int i = 0; i < b->count; i++) {
-            im_rect r = tile_box(v,i,s->scale,title);
-            if (r.left >= PX(s->width) || r.top >= PX(s->height)) continue;
-            if (!paint_tile(v,s,board_tile(v,i),r)) return false;
-            v->tile_draws++;
-        }
-        return true;
-    }
     bool reuse = v->retain && matches(v,s,title,active);
     if (v->retain && !reuse) {
         square_release(v);
@@ -293,10 +325,11 @@ bool board_draw(View *v, im_surface *s, int title, bool active) {
         size_t span = (SIDE*s->scale+IM_ONE-1)/IM_ONE+1;
         size_t area = span*span*b->count;
         size_t surface = (size_t)s->width*s->height;
-        if (area > surface) area = surface;
+        if (b->shape == HEXAGON || area > surface) area = surface;
         v->cache = im_alloc(sizeof *v->cache+area*sizeof(uint32_t));
         if (v->cache) {
-            struct SquareCache *c = v->cache;
+            struct BoardCache *c = v->cache;
+            c->shape = b->shape;
             c->width = s->width; c->height = s->height; c->scale = s->scale;
             c->title = title; c->columns = b->width; c->rows = b->count/b->width;
             c->active = active; c->backdrop = !!s->layers; c->transparency = v->style.transparency;
@@ -305,6 +338,7 @@ bool board_draw(View *v, im_surface *s, int title, bool active) {
     }
     size_t offset = 0;
     uint32_t *out = s->layers ? s->layers->frames[0].pixels : s->pixels;
+    if (b->shape == HEXAGON) return draw_hexagons(v,s,title,reuse,out);
     for (int i = 0; i < b->count; i++) {
         im_rect r = tile_box(v,i,s->scale,title);
         int left = r.left/IM_ONE, top = r.top/IM_ONE;

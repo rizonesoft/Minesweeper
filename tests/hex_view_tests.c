@@ -1,6 +1,7 @@
 #include "board_view.h"
 #include <impossible/file.h>
 #include "png.h"
+#include "path.h"
 
 #define CHECK(test) do { if (!(test)) { im_print(#test "\n"); return 1; } } while (0)
 
@@ -59,16 +60,22 @@ static int geometry(void) {
     return 0;
 }
 
+static int changed_draws;
+
 static int frame(int q) {
     im_canvas canvas = {.width=(443*q+2)/4,.height=(501*q+2)/4,.scale=q*.25f,.pixels=pixels};
     v.retain = true;
     CHECK(view_draw(&v,&canvas,true,false,32));
-    CHECK(!v.cache && v.tile_draws == 100);
+    CHECK(v.cache && v.tile_draws <= 100);
+    changed_draws = v.tile_draws;
     canvas.pixels = fresh;
     v.retain = false;
     CHECK(view_draw(&v,&canvas,true,false,32));
     CHECK(!memcmp(pixels,fresh,(size_t)canvas.width*canvas.height*sizeof *pixels));
     v.retain = true;
+    canvas.pixels = pixels;
+    CHECK(view_draw(&v,&canvas,true,false,32) && v.tile_draws == 0);
+    CHECK(!memcmp(pixels,fresh,(size_t)canvas.width*canvas.height*sizeof *pixels));
     return 0;
 }
 
@@ -84,10 +91,16 @@ static int feedback(void) {
         view_event(&window,&event);
         CHECK(board_tile(&v,0).hover == (kind != IM_POINTER_KIND_TOUCH));
         CHECK(!frame(4));
-        if (kind != IM_POINTER_KIND_TOUCH) CHECK(pixels[131*443+40] != normal);
+        if (kind != IM_POINTER_KIND_TOUCH) CHECK(changed_draws > 0 && changed_draws < 100 && pixels[131*443+40] != normal);
+        if (kind != IM_POINTER_KIND_TOUCH) {
+            CHECK(!view_event(&window,&(im_event){.kind=IM_TOUCH_CANCEL,.pointer_id=88,
+                                                  .pointer_kind=IM_POINTER_KIND_TOUCH}));
+            CHECK(board_tile(&v,0).hover);
+        }
         event.kind = kind ? IM_TOUCH_DOWN : IM_POINTER_DOWN;
         CHECK(view_event(&window,&event) && board_tile(&v,0).pressed);
         CHECK(!frame(4) && pixels[131*443+40] != normal);
+        uint32_t pressed = pixels[131*443+40];
         event.kind = kind ? IM_TOUCH_MOVE : IM_POINTER_MOVE;
         event.x = 59;
         CHECK(view_event(&window,&event) && v.tile_hover < 0 && !board_tile(&v,0).pressed);
@@ -108,8 +121,18 @@ static int feedback(void) {
             CHECK(view_event(&window,&event) && board_tile(&v,0).hover);
         }
         CHECK(view_event(&window,&(im_event){.kind=IM_DPI_CHANGED}) && v.tile_hover < 0);
-        v.focus = GRID;
-        v.keyboard = true;
+        for (int transition = 0; transition < 2; transition++) {
+            event.kind = kind ? IM_TOUCH_DOWN : IM_POINTER_DOWN;
+            v.tile_hint[0] = TILE_TARGET;
+            CHECK(view_event(&window,&event) && v.tile_held == 0);
+            CHECK(!frame(4) && pixels[131*443+40] == pressed);
+            CHECK(view_event(&window,&(im_event){.kind=transition ? IM_DPI_CHANGED : IM_WINDOW_FOCUS_LOST}));
+            CHECK(!v.held && !v.pressed && v.tile_hover < 0 && v.tile_held < 0);
+            CHECK(!frame(4) && (pixels[131*443+40]&0xffffff) == (v.style.colour[MS_flag]&0xffffff));
+            v.tile_hint[0] = TILE_NONE;
+        }
+        CHECK(view_event(&window,&(im_event){.kind=IM_KEY_DOWN,.key=9,.mods=IM_MOD_SHIFT}));
+        CHECK(view_event(&window,&(im_event){.kind=IM_KEY_DOWN,.key=9}));
         CHECK(!frame(5) && board_tile(&v,0).focused);
         CHECK(view_event(&window,&(im_event){.kind=IM_WINDOW_FOCUS_LOST}));
         CHECK(!frame(4) && !board_tile(&v,0).focused);
@@ -137,6 +160,7 @@ static uint32_t sheet[STRIDE*H*ROWS];
 
 static int examples(int light) {
     Board *b = &v.game.board;
+    v.retain = false;
     b->count = b->width = 1;
     v.width = W;
     v.board_width = PX(W);
@@ -165,6 +189,31 @@ static int examples(int light) {
         if (n == 12) CHECK(t.face == MINE && t.fill == MS_open);
         if (n == 13) CHECK(t.face == HIT && t.fill == MS_hit && t.ink == MS_hitText);
         if (n == 14) CHECK(t.face == WRONG && t.ink == MS_three);
+        if (n == 12 || n == 13) {
+            uint32_t fill = n == 12 ? fresh[W*H+29*W+14] : v.style.colour[MS_hit];
+            CHECK((pixels[29*W+14]&0xffffff) == (fill&0xffffff));
+            /* The central disc and the four spokes must contrast with the fill,
+               including when primary text is translucent. */
+            for (int j = -7; j <= 7; j++) {
+                CHECK((pixels[29*W+26+j]&0xffffff) != (fill&0xffffff));
+                CHECK((pixels[(29+j)*W+26]&0xffffff) != (fill&0xffffff));
+            }
+            CHECK(n != 13 || (pixels[29*W+26]&0xffffff) == (v.style.colour[MS_hitText]&0xffffff));
+        }
+        if (n == 15) {
+            CHECK(pixels[29*W+7] != bg && pixels[29*W+8] != fresh[29*W+8]);
+            CHECK(pixels[29*W+43] != fresh[29*W+43] && pixels[29*W+44] != bg);
+        }
+        if (n == 16) {
+            uint32_t patch = bg;
+            im_surface sample = {.width=1,.height=1,.stride=1,.scale=IM_ONE,.pixels=&patch};
+            im_path_seg box[] = {{.cmd=IM_PATH_MOVE},{.cmd=IM_PATH_LINE,.x1=IM_ONE},
+                {.cmd=IM_PATH_LINE,.x1=IM_ONE,.y1=IM_ONE},{.cmd=IM_PATH_LINE,.y1=IM_ONE},{.cmd=IM_PATH_CLOSE}};
+            CHECK(im_path_fill_argb(&sample,im_host_allocator(&v.host),&(im_path_data){box,5,IM_FILL_NON_ZERO},
+                                    (v.style.colour[MS_cyan]&0xffffff)|(89u<<24)));
+            CHECK(patch != bg);
+            CHECK((pixels[29*W+14]&0xffffff) == (patch&0xffffff));
+        }
         if (n == 17) CHECK((pixels[29*W+26]&0xffffff) == (v.style.colour[MS_flag]&0xffffff));
         if (n == 1 || n == 0) memcpy(fresh+n*W*H,pixels,sizeof *fresh*W*H);
         if ((n >= 6 && n < 12) || n == 5 || n == 4 || n == 14) {
@@ -253,6 +302,7 @@ int im_main(void) {
         CHECK(!examples(light));
     }
     CHECK(!contrast());
+    square_release(&v);
     if (im_has_argument(L"sheet")) CHECK(!write_sheet());
     return 0;
 }

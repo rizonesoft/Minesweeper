@@ -168,7 +168,7 @@ Motion, sound, speed, scales, contrast and the screen reader are proved by the t
 | Lost | The same board, a mine opened |
 | Cleared | The same board, finished |
 | Practice hint | The reason, with the squares marked |
-| Hexagon tiles | The same mines on hexagons |
+| Hexagon tiles | Easy with the 14 mines of the HF deal on hexagons, one opening, 27 seconds |
 | Medium | 15 x 13 after one opening |
 | Paused | The board hidden |
 | Difficulty menu | Levels and shapes |
