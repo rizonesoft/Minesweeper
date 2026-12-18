@@ -165,11 +165,27 @@ time.sleep(15)
                     got, drawn = header(root, actual, theme)
                     self.assertIsNone(design.compare_layout(expected, drawn))
                     self.assertIsNone(design.compare_frame(want, got, expected, (0, 0)))
+                    # Compare each tabular slot so one missing digit cannot be
+                    # hidden by its two neighbours in the aggregate ink score.
+                    slots = []
+                    for item in expected["items"]:
+                        if item.get("text", "").isdigit():
+                            x, y, width, height = item["box"]
+                            step = width / len(item["text"])
+                            for index, digit in enumerate(item["text"]):
+                                slots.append({**item, "name": digit, "text": digit,
+                                              "box": [x + index*step, y, step, height]})
+                    self.assertEqual(len(slots), 6)
+                    digits = {"items": slots}
+                    self.assertLessEqual(design.undrawn(want, got, digits)[1], design.LIMITS["drawn"])
                     if state == "ready":
                         # Grey smoothing applies one coverage to all three channels.
                         # Interpolate the gradient between the edges of the clock.
                         bg = np.linspace(got[51:81, 367], got[51:81, 409], 43, axis=1)[:, 1:-1]
                         ink = 255 if theme == "dark" else 0
+                        erased = got.copy()
+                        erased[51:81, 382:395] = bg[:, 14:27]
+                        self.assertGreater(design.undrawn(want, erased, digits)[1], design.LIMITS["drawn"])
                         alpha = (got[51:81, 368:409] - bg) / (ink - bg)
                         self.assertTrue(((alpha > .1) & (alpha < .8)).any())
                         self.assertLess(np.ptp(alpha, axis=2).max(), .01)

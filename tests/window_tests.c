@@ -78,30 +78,69 @@ static int activation(void) {
     return 0;
 }
 
-static int focus(im_window *window) {
-    Control order[] = {LEVEL,FLAGS,MORE,NEW_GAME,GRID};
+static int walk(im_window *window, const Control *order, int count) {
     im_event tab = {.kind=IM_KEY_DOWN,.key=9};
     for (int direction = 0; direction < 2; direction++) {
         tab.mods = direction ? IM_MOD_SHIFT : 0;
         v.focus = NO_CONTROL;
-        for (int i = 0; i <= 5; i++) {
+        for (int i = 0; i <= count; i++) {
             CHECK(view_event(window,&tab));
-            CHECK(v.keyboard && v.focus == order[direction ? 4-i%5 : i%5]);
+            CHECK(v.keyboard && v.focus == order[direction ? count-1-i%count : i%count]);
         }
     }
+    return 0;
+}
+
+static int focus(im_window *window) {
+    CHECK(!walk(window,(Control[]){LEVEL,FLAGS,MORE,NEW_GAME,GRID},5));
+    v.game.practice = true;
+    view_layout(&v);
+    CHECK(!walk(window,(Control[]){LEVEL,HINT,FLAGS,MORE,NEW_GAME,GRID},6));
+    v.game.entries = 1;
+    v.game.board.state = PLAYING;
+    view_layout(&v);
+    CHECK(!walk(window,(Control[]){LEVEL,BACK,HINT,FLAGS,PAUSE,MORE,NEW_GAME,GRID},8));
+    CHECK(game_ready(&v.game,board_level(EASY),EASY,SQUARE,false));
+    view_layout(&v);
+    v.focus = LEVEL;
+    style_update(&v.style,&(im_appearance){0},FORCE_DARK);
+    for (int scale = 1; scale <= 3; scale++) {
+        im_canvas canvas = {.pixels=pixels,.width=427*scale,.height=44*scale,.scale=(float)scale};
+        CHECK(view_draw(&v,&canvas,true,false,32));
+        for (int y = 0; y < 2*scale; y++)
+            CHECK((pixels[y*canvas.width+30*scale] & 0xffffff) == 0xffffff);
+    }
+    v.scale = IM_ONE;
+    return 0;
+}
+
+static int contacts(im_window *window) {
     CHECK(view_event(window,&(im_event){.kind=IM_POINTER_DOWN,.x=310,.y=13}));
     CHECK(!v.keyboard && v.focus == FLAGS && v.pressed == FLAGS);
     CHECK(view_event(window,&(im_event){.kind=IM_POINTER_CANCEL}));
     CHECK(!v.pressed);
-    v.game.practice = true;
-    view_layout(&v);
-    v.focus = LEVEL;
-    tab.mods = 0;
-    CHECK(view_event(window,&tab) && v.focus == HINT);
-    v.game.entries = 1;
-    view_layout(&v);
-    v.focus = LEVEL;
-    CHECK(view_event(window,&tab) && v.focus == BACK);
+    for (int kind = 0; kind <= 2; kind++) {
+        im_event e = {.kind=kind ? IM_TOUCH_DOWN : IM_POINTER_DOWN,.pointer_id=(uint32_t)kind,
+                      .pointer_kind=(im_pointer_kind)kind,.x=213,.y=66};
+        CHECK(view_event(window,&e) && v.pressed == NEW_GAME);
+        view_event(window,&(im_event){.kind=IM_TOUCH_DOWN,.pointer_id=9,.x=390,.y=14});
+        CHECK(v.pressed == NEW_GAME && v.focus == NEW_GAME);
+        view_event(window,&(im_event){.kind=IM_TOUCH_UP,.pointer_id=9});
+        view_event(window,&(im_event){.kind=IM_TOUCH_CANCEL,.pointer_id=9});
+        CHECK(v.pressed == NEW_GAME);
+        e.kind = kind ? IM_TOUCH_MOVE : IM_POINTER_MOVE;
+        e.y = 140;
+        CHECK(view_event(window,&e) && !v.pressed);
+        CHECK(!view_event(window,&e));
+        e.y = 66;
+        CHECK(view_event(window,&e) && v.pressed == NEW_GAME);
+        e.kind = kind ? IM_TOUCH_UP : IM_POINTER_UP;
+        CHECK(view_event(window,&e) && !v.pressed);
+    }
+    im_event move = {.kind=IM_POINTER_MOVE,.x=200,.y=140};
+    view_event(window,&move);
+    move.x++;
+    CHECK(!view_event(window,&move));
     return 0;
 }
 
@@ -138,6 +177,7 @@ int im_main(void) {
     CHECK(view_init(&v,&window,EASY,SQUARE,false));
     CHECK(im_equal(v.flags,"014") && im_equal(v.seconds,"000"));
     CHECK(!focus(&window));
+    CHECK(!contacts(&window));
     CHECK(!sizes());
     CHECK(game_ready(&v.game,board_custom(40,24,5),CUSTOM,SQUARE,0));
     for (int i = 0; i < 960; i++) CHECK(game_move(&v.game,i,MARK,0));

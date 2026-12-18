@@ -174,6 +174,9 @@ static bool draw_controls(View *v, im_surface s, int title) {
         if (v->keyboard && e->control && e->control == v->focus && e->state != IM_DISABLED) {
             im_fixed gap = 3*scale;
             im_rect ring = {r.left-gap,r.top-gap,r.right+gap,r.bottom+gap};
+            /* Only two DIPs separate the first row from the system title.
+               Keep the full stroke on the client side of that boundary. */
+            if (ring.top < 0) ring.top = 0;
             im_stroke_argb(&s,ring,radii,2*scale,v->style.colour[PRIMARY]);
         }
     }
@@ -236,25 +239,37 @@ bool view_event(im_window *window, const im_event *event) {
             }
         }
     }
+    if (event->kind == IM_WINDOW_ACTIVE_CHANGED) {
+        if (!event->active) v->held = v->hover = v->pressed = NO_CONTROL;
+        return true;
+    }
+    if (v->held && event->pointer_id != v->pointer_id) return false;
+    Control before = v->pressed, hover = v->hover;
     switch (event->kind) {
-    case IM_WINDOW_ACTIVE_CHANGED:
-        if (!event->active) v->hover = v->pressed = NO_CONTROL;
-        return true;
     case IM_POINTER_CANCEL: case IM_TOUCH_CANCEL:
-        v->hover = v->pressed = NO_CONTROL;
-        return true;
+        v->held = v->hover = v->pressed = NO_CONTROL;
+        break;
     case IM_POINTER_DOWN: case IM_TOUCH_DOWN:
+        if (v->held) return false;
         v->keyboard = false;
-        v->pressed = v->focus = hit(v,event->x,event->y);
+        v->pointer_id = event->pointer_id;
+        v->hover = NO_CONTROL;
+        v->held = v->pressed = v->focus = hit(v,event->x,event->y);
         return true;
     case IM_POINTER_UP: case IM_TOUCH_UP:
-        v->pressed = NO_CONTROL;
-        return true;
-    case IM_POINTER_MOVE:
-        v->hover = hit(v,event->x,event->y);
-        return true;
+        if (!v->held) return false;
+        v->held = v->pressed = NO_CONTROL;
+        v->hover = event->kind == IM_POINTER_UP ? hit(v,event->x,event->y) : NO_CONTROL;
+        break;
+    case IM_POINTER_MOVE: case IM_TOUCH_MOVE: {
+        Control over = hit(v,event->x,event->y);
+        if (v->held) v->pressed = over == v->held ? over : NO_CONTROL;
+        else if (event->kind == IM_POINTER_MOVE || event->pointer_kind == IM_POINTER_KIND_PEN) v->hover = over;
+        break;
+    }
     default: return false;
     }
+    return before != v->pressed || hover != v->hover;
 }
 
 void view_tick(im_window *window) {

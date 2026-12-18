@@ -30,7 +30,8 @@ typedef struct {
     int count, width, height, message;
     im_fixed scale;
     im_fixed board_width, board_height;
-    Control focus, hover, pressed;
+    Control focus, hover, held, pressed;
+    uint32_t pointer_id;
     bool keyboard, failed;
     uint64_t now;
     char flags[8], seconds[8];
