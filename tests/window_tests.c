@@ -26,7 +26,7 @@ static void paint(im_window *window, im_canvas *canvas) {
 /* Check the first frame after each actual SDK activation transition. The
    game has a flag and no running timer, so only the SDK requests redraw. */
 static im_window peer;
-static enum { INITIAL, OPEN_PEER, INACTIVE, CLOSE_PEER, RESTORED, FINISHED } stage;
+static enum { INITIAL, OPEN_PEER, INACTIVE, ACTIVATE_GAME, RESTORED, FINISHED } stage;
 static bool mismatch;
 static uint32_t first;
 
@@ -39,8 +39,12 @@ static void switch_window(im_window *window) {
     if (stage == OPEN_PEER) {
         stage = INACTIVE;
         if (!im_window_open(&peer,true)) mismatch = true;
-    } else if (stage == CLOSE_PEER) {
+    } else if (stage == ACTIVATE_GAME) {
         stage = RESTORED;
+        /* Minimize the active peer before restoring the game. Showing an
+           already visible game alone can leave the peer active. */
+        if (!im_window_set_state(&peer,IM_WINDOW_MINIMIZED)) mismatch = true;
+        if (!im_window_set_state(window,IM_WINDOW_NORMAL)) mismatch = true;
         if (!im_window_close(&peer)) mismatch = true;
     } else if (stage == FINISHED) {
         im_window_close(window);
@@ -74,6 +78,11 @@ static int activation(void) {
     window.tick = switch_window;
     bool ran = im_window_run(&window,false);
     if (peer.state) im_window_close(&peer);
+    if (stage != FINISHED) {
+        static const char *labels[] = {"initial", "opening", "inactive", "activating game", "waiting for active paint"};
+        im_print(labels[stage]);
+        im_print("\n");
+    }
     CHECK(ran && stage == FINISHED && !mismatch && !im_window_open_count());
     return 0;
 }
@@ -138,6 +147,10 @@ static int contacts(im_window *window) {
         CHECK(view_event(window,&e) && v.pressed == NEW_GAME);
         e.kind = kind ? IM_TOUCH_UP : IM_POINTER_UP;
         CHECK(view_event(window,&e) && !v.pressed);
+        CHECK(v.hover == (kind == IM_POINTER_KIND_TOUCH ? NO_CONTROL : NEW_GAME));
+        e.kind = IM_POINTER_LEAVE;
+        CHECK(view_event(window,&e) == (kind != IM_POINTER_KIND_TOUCH));
+        CHECK(!v.hover && v.focus == NEW_GAME);
     }
     CHECK(view_event(window,&(im_event){.kind=IM_POINTER_MOVE,.x=213,.y=66}) && v.hover == NEW_GAME);
     CHECK(view_event(window,&(im_event){.kind=IM_POINTER_LEAVE}) && !v.hover && v.focus == NEW_GAME);

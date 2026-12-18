@@ -297,7 +297,8 @@ bool view_event(im_window *window, const im_event *event) {
     case IM_POINTER_UP: case IM_TOUCH_UP:
         if (!v->held) return false;
         v->held = v->pressed = NO_CONTROL;
-        v->hover = event->kind == IM_POINTER_UP ? hit(v,event->x,event->y) : NO_CONTROL;
+        v->hover = event->kind == IM_POINTER_UP || event->pointer_kind == IM_POINTER_KIND_PEN ?
+                   hit(v,event->x,event->y) : NO_CONTROL;
         v->tile_held = -1;
         v->tile_hover = v->hover == GRID && v->game.board.shape == SQUARE ? square_hit(v,event->x,event->y) : -1;
         break;
