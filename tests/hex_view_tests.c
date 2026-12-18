@@ -73,7 +73,10 @@ static int frame(int q) {
     CHECK(view_draw(&v,&canvas,true,false,32));
     CHECK(!memcmp(pixels,fresh,(size_t)canvas.width*canvas.height*sizeof *pixels));
     v.retain = true;
-    canvas.pixels = pixels;
+    /* The SDK may replace the destination without changing the scale or
+       size. Reuse only the board cache, never the prior destination. */
+    memset(fresh,0,(size_t)canvas.width*canvas.height*sizeof *fresh);
+    CHECK(canvas.pixels != pixels);
     CHECK(view_draw(&v,&canvas,true,false,32) && v.tile_draws == 0);
     CHECK(!memcmp(pixels,fresh,(size_t)canvas.width*canvas.height*sizeof *pixels));
     return 0;
