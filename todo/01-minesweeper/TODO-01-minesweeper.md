@@ -403,6 +403,8 @@ The board as approved, in all its states.
 
 **Corrected 2026-12-18:** The original checks left the redraw workload, independent geometry oracle and rendering beyond the fixed captures implicit. Exercise real board transitions, including question, wrong flag, press, hover and keyboard focus. Use the engine's board faces and the same live layout for the program and capture. Recreate the approved examples only in the capture target from the preview's mine lists and moves. Never load reference pixels or layout into the program. Keep the existing capture refusals and prove a fresh retry after failure. §13 owns play actions and §24 owns scaling tiles to fit and scrolling.
 
+**Plan review:** Enumerate the board separately from the 32 shell elements, guard capacity and render a 960-cell board with symbols. Compare production client hits and focus rectangles to independent pixel bounds including title offset and fractional DPI. Verify painted question and wrong marks, pointer exit, cancellation, keyboard-only tile focus and loss of focus. Check each numeral against the Bold glyph at 0.55 tile size in both palettes. Count tile draws through live paint including timer, activation, transparency, focus removal, surface replacement and failed render followed by retry. Preserve fresh full render equality.
+
 **Phase:** 2
 **Needs:** display-session
 **Surface:** yes
