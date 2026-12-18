@@ -37,7 +37,7 @@ Sections: 19 | Checklist items: 111
 | [x]    | D01 T01 §9  | Window, first row and pages                 | display-session                 | 8     |
 | [ ]    | D01 T01 §10 | Windows 11 title bar                        | display-session, caption        | 6     |
 | [x]    | D01 T01 §11 | Square board                                | display-session                 | 5     |
-| [ ]    | D01 T01 §12 | Hexagon board                               | display-session                 | 4     |
+| [x]    | D01 T01 §12 | Hexagon board                               | display-session                 | 4     |
 | [ ]    | D01 T01 §13 | Playing by pointer, touch and keyboard      | display-session                 | 7     |
 | [ ]    | D01 T01 §14 | Result under the board                      | display-session                 | 4     |
 | [ ]    | D01 T01 §15 | Level and More menus                        | display-session, menus, dialog  | 6     |
@@ -69,6 +69,6 @@ Sections: 1 | Checklist items: 3
 | ------ | ----------- | ------------------- | -------- | ----- |
 | [ ]    | D01 T01 §28 | The operator's look | operator | 3     |
 
-Progress: 10/28 verified sections, 3 ready to run now.
+Progress: 11/28 verified sections, 3 ready to run now.
 
-Checklist: 65/165 items completed (includes Commit items).
+Checklist: 66/165 items completed (includes Commit items).

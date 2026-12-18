@@ -1,0 +1,105 @@
+{
+  "ref": "D01 T01 \u00a712",
+  "title": "Hexagon board",
+  "implementation_sha": "6091e0d89ac1c5d33b7ae7795235e82aab50f6f7",
+  "date": "2026-12-19",
+  "reviews": [
+    {
+      "round": 1,
+      "report": "docs/reviews/01-minesweeper/D01-T01-s12.md",
+      "verdict": "fixed",
+      "writer_model": "gpt-6"
+    }
+  ],
+  "checks": [
+    "python.exe ../SDK/tools/app_build.py . -> Windows private desktop on the 6091e0d archive, Ran 40 tests in 394.169s, OK (skipped=14). WSL passed all 40 at 83cda7c before the test-only repair. GitHub 50407731369 passed.",
+    "python3 scripts/design-lint.py -> exit 0 without diagnostics",
+    "python3 tools/check_native.py \"Hexagon tiles\" --below-title -> 2 frames and 1 layouts match, and every planted difference is caught at 04a4c95. Both final native frames and layouts at 6091e0d passed byte equality with the saved native output.",
+    "hex-view-tests.exe -> passed 1,008,000 hit tests, both themes and cleared replacement surfaces"
+  ],
+  "completion": {
+    "report": "docs/reviews/01-minesweeper/D01-T01-s12.md",
+    "verdict": "reconciled",
+    "candidate": "6091e0d89ac1c5d33b7ae7795235e82aab50f6f7",
+    "reviewer": "astra",
+    "model": "gpt-6.3-astra",
+    "filed": [],
+    "writer_model": "gpt-6"
+  },
+  "rounds_spent": 1,
+  "round_cap": 33,
+  "plan": {
+    "report": "docs/reviews/01-minesweeper/D01-T01-s12.md",
+    "candidate": "d06dd3feee997b879329a4d05bf8b6ebacd70310",
+    "reviewer": "astra",
+    "model": "gpt-6.3-astra",
+    "effort": "medium",
+    "lenses": [
+      "plan"
+    ],
+    "writer_model": "gpt-6"
+  },
+  "schedule_sha": "d06dd3feee997b879329a4d05bf8b6ebacd70310",
+  "schedule": {
+    "policy": "three-pass",
+    "pass_cap": 33,
+    "blocking": [
+      "P1",
+      "P2"
+    ],
+    "finding_classes": true,
+    "recurrence_cap": 3,
+    "replan_cap": 2,
+    "threat_model": true,
+    "plan": {
+      "effort": "medium",
+      "lenses": [
+        "plan"
+      ]
+    },
+    "rounds": [
+      {
+        "effort": "medium",
+        "lenses": [
+          "adversarial",
+          "integration",
+          "source-defect",
+          "consistency",
+          "quality",
+          "optimization",
+          "design"
+        ]
+      }
+    ],
+    "completion": {
+      "effort": "low",
+      "lenses": [
+        "plan-delivery",
+        "record"
+      ]
+    },
+    "reconciliation": {
+      "effort": "low",
+      "lenses": [
+        "adversarial",
+        "integration",
+        "plan-delivery",
+        "record"
+      ]
+    },
+    "lenses": {
+      "thread-safety": "Which state is reached from two threads (UI, worker, callback, timer) without one lock or atomic owning it, and which lock order, wait, cancellation or teardown can deadlock or run after its owner is gone?",
+      "memory-safety": "Which pointer, reference, view, handle or iterator can outlive what it refers to, and which size, index or cast is trusted unchecked?"
+    }
+  },
+  "passes_spent": 4,
+  "pass_cap": 33,
+  "writer_model": "gpt-6",
+  "reconciliations": [
+    {
+      "run": "2026-12-18T23:09:44Z",
+      "candidate": "6091e0d89ac1c5d33b7ae7795235e82aab50f6f7",
+      "writer_model": "gpt-6"
+    }
+  ]
+}

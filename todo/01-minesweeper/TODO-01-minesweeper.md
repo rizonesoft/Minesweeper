@@ -43,7 +43,7 @@ title: "TODO-01 -- Minesweeper"
 | 9 | §9 | Window, first row and pages | §7, §8, §4 | [x] |
 | 10 | §10 | Windows 11 title bar | §9 | [ ] |
 | 11 | §11 | Square board | §9 | [x] |
-| 12 | §12 | Hexagon board | §11, §3 | [ ] |
+| 12 | §12 | Hexagon board | §11, §3 | [x] |
 | 13 | §13 | Playing by pointer, touch and keyboard | §11, §12 | [ ] |
 | 14 | §14 | Result under the board | §13, §6 | [ ] |
 | 15 | §15 | Level and More menus | §11 | [ ] |
@@ -462,9 +462,12 @@ The same board in hexagons.
 - [x] Draw hexagons in `src/board_view.c` with smooth edges from the engine's geometry. Done when: the state Hexagon tiles passes in both themes. Cheaper substitute: cut squares.
 - [x] Draw every state of a square for hexagons in `src/board_view.c` too, focus and hint included. Done when: a sheet of all states is in `docs/design-log.md` and each is told apart. Cheaper substitute: covered and open only.
 - [x] Find the hexagon under finger and pointer with `hex_hit` in the engine. Done when: a million points agree with the hexagon that is drawn there. Cheaper substitute: its box.
-- [ ] Commit: `window: the hexagon board`
+- [x] Commit: `window: the hexagon board`
 
 **Test checkpoint:** `python3 tools/check_native.py "Hexagon tiles" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
+
+> **Verified:** 2026-12-19 | §12 | 6091e0d89ac1c5d33b7ae7795235e82aab50f6f7
+> **Review:** `docs/reviews/d01-t01-s12.json`
 
 ## 13. Playing by pointer, touch and keyboard
 
