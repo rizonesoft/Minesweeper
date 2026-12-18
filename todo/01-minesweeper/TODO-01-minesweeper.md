@@ -37,7 +37,7 @@ title: "TODO-01 -- Minesweeper"
 | 3 | §3 | Hexagon boards | §1, §2 | [x] |
 | 4 | §4 | Boards that never need a guess | §2, §3 | [x] |
 | 5 | §5 | Practice: hints and undo | §2 | [x] |
-| 6 | §6 | Statistics and the kept game | §1 | [ ] |
+| 6 | §6 | Statistics and the kept game | §1 | [x] |
 | 7 | §7 | Native frames and layouts against the design | -- | [x] |
 | 8 | §8 | Selenium UI and the colours of the contract | §7 | [x] |
 | 9 | §9 | Window, first row and pages | §7, §8, §4 | [x] |
@@ -251,9 +251,12 @@ Register engine and adapter in production and run both test targets. Check first
 - [x] Replace the file in one step in `src/store_file.c`. Done when: killing the program at 200 random moments leaves the old or the new file. Cheaper substitute: writing in place.
 - [x] Set a damaged file aside as `.damaged` and say so once. Done when: the program starts clean and the old bytes are kept. Cheaper substitute: deleting it.
 - [x] Let two copies of the program share the file. Done when: the last one closed wins whole, and no mixture is ever read. Cheaper substitute: a lock that stops the second.
-- [ ] Commit: `engine: statistics and the kept game`
+- [x] Commit: `engine: statistics and the kept game`
 
 **Test checkpoint:** `python3 ../SDK/tools/app_build.py .` exits 0 and the new tests fail when their production change is reverted.
+
+> **Verified:** 2026-12-18 | §6 | 6efdbadbfbcb1c98614016dd63f7405f068b0d27
+> **Review:** `docs/reviews/d01-t01-s6.json`
 
 ## 7. Native frames and layouts against the design
 > **Started:** 2026-12-17T02:31:38Z
