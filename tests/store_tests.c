@@ -216,6 +216,19 @@ int store_tests(void) {
     CHECK(n && game_decode(&loaded,bytes,n) == SAVE_OK);
     result = histories();
     if (result) return result;
+    /* Two final runs must share the slots before the last loss.
+       The later level needs all its wins in one slot. */
+    for (uint32_t wins = 2; wins <= 1000000000; wins *= 2) {
+        Score *levels = game.scores[SQUARE];
+        levels[EASY] = levels[MEDIUM] = (Score){wins+1,wins,wins,wins,1,wins};
+        levels[HARD] = (Score){.games=1};
+        levels[ALL_LEVELS] = (Score){2*wins+3,2*wins,0,wins-1,1,2*wins};
+        n = game_encode(&game,1,bytes,sizeof bytes);
+        CHECK(n && game_decode(&loaded,bytes,n) == SAVE_DAMAGED);
+        levels[ALL_LEVELS].longest = wins;
+        n = game_encode(&game,1,bytes,sizeof bytes);
+        CHECK(n && game_decode(&loaded,bytes,n) == SAVE_OK);
+    }
     game.board.width = 0;
     CHECK(!game_encode(&game,0,bytes,sizeof bytes));
     return 0;

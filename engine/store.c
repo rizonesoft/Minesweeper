@@ -296,9 +296,37 @@ static int interleaves(const Score *levels, Score *played, Score goal, Score all
     return 0;
 }
 
-/* Try each source of the final loss. Everything after it is a win
-   belonging to a level's current run. Earlier runs can span other
-   levels' losses, but cannot use the slot after the final loss. */
+/* In order of most recent loss first, each level adds its final run
+   to a shared suffix. Only losses on more recent levels can split it.
+   A level with no losses can place wins anywhere, so comes last. */
+static int fits_order(const Score *levels, Score total, uint64_t surplus, const int *order) {
+    uint64_t capacity = total.streak, tail = 0, peak = 0;
+    uint64_t losses = total.games-total.wins;
+    int recent = 0;
+    for (int i = 0; i < ALL_LEVELS; i++) {
+        Score r = levels[order[i]];
+        uint64_t own = r.games-r.wins;
+        if (own && recent != i) return 0;
+        tail += r.streak;
+        if (tail > capacity) return 0;
+        capacity += own*total.longest;
+
+        /* An earlier record must precede this level's final loss and
+           every more recent final loss. Those cannot split the record. */
+        uint64_t slots = 1+losses-own-recent;
+        if (r.longest > r.streak && r.longest > slots*total.longest) return 0;
+        uint32_t earlier = r.wins-r.streak;
+        uint32_t contribution = earlier < r.longest ? earlier : r.longest;
+        if (i) {
+            uint32_t available = r.streak < surplus ? r.streak : (uint32_t)surplus;
+            if (available > contribution) contribution = available;
+        }
+        peak += contribution;
+        if (own) recent++;
+    }
+    return total.longest == total.streak || peak >= total.longest;
+}
+
 static int valid_streaks(const Score *levels, Score total) {
     uint64_t current = 0, longest = 0;
     uint32_t losses = total.games-total.wins;
@@ -308,38 +336,16 @@ static int valid_streaks(const Score *levels, Score total) {
         longest += levels[k].longest;
     }
     if (total.streak > current || total.longest > longest) return 0;
-    /* Bound replay independently of untrusted counters. At ten games
-       even a balanced split has at most 4200 orders of the levels. */
-    if (total.games <= 10) {
+    static const int orders[][ALL_LEVELS] = {
+        {0,1,2}, {0,2,1}, {1,0,2}, {1,2,0}, {2,0,1}, {2,1,0}
+    };
+    for (int i = 0; i < 6; i++) {
+        if (!fits_order(levels,total,current-total.streak,orders[i])) continue;
+        /* Also prove an exact interleaving on small histories. Never
+           recurse proportionally to untrusted 32-bit game counts. */
+        if (total.games > 10) return 1;
         Score played[ALL_LEVELS] = {0};
         return interleaves(levels,played,total,(Score){0});
-    }
-    for (int last = 0; last < ALL_LEVELS; last++) {
-        Score end = levels[last];
-        if (end.games == end.wins || end.streak > total.streak) continue;
-        uint64_t needed = end.streak, peak = 0;
-        for (int k = 0; k < ALL_LEVELS; k++) {
-            Score r = levels[k];
-            uint64_t others = losses-(r.games-r.wins);
-            uint64_t slots = others+(k == last);
-            uint32_t earlier = r.wins-r.streak;
-            if (r.longest > r.streak && r.longest > slots*total.longest) {
-                needed = UINT64_MAX;
-                break;
-            }
-            uint32_t contribution = earlier < r.longest ? earlier : r.longest;
-            if (k != last) {
-                uint64_t capacity = others*total.longest;
-                if (r.streak > capacity) needed += r.streak-capacity;
-                /* At most the surplus over the final run is available
-                   from this level's trailing wins for an earlier peak. */
-                uint64_t surplus = current-total.streak;
-                uint32_t available = r.streak < surplus ? r.streak : (uint32_t)surplus;
-                if (available > contribution) contribution = available;
-            }
-            peak += contribution;
-        }
-        if (needed <= total.streak && (total.longest == total.streak || peak >= total.longest)) return 1;
     }
     return 0;
 }
