@@ -437,8 +437,11 @@ The board as approved, in all its states.
 > **Review:** `docs/reviews/d01-t01-s11.json`
 
 ## 12. Hexagon board
+> **Started:** 2026-12-18T20:23:09Z
 
 The same board in hexagons.
+
+**Corrected 2026-12-18:** The square-only window and capture paths currently omit hexagon cells. Use engine hex_box and hex_hit in the production board view, including fractional scale, title offset, alternating rows and gaps. Test live input against independent polygon containment at pixel centres. Keep the approved HF deal and moves in capture only. Use the real renderer for a labelled state sheet in both themes, including keyboard focus and both hint roles. Verify changed pixels and failure recovery. §13 owns actions, §18 connects hint commands and §24 handles fitting and scrolling.
 
 **Phase:** 2
 **Needs:** display-session
@@ -454,9 +457,9 @@ The same board in hexagons.
 1. Extend `src/board_view.c`. Done when: the hexagon state passes.
 2. Find the square under a point. Done when: a million points agree.
 
-- [ ] Draw hexagons with smooth edges from the engine's geometry. Done when: the state Hexagon tiles passes in both themes. Cheaper substitute: cut squares.
-- [ ] Draw every state of a square for hexagons too, focus and hint included. Done when: a sheet of all states is in `docs/design-log.md` and each is told apart. Cheaper substitute: covered and open only.
-- [ ] Find the hexagon under finger and pointer with the engine. Done when: a million points agree with the hexagon that is drawn there. Cheaper substitute: its box.
+- [ ] Draw hexagons in `src/board_view.c` with smooth edges from the engine's geometry. Done when: the state Hexagon tiles passes in both themes. Cheaper substitute: cut squares.
+- [ ] Draw every state of a square for hexagons in `src/board_view.c` too, focus and hint included. Done when: a sheet of all states is in `docs/design-log.md` and each is told apart. Cheaper substitute: covered and open only.
+- [ ] Find the hexagon under finger and pointer with `hex_hit` in the engine. Done when: a million points agree with the hexagon that is drawn there. Cheaper substitute: its box.
 - [ ] Commit: `window: the hexagon board`
 
 **Test checkpoint:** `python3 tools/check_native.py "Hexagon tiles" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
