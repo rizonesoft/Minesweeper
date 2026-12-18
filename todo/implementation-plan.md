@@ -36,7 +36,7 @@ Sections: 19 | Checklist items: 111
 | [x]    | D01 T01 §8  | Selenium UI and the colours of the contract | display-session                 | 5     |
 | [x]    | D01 T01 §9  | Window, first row and pages                 | display-session                 | 8     |
 | [ ]    | D01 T01 §10 | Windows 11 title bar                        | display-session, caption        | 6     |
-| [ ]    | D01 T01 §11 | Square board                                | display-session, pointer-leave  | 5     |
+| [ ]    | D01 T01 §11 | Square board                                | display-session                 | 5     |
 | [ ]    | D01 T01 §12 | Hexagon board                               | display-session                 | 4     |
 | [ ]    | D01 T01 §13 | Playing by pointer, touch and keyboard      | display-session                 | 7     |
 | [ ]    | D01 T01 §14 | Result under the board                      | display-session                 | 4     |

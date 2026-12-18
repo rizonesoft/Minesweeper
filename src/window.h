@@ -35,6 +35,7 @@ typedef struct {
     bool retain;
     Control focus, hover, held, pressed;
     uint32_t pointer_id;
+    im_pointer_kind pointer_kind;
     bool keyboard, failed;
     uint64_t now;
     char flags[8], seconds[8];

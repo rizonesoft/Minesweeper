@@ -123,6 +123,8 @@ static int contacts(im_window *window) {
         im_event e = {.kind=kind ? IM_TOUCH_DOWN : IM_POINTER_DOWN,.pointer_id=(uint32_t)kind,
                       .pointer_kind=(im_pointer_kind)kind,.x=213,.y=66};
         CHECK(view_event(window,&e) && v.pressed == NEW_GAME);
+        CHECK(!view_event(window,&(im_event){.kind=IM_POINTER_LEAVE,.pointer_id=e.pointer_id,
+                                             .pointer_kind=e.pointer_kind}) && v.held == NEW_GAME);
         view_event(window,&(im_event){.kind=IM_TOUCH_DOWN,.pointer_id=9,.x=390,.y=14});
         CHECK(v.pressed == NEW_GAME && v.focus == NEW_GAME);
         view_event(window,&(im_event){.kind=IM_TOUCH_UP,.pointer_id=9});
@@ -137,6 +139,8 @@ static int contacts(im_window *window) {
         e.kind = kind ? IM_TOUCH_UP : IM_POINTER_UP;
         CHECK(view_event(window,&e) && !v.pressed);
     }
+    CHECK(view_event(window,&(im_event){.kind=IM_POINTER_MOVE,.x=213,.y=66}) && v.hover == NEW_GAME);
+    CHECK(view_event(window,&(im_event){.kind=IM_POINTER_LEAVE}) && !v.hover && v.focus == NEW_GAME);
     im_event move = {.kind=IM_POINTER_MOVE,.x=200,.y=140};
     view_event(window,&move);
     move.x++;

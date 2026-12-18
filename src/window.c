@@ -273,6 +273,12 @@ bool view_event(im_window *window, const im_event *event) {
     Control held = v->held;
     Control before = v->pressed, hover = v->hover;
     switch (event->kind) {
+    case IM_POINTER_LEAVE:
+        /* A delayed exit from another device must not erase a newer hover. */
+        if (v->held || event->pointer_kind != v->pointer_kind || event->pointer_id != v->pointer_id) return false;
+        v->hover = NO_CONTROL;
+        v->tile_hover = -1;
+        break;
     case IM_POINTER_CANCEL: case IM_TOUCH_CANCEL:
         v->tile_hover = v->tile_held = -1;
         v->held = v->hover = v->pressed = NO_CONTROL;
@@ -281,6 +287,7 @@ bool view_event(im_window *window, const im_event *event) {
         if (v->held) return false;
         v->keyboard = false;
         v->pointer_id = event->pointer_id;
+        v->pointer_kind = event->pointer_kind;
         v->hover = NO_CONTROL;
         v->held = v->pressed = v->focus = hit(v,event->x,event->y);
         v->tile_hover = v->tile_held = v->held == GRID && v->game.board.shape == SQUARE ?
@@ -300,7 +307,11 @@ bool view_event(im_window *window, const im_event *event) {
         if (tracking) v->tile_hover = over == GRID && v->game.board.shape == SQUARE ?
                                       square_hit(v,event->x,event->y) : -1;
         if (v->held) v->pressed = over == v->held ? over : NO_CONTROL;
-        else if (event->kind == IM_POINTER_MOVE || event->pointer_kind == IM_POINTER_KIND_PEN) v->hover = over;
+        else if (tracking) {
+            v->pointer_id = event->pointer_id;
+            v->pointer_kind = event->pointer_kind;
+            v->hover = over;
+        }
         break;
     }
     default: return false;
