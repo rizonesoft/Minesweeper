@@ -397,8 +397,11 @@ The SDK's title bar, with the program's icon and name, and nothing drawn in its 
 **Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
 
 ## 11. Square board
+> **Started:** 2026-12-18T01:49:33Z
 
 The board as approved, in all its states.
+
+**Corrected 2026-12-18:** The original checks left the redraw workload, independent geometry oracle and rendering beyond the fixed captures implicit. Exercise real board transitions, including question, wrong flag, press, hover and keyboard focus. Use the engine's board faces and the same live layout for the program and capture. Recreate the approved examples only in the capture target from the preview's mine lists and moves. Never load reference pixels or layout into the program. Keep the existing capture refusals and prove a fresh retry after failure. §13 owns play actions and §24 owns scaling tiles to fit and scrolling.
 
 **Phase:** 2
 **Needs:** display-session
@@ -415,9 +418,9 @@ The board as approved, in all its states.
 2. Draw only what changed. Done when: both ways give the same frame.
 
 - [ ] Draw covered, open, pressed, hovered, flagged, questioned, hit and wrongly flagged squares in `src/board_view.c`. Done when: the board of the states Playing, Ready, Lost and Cleared passes in both themes. Cheaper substitute: one tile picture.
-- [ ] Draw numbers 1 to 8 in their colours and weights. Done when: each differs from the others without colour. Cheaper substitute: coloured dots.
-- [ ] Use one geometry for drawing, hit testing and focus. Done when: a million points agree. Cheaper substitute: two.
-- [ ] Draw only squares that changed. Done when: 1,000 random games equal a full redraw. Cheaper substitute: everything.
+- [ ] Draw numbers 1 to 8 in their colours and weights in `src/board_view.c` per the Board contract. Done when: each has distinct monochrome ink and the correct role. Cheaper substitute: coloured dots.
+- [ ] Use one geometry in `src/board_view.c` for drawing, hit testing and focus per Layout. Done when: a million points agree with independent rectangle containment including gaps, edges, custom bounds and 100 to 300 percent scale. Cheaper substitute: two.
+- [ ] Draw only squares that changed in `src/board_view.c` per Board. Done when: 1,000 seeded random games equal a full redraw pixel for pixel, unchanged tiles avoid rasterisation and theme, scale, size and surface changes invalidate stale pixels. Cheaper substitute: everything.
 - [ ] Commit: `window: the square board`
 
 **Test checkpoint:** `python3 tools/check_native.py "Ready" "Playing" "Medium" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel. The same with `"Lost" "Cleared" --within "Game board"`.
