@@ -338,10 +338,11 @@ Check Hard and both custom extremes on each shape, 360 and 400 minima and statio
 The frame of every state: the row with the level, the counters, the board's place and the foot.
 
 **Phase:** 2
-**Needs:** display-session, optics
+**Needs:** display-session
 **Requested-by:** impossible/apps 1797546136993801-895ad8
 **Resumed 2026-12-18:** Adopted the window activation implementation in green SDK build 50146572696 (553ec37, pin commit 4285192). SDK stamp 302ea74 has identical program sources and its CI was cancelled. The next frame follows SDK activation and keeps the board and flags.
-**Parked 2026-12-18:** Impossible SDK D01 T02 §17 owns authored symbol grids (request 1797486178801474-05ebbd). Adopt a green SDK with that API and replace the small-symbol workaround with the SDK's 20 grid. Repeat the isolated New game edge and light clock checks in the self-review before stamping.
+**Requested-by:** impossible/apps 1797555081230840-5e0e32
+**Resumed 2026-12-18:** Green SDK dfcc923 supplies the authored symbol grid from D01 T02 §17. Pin 6cd85be replaces the dependency on optics. The Flag control now uses the 20 grid directly. The isolated New game and clock comparisons are recorded in the self-review.
 **Surface:** yes
 **Fidelity:** `design/SPEC.md` "Layout" and "Acceptance", `design/frames/`, `design/layout.json`.
 **Job:** see at once how the game stands.
@@ -355,9 +356,9 @@ The frame of every state: the row with the level, the counters, the board's plac
 2. Walk it by keyboard. Done when: the order of focus is the contract's.
 
 - [x] Lay out the window for each level and shape by `design/SPEC.md` "Layout" in `src/window.c`. Done when: the size equals `design/layout.json` for Easy, Medium and hexagons. Cheaper substitute: a fixed window.
-- [ ] Draw flags left, new game and time in `src/counters.c`. Done when: counts below zero, 999 and every digit keep their place. Cheaper substitute: moving digits.
+- [x] Draw flags left, new game and time in `src/counters.c`. Done when: counts below zero, 999 and every digit keep their place. Cheaper substitute: moving digits.
 - [x] Draw state and the mark "No guessing needed" in the foot in `src/window.c`. Done when: each state has its words, and the mark is there in every game but practice. Cheaper substitute: a message.
-- [ ] Start in one state with `--design-state` and `--theme`, with the clock stopped, no motion, grey smoothing and transparency off, and leave its frame and element list in `--out` per §7. Done when: a Windows capture proves grey smoothing regardless of desktop settings, a hung Windows fixture loses its whole tree under §7, a separate capture build works via `--program`, a release build refuses it, two runs give the same bytes, and name, box, text, type, radius, ink and fill come from the live element tree in the notation of `design/layout.json`. Cheaper substitute: a list written by hand.
+- [x] Start in one state with `--design-state` and `--theme`, with the clock stopped, no motion, grey smoothing and transparency off, and leave its frame and element list in `--out` per §7. Done when: a Windows capture proves grey smoothing regardless of desktop settings, a hung Windows fixture loses its whole tree under §7, a separate capture build works via `--program`, a release build refuses it, two runs give the same bytes, and name, box, text, type, radius, ink and fill come from the live element tree in the notation of `design/layout.json`. Cheaper substitute: a list written by hand.
 - [x] Draw that window at 96 DPI whatever the scale of the desktop, with its client area from y = 32 until the title bar is hosted. Done when: a desktop at 150 percent gives the same frames. Cheaper substitute: refusing to run.
 - [x] Draw symbols with the SDK's icon control from the pinned SDK. Done when: `python3 design/check_design.py --symbols --pinned` passes. Cheaper substitute: copied outlines.
 - [x] Raise the program from tier 0 to tier 1 in `app.json` and `CMakeLists.txt` with the first window call. Done when: the build's measured tier equals the declared one (the SDK refuses more than is used). Cheaper substitute: the highest tier.

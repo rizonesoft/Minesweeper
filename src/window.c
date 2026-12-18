@@ -5,7 +5,6 @@
 #include "tree.h"
 #include "layer.h"
 
-#define PX(x) ((x)*IM_ONE)
 #define PRIMARY MS_TextFillColorPrimary
 
 static im_fixed scaled(im_fixed x, im_fixed scale) {
@@ -61,7 +60,7 @@ static Element *box(View *v, const char *name, im_fixed x, im_fixed y, im_fixed 
     return e;
 }
 
-static Element *text(View *v, const char *name, im_fixed x, im_fixed y, int h, int size, int weight, Colour ink) {
+Element *view_text(View *v, const char *name, im_fixed x, im_fixed y, int h, int size, int weight, Colour ink) {
     Element *e = box(v,name,x,y,0,PX(h),ink);
     e->size = size;
     e->weight = weight;
@@ -69,13 +68,14 @@ static Element *text(View *v, const char *name, im_fixed x, im_fixed y, int h, i
     return e;
 }
 
-static void symbol(View *v, im_icon_id id, im_fixed x, im_fixed y, int size, Colour ink) {
+Element *view_symbol(View *v, im_icon_id id, im_fixed x, im_fixed y, int size, Colour ink) {
     Element *e = box(v,"symbol",x,y,PX(size),PX(size),ink);
     e->icon = id;
     if (ink == MS_flag) e->variant = IM_ICON_FILLED;
+    return e;
 }
 
-static Element *button(View *v, Control id, const char *name, im_fixed x, im_fixed width, bool disabled) {
+Element *view_button(View *v, Control id, const char *name, im_fixed x, im_fixed width, bool disabled) {
     bool reset = id == NEW_GAME;
     Element *e = box(v,name,x,PX(reset ? 76 : 34),width,PX(reset ? 44 : 36),
                      disabled ? MS_TextFillColorDisabled : PRIMARY);
@@ -90,31 +90,16 @@ static void navigation(View *v, im_fixed width) {
     static const char *const levels[] = {"Easy","Medium","Hard","Custom"};
     static const char *const names[] = {"Undo (Ctrl+Z)","Hint (H)","Flag with a tap (F)","Pause (P)","More"};
     static const im_icon_id icons[] = {IM_ICON_UNDO,IM_ICON_LIGHTBULB,IM_ICON_FLAG,IM_ICON_PAUSE,IM_ICON_MORE};
-    Element *level = button(v,LEVEL,"Difficulty",PX(6),0,false);
-    Element *title = text(v,levels[v->game.level],PX(16),PX(40),24,18,600,PRIMARY);
+    Element *level = view_button(v,LEVEL,"Difficulty",PX(6),0,false);
+    Element *title = view_text(v,levels[v->game.level],PX(16),PX(40),24,18,600,PRIMARY);
     level->width = title->width+PX(46);
-    symbol(v,IM_ICON_CHEVRON_DOWN_SMALL,PX(24)+title->width,PX(43),18,PRIMARY);
+    view_symbol(v,IM_ICON_CHEVRON_DOWN_SMALL,PX(24)+title->width,PX(43),18,PRIMARY);
     for (int i = v->game.practice ? 0 : 2; i < 5; i++) {
         im_fixed x = width-PX(49+(4-i)*42);
         bool disabled = (!i && !v->game.entries) || (i == 3 && v->game.board.state != PLAYING);
-        Element *e = button(v,(Control)(BACK+i),names[i],x,PX(40),disabled);
-        symbol(v,icons[i],x+PX(11),PX(43),18,e->ink);
+        Element *e = view_button(v,(Control)(BACK+i),names[i],x,PX(40),disabled);
+        view_symbol(v,icons[i],x+PX(11),PX(43),18,e->ink);
     }
-}
-
-static void counters(View *v, im_fixed width) {
-    Board *board = &v->game.board;
-    counter(v->flags,board->left);
-    counter(v->seconds,board_seconds(board,v->now));
-    symbol(v,IM_ICON_FLAG,PX(18),PX(88),20,MS_flag);
-    text(v,v->flags,PX(46),PX(83),30,24,900,PRIMARY);
-    button(v,NEW_GAME,"New game (F2)",width/2-PX(22),PX(44),false);
-    symbol(v,IM_ICON_REFRESH,width/2-PX(10),PX(88),20,MS_cyan);
-    Element *clock = box(v,"symbol",0,PX(88),PX(20),PX(20),MS_cyan);
-    clock->icon = IM_ICON_CLOCK;
-    Element *time = text(v,v->seconds,0,PX(83),30,24,900,PRIMARY);
-    time->x = width-PX(18)-time->width;
-    clock->x = time->x-PX(28);
 }
 
 void view_layout(View *v) {
@@ -123,18 +108,18 @@ void view_layout(View *v) {
     im_fixed width = PX(v->width);
     v->count = 0;
     navigation(v,width);
-    counters(v,width);
+    view_counters(v,width);
     Element *wrap = box(v,"wrap",(width-v->board_width)/2,PX(134),v->board_width,v->board_height,PRIMARY);
     wrap->fill = MS_base;
     wrap->radius = 8;
     wrap->control = GRID;
     im_fixed y = PX(134+v->message)+v->board_height;
     const char *mark = v->game.practice ? "Practice: hints and undo, not counted" : "No guessing needed";
-    Element *foot = text(v,mark,0,y,40,12,400,MS_TextFillColorSecondary);
+    Element *foot = view_text(v,mark,0,y,40,12,400,MS_TextFillColorSecondary);
     foot->inset = width-PX(18)-foot->width;
     foot->width = width;
-    text(v,b->paused ? "Paused" : states[b->state],PX(18),y+PX(10),20,13,600,MS_cyan);
-    symbol(v,v->game.practice ? IM_ICON_LIGHTBULB : IM_ICON_STATUS_CIRCLE_CHECKMARK,
+    view_text(v,b->paused ? "Paused" : states[b->state],PX(18),y+PX(10),20,13,600,MS_cyan);
+    view_symbol(v,v->game.practice ? IM_ICON_LIGHTBULB : IM_ICON_STATUS_CIRCLE_CHECKMARK,
            foot->inset-PX(23),y+PX(25)/2,15,MS_cyan);
 }
 
@@ -147,23 +132,8 @@ static bool draw_symbol(View *v, im_surface *surface, Element *e, im_rect r) {
     im_surface device = *surface;
     device.scale = IM_ONE; /* bounds already converted to device pixels */
     uint32_t ink = v->style.colour[e->ink];
-    im_allocator memory = im_host_allocator(&v->host);
-    if (im_icon_select_grid(r,NULL,IM_ONE) == 20)
-        return im_icon_draw(&device,memory,e->icon,e->variant,r,ink,ink,false);
-
-    /* WORKAROUND: SDK request 1797486178801474-05ebbd. At 18 px and below
-       the control cannot select the design's 20-grid artwork. Render the SDK
-       symbol at twice the device size and composite its coverage at 1:1. */
-    int size = (r.right-r.left)/IM_ONE*2;
-    if (size < 20 || size > 38) return false;
-    uint32_t pixels[38*38] = {0};
-    uint8_t coverage[38*38];
-    im_surface mask = {.pixels=pixels,.width=size,.height=size,.stride=size,.scale=IM_ONE};
-    im_rect full = {0,0,PX(size),PX(size)};
-    if (!im_icon_draw(&mask,memory,e->icon,e->variant,full,UINT32_MAX,UINT32_MAX,false)) return false;
-    for (int i = 0; i < size*size; i++) coverage[i] = (uint8_t)pixels[i];
-    im_draw_alpha_mask(&device,r,coverage,size,size,size,ink);
-    return true;
+    return im_icon_draw_grid(&device,im_host_allocator(&v->host),e->icon,e->variant,
+                             IM_ICON_GRID_20,r,ink,ink,false);
 }
 
 static bool draw_controls(View *v, im_surface s, int title) {

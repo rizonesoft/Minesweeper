@@ -81,6 +81,19 @@ def away_from_ink(layout, shape, system=SYSTEM):
         left, top, right, bottom = int(x) - 2, int(y) - 2, int(x + w) + 3, int(y + h) + 3
         if item.get("text") or item["name"] == "symbol":
             free[max(0, top):bottom, max(0, left):right] = False
+        elif item.get("radius", 0) > 0:
+            # Signed distance from each pixel centre to the rounded outline.
+            # The corners outside the arc are background and count as fill.
+            radius = min(item["radius"], w / 2, h / 2)
+            if bottom <= 0 or right <= 0 or top >= shape[0] or left >= shape[1]:
+                continue
+            rows = slice(max(0, top), min(shape[0], bottom))
+            cols = slice(max(0, left), min(shape[1], right))
+            yy, xx = np.ogrid[rows, cols]
+            dx = abs(xx + .5 - x - w / 2) - (w / 2 - radius)
+            dy = abs(yy + .5 - y - h / 2) - (h / 2 - radius)
+            distance = np.hypot(dx.clip(min=0), dy.clip(min=0)) + np.minimum(np.maximum(dx, dy), 0) - radius
+            free[rows, cols] &= abs(distance) > 2
         else:
             for rows, cols in ((slice(max(0, top), top + 6), slice(max(0, left), right)),
                                (slice(max(0, bottom - 6), bottom), slice(max(0, left), right)),

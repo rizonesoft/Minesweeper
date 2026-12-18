@@ -67,6 +67,8 @@ class Window(unittest.TestCase):
                         break
                     time.sleep(.05)
                 self.assertTrue(windows)
+                # A visible window can still be waiting for its first WM_PAINT.
+                self.assertEqual(user.WaitForInputIdle(w.HANDLE(app._handle), 5000), 0)
                 self.assertTrue(user.PostMessageW(w.HWND(windows[0]), 0x10, 0, 0))
                 self.assertEqual(app.wait(timeout=10), 0)
             finally:
@@ -103,6 +105,74 @@ class Window(unittest.TestCase):
         self.assertEqual(pairs[0], pairs[1])
         self.assertEqual(json.loads(pairs[0][0])["ready"]["size"], [427, 573])
         self.assertEqual(saved.read_bytes(), b"untouched")
+
+        # A timed-out capture must take both the program and its child with it.
+        kernel = ct.WinDLL("kernel32", use_last_error=True)
+        kernel.OpenProcess.restype = w.HANDLE
+        fixture = """import os, pathlib, subprocess, sys, time
+child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(15)'])
+pathlib.Path('pids').write_text(f'{os.getpid()} {child.pid}')
+time.sleep(15)
+"""
+        with subprocess.Popen([sys.executable, ROOT / "tools/windows_capture.py", "2",
+                               sys.executable, "-c", fixture], cwd=folder, stdin=subprocess.PIPE) as helper:
+            try:
+                self.assertEqual(helper.wait(timeout=10), 124)
+            finally:
+                helper.stdin.close()
+        pids = (folder / "pids").read_text().split()
+        self.assertEqual(len(pids), 2)
+        for pid in pids:
+            handle = kernel.OpenProcess(0x100000, False, int(pid))  # SYNCHRONIZE
+            if not handle:
+                self.assertEqual(ct.get_last_error(), 87)  # No such process
+                continue
+            try:
+                self.assertEqual(kernel.WaitForSingleObject(w.HANDLE(handle), 1000), 0)
+            finally:
+                kernel.CloseHandle(w.HANDLE(handle))
+
+    @unittest.skipUnless(os.name == "posix", "WSL native comparator")
+    def test_header(self):
+        import json
+        import numpy as np
+        from tools.check_native import capture, design, join
+
+        exe = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve() / "window-capture.exe"
+        layouts = json.loads(design.LAYOUT.read_text(encoding="utf8"))
+        for state in ("ready", "playing", "medium", "hexagon-tiles", "lost", "cleared", "practice-hint"):
+            with self.subTest(state=state), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                pair = []
+                for theme in design.THEMES:
+                    folder = root / theme
+                    folder.mkdir()
+                    pair.append(capture(exe, state, theme, folder))
+                actual = join(*pair)
+                reference = layouts[state]
+                self.assertEqual(actual["size"], reference["size"])
+
+                def header(directory, layout, theme):
+                    # The full client width from the system title to the board.
+                    with design.Image.open(directory / f"{state}-{theme}.png") as image:
+                        frame = np.asarray(image.convert("RGB"))
+                    self.assertEqual(list(frame.shape[1::-1]), layout["size"])
+                    region = {**layout, "size": [layout["size"][0], 134]}
+                    return design.part(frame, region, True, None, state, reference)
+
+                for theme in design.THEMES:
+                    want, expected = header(design.FRAMES, reference, theme)
+                    got, drawn = header(root, actual, theme)
+                    self.assertIsNone(design.compare_layout(expected, drawn))
+                    self.assertIsNone(design.compare_frame(want, got, expected, (0, 0)))
+                    if state == "ready":
+                        # Grey smoothing applies one coverage to all three channels.
+                        # Interpolate the gradient between the edges of the clock.
+                        bg = np.linspace(got[51:81, 367], got[51:81, 409], 43, axis=1)[:, 1:-1]
+                        ink = 255 if theme == "dark" else 0
+                        alpha = (got[51:81, 368:409] - bg) / (ink - bg)
+                        self.assertTrue(((alpha > .1) & (alpha < .8)).any())
+                        self.assertLess(np.ptp(alpha, axis=2).max(), .01)
 
     @unittest.skipUnless(os.name == "posix", "WSL native comparator")
     def test_native_regions(self):

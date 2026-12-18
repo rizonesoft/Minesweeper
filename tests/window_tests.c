@@ -194,6 +194,15 @@ int im_main(void) {
     uint32_t sample[2];
     canvas.width = 427; canvas.height = 573; canvas.scale = 1;
     CHECK(view_draw(&v,&canvas,true,false,0));
+    /* The 18 DIP action uses the authored 20 grid at its actual device size. */
+    static uint32_t expected[427*573];
+    surface_draw(expected,427,573,&v.style,true,false,0);
+    im_surface target = {.pixels=expected,.width=427,.height=573,.stride=427,.scale=IM_ONE,.palette=v.style.palette};
+    uint32_t colour = v.style.colour[MS_TextFillColorPrimary];
+    CHECK(im_icon_draw_grid(&target,im_host_allocator(&v.host),IM_ICON_FLAG,IM_ICON_REGULAR,IM_ICON_GRID_20,
+                            (im_rect){305*IM_ONE,43*IM_ONE,323*IM_ONE,61*IM_ONE},colour,colour,false));
+    for (int y = 43; y < 61; y++) for (int x = 305; x < 323; x++)
+        CHECK(pixels[y*427+x] == expected[y*427+x]);
     sample[0] = pixels[32*427]; sample[1] = pixels[330*427];
     canvas.height -= 32;
     CHECK(view_draw(&v,&canvas,true,false,32));

@@ -26,6 +26,18 @@ class Compare(unittest.TestCase):
         self.check = module()
         self.layouts = json.loads(self.check.LAYOUT.read_text(encoding="utf-8"))
 
+    def test_curved_edges_and_fill(self):
+        layout = {"items": [{"name": "button", "box": [0, 0, 44, 44], "radius": 22}]}
+        frame = np.zeros((44, 44, 3), dtype=np.uint8)
+        free = self.check.away_from_ink(layout, frame.shape, (0, 0))
+        self.assertFalse(free[6, 6])  # On the arc, far from the rectangular edges.
+        self.assertTrue(free[1, 1])  # Background outside the arc.
+        self.assertTrue(free[22, 22])
+        for y, x in [(1, 1), (22, 22)]:
+            changed = frame.copy()
+            changed[y:y+2, x:x+2] = 3
+            self.assertIn("fill", self.check.compare_frame(frame, changed, layout, (0, 0)))
+
     def test_every_state_has_both_frames(self):
         self.assertEqual({p.stem for p in self.check.FRAMES.glob("*.png")}, {f"{s}-{t}" for s in self.layouts for t in ("dark", "light")})
 

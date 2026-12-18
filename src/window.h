@@ -6,6 +6,8 @@
 #include "icon.h"
 #include "store.h"
 
+#define PX(x) ((x)*IM_ONE)
+
 typedef enum { NO_CONTROL, LEVEL, BACK, HINT, FLAGS, PAUSE, MORE, NEW_GAME, GRID } Control;
 typedef struct {
     const char *name;
@@ -34,6 +36,10 @@ typedef struct {
     char flags[8], seconds[8];
 } View;
 
+Element *view_text(View *v, const char *name, im_fixed x, im_fixed y, int h, int size, int weight, Colour ink);
+Element *view_button(View *v, Control id, const char *name, im_fixed x, im_fixed width, bool disabled);
+Element *view_symbol(View *v, im_icon_id id, im_fixed x, im_fixed y, int size, Colour ink);
+void view_counters(View *v, im_fixed width);
 void counter(char out[8], int value);
 bool view_init(View *v, im_window *window, int level, Shape shape, bool practice);
 void view_measure(View *v);
