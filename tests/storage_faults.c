@@ -1,5 +1,7 @@
 #include "store_file.h"
+#include <impossible/file.h>
 #include <impossible/file_test.h>
+#include <impossible/text.h>
 
 static Game game, loaded;
 static FileWork work;
@@ -43,10 +45,26 @@ int im_main(void) {
     CHECK(im_file_test_get_stats().collision_retries == 1);
     im_file_test_fail_next(IM_FILE_FAULT_READ_ALLOC,1);
     CHECK(file_save(&game,0,&work) == FILE_NO_MEMORY && !work.unverified);
+    char *dir = NULL, *before = NULL, *after = NULL;
+    size_t old_size = 0, new_size = 0;
+    im_text path = {0};
+    CHECK(im_app_data_dir("Minesweeper",&dir) == IM_OK);
+    im_add(&path,dir);
+    im_add(&path,"\\game.bin");
+    im_free(dir);
+    CHECK(!path.failed && im_read(path.data,SAVE_WITH_PLACEMENT,&before,&old_size) == IM_OK);
+    game.settings.theme = 0;
     im_file_test_fail_next(IM_FILE_FAULT_DISK_FULL,0);
     CHECK(file_save(&game,0,&work) == FILE_WRITE_ERROR && !work.unverified);
     CHECK(im_file_test_get_stats().disk_full_partial_bytes > 0);
+    CHECK(im_read(path.data,SAVE_WITH_PLACEMENT,&after,&new_size) == IM_OK);
+    CHECK(new_size == old_size && !memcmp(before,after,old_size));
+    im_free(before);
+    im_free(after);
+    im_text_free(&path);
     CHECK(file_load(&loaded) == FILE_LOADED && loaded.settings.theme == 1);
+    CHECK(file_save(&game,0,&work) == FILE_SAVED);
+    CHECK(file_load(&loaded) == FILE_LOADED && loaded.settings.theme == 0);
     im_file_test_set_observer(fail_verification,NULL);
     game.settings.theme = 2;
     CHECK(file_save(&game,0,&work) == FILE_NO_MEMORY && work.unverified);
