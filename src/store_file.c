@@ -10,7 +10,7 @@ static FileStatus failure(im_result result, FileStatus other) {
 
 /* Keep the absolute target and its sidecar guard together. Never use the
    process working directory, even if the user's profile is unavailable. */
-static im_result acquire(im_file_lock **lock) {
+static im_result acquire(im_file_lock **lock, uint32_t wait_ms) {
     char *directory = NULL;
     im_result result = im_app_data_dir("Minesweeper",&directory);
     if (result != IM_OK) return result;
@@ -18,7 +18,7 @@ static im_result acquire(im_file_lock **lock) {
     im_add(&path,directory);
     im_add(&path,"\\game.bin");
     im_free(directory);
-    result = path.failed ? IM_NO_MEMORY : im_file_lock_acquire(path.data,2000,lock);
+    result = path.failed ? IM_NO_MEMORY : im_file_lock_acquire(path.data,wait_ms,lock);
     im_text_free(&path);
     return result;
 }
@@ -56,7 +56,7 @@ static FileStatus quarantine(const char *path) {
 FileStatus file_load(Game *game) {
     if (!game) return FILE_READ_ERROR;
     im_file_lock *lock = NULL;
-    im_result result = acquire(&lock);
+    im_result result = acquire(&lock,2000);
     if (result != IM_OK) return failure(result,FILE_READ_ERROR);
     const char *path = im_file_lock_path(lock);
     FileStatus status = inspect(path,game);
@@ -100,7 +100,9 @@ FileStatus file_save_recovering(const Game *game, uint64_t now, FileWork *work, 
     int n = game_encode(game,now,work->bytes,SAVE_WITH_PLACEMENT);
     if (!n) return FILE_WRITE_ERROR;
     im_file_lock *lock = NULL;
-    im_result result = acquire(&lock);
+    /* A paused board must not wait behind another instance before the
+       veil can paint. A busy guard leaves the save pending for Retry. */
+    im_result result = acquire(&lock,game->board.paused ? 0 : 2000);
     if (result != IM_OK) return failure(result,FILE_WRITE_ERROR);
     FileStatus status = replace_game(lock,work,n,archived);
     im_file_lock_release(lock);

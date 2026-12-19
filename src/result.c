@@ -13,7 +13,7 @@ static void timed(char *out, const char *text, unsigned seconds) {
     digits[4] = '0'+seconds%10;
 }
 
-void result_show(View *v, unsigned previous) {
+void result_show(View *v, unsigned previous, bool record) {
     static const char *const records[] = {
         "That is your best Easy time.","That is your best Medium time.","That is your best Hard time."
     };
@@ -31,8 +31,8 @@ void result_show(View *v, unsigned previous) {
         timed(v->headline,"Cleared in 00:00.",seconds);
         if (g->practice) detail = "Practice games are not counted.";
         else if (g->level != CUSTOM) {
-            if (!previous || seconds < previous) detail = records[g->level];
-            else {
+            if (record) detail = records[g->level];
+            else if (previous) {
                 timed(v->detail,best[g->level],previous);
                 detail = NULL;
             }

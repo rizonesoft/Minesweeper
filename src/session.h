@@ -5,11 +5,10 @@
 typedef struct {
     View view; /* window.user points at this first member */
     im_window *window;
-    bool placement_pending, restoring;
+    bool restoring;
     FileWork work;
     FileStatus status;
     Control prior;
-    bool pause_pending, veil_painted, closing;
     bool archived, confirming, continuing, from_load;
 } Session;
 

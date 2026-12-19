@@ -141,6 +141,12 @@ void view_layout(View *v) {
         return;
     }
     navigation(v,width);
+    if (v->unsaved && v->client_height && v->client_height+32 < v->height) {
+        /* The footer can be clipped. Keep the warning in the counter row
+           between the flag count and the central reset control. */
+        Element *warning = view_text(v,"Not saved",0,PX(88),20,11,600,MS_orange);
+        warning->x = width/2-PX(27)-warning->width;
+    }
     view_counters(v,width);
     Element *wrap = box(v,"wrap",(width-v->board_width)/2,PX(BOARD_TOP),v->board_width,v->board_height,PRIMARY);
     wrap->fill = MS_base;
@@ -272,7 +278,7 @@ static bool render(View *v, im_canvas *canvas, bool active, bool backdrop, int t
     v->scale = scale;
     v->width = (int)(((int64_t)w*IM_ONE+scale/2)/scale);
     int client = (int)(((int64_t)h*IM_ONE+scale/2)/scale);
-    if (client != v->client_height) v->growth = 0;
+    if (v->client_height && client != v->client_height) v->growth = 0;
     v->client_height = client;
     view_layout(v);
     int excess = v->height-title-v->client_height;
@@ -447,7 +453,7 @@ bool view_event(im_window *window, const im_event *event) {
         input.y += (v->scroll*v->scale+IM_ONE/2)/IM_ONE;
     bool handled = dispatch(window,&input);
     if (over == (g->board.state >= CLEARED)) return handled;
-    if (!over) result_show(v,best);
+    if (!over) result_show(v,best,!best || (unsigned)board_seconds(&g->board,v->now) < best);
     else {
         v->headline[0] = v->detail[0] = 0;
         v->message = v->scroll = 0;
@@ -488,6 +494,10 @@ void view_paint(im_window *window, im_canvas *canvas) {
     if (v->hold_due) {
         uint32_t hold = v->hold_due > v->now ? (uint32_t)(v->hold_due-v->now) : 1;
         if (!delay || hold < delay) delay = hold;
+    }
+    if (v->resize_due) {
+        uint32_t resize = v->resize_due > v->now ? (uint32_t)(v->resize_due-v->now) : 1;
+        if (!delay || resize < delay) delay = resize;
     }
     if (!view_draw(v,canvas,window->active,window->backdrop_active,32) ||
         (delay && !im_window_request_frame(window,delay))) {

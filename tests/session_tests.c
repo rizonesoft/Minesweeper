@@ -127,6 +127,15 @@ static int failures(void) {
     press(13);
     CHECK(!session.confirming && v->notice && writes == 1 && v->game.cells[0].mark == FLAG);
     CHECK(!click(CONTINUE_GAME) && v->unsaved && !v->notice);
+    static uint32_t small[360*182];
+    im_canvas compact = {.pixels=small,.width=360,.height=182,.scale=1};
+    CHECK(view_draw(v,&compact,true,false,32));
+    bool visible = false;
+    for (int i = 0; i < v->count; i++) {
+        Element *e = &v->items[i];
+        if (im_equal(e->name,"Not saved") && e->y >= PX(32) && e->y+e->height <= PX(214)) visible = true;
+    }
+    CHECK(visible);
     press('F');
     CHECK(!v->notice && v->unsaved && v->game.cells[0].mark == QUESTION);
     press(113);
@@ -214,14 +223,12 @@ static int running(Shape shape) {
     before = writes;
     ms += 123;
     press('P');
-    CHECK(writes == before && g->board.paused);
-    press('P');
-    CHECK(g->board.paused && writes == before);
+    CHECK(writes == before+1 && g->board.paused && !start() && g->board.elapsed == 1857);
     static uint32_t surface[450*710];
     im_canvas canvas = {.pixels=surface,.width=v->width,.height=v->height-32,.scale=1};
     delay = 99;
     window.paint(&window,&canvas);
-    CHECK(!window.failed && delay == 0 && !v->tile_draws && !v->cache && writes == before);
+    CHECK(!window.failed && delay == 99 && !v->tile_draws && !v->cache && writes == before+1);
     window.tick(&window);
     CHECK(writes == before+1 && !start() && g->board.elapsed == 1857);
     stall = 1900;
@@ -277,6 +284,7 @@ static int endings(Shape shape) {
         CHECK(loss ? g->board.hit == 0 : g->cells[99].open);
         if (!test) {
             CHECK(!frame(shape ? "won-hex.png" : "won-square.png"));
+            CHECK(v->growth == v->message && v->growth > 0);
             g->placement = (SavedWindow){-101,230,626,811,144,true};
             g->extra_length = EXTRA_LIMIT;
             g->extra[1] = (EXTRA_LIMIT-3)%256;
@@ -287,6 +295,8 @@ static int endings(Shape shape) {
             CHECK(window.initial_placement.left == -101 && window.initial_placement.state == IM_WINDOW_MAXIMIZED);
             g->new_best = false;
             CHECK(window.on_close(&window) && !start() && im_equal(v->detail,details[2]));
+            memset(g->scores,0,sizeof g->scores);
+            CHECK(window.on_close(&window) && !start() && !*v->detail);
         }
         if (practice) CHECK(!click(REVERSE) && g->board.state == PLAYING);
         else { press(13); CHECK(g->board.state == READY && !g->new_best); }

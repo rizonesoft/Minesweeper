@@ -74,7 +74,7 @@ static void load(im_window *w) {
     view_measure(v);
     if (g->board.state >= CLEARED) {
         unsigned best = g->level == CUSTOM ? 0 : g->scores[g->board.shape][g->level].best;
-        result_show(v,g->new_best ? 0 : best);
+        result_show(v,best,g->new_best);
     } else view_layout(v);
     v->growth = v->message;
     s->restoring = true;
@@ -109,8 +109,7 @@ static bool sample_placement(Session *s) {
 
 static bool save(Session *s, bool explicit_request) {
     View *v = &s->view;
-    s->pause_pending = s->veil_painted = false;
-    s->placement_pending = false;
+    v->resize_due = 0;
     sample_placement(s);
     s->from_load = false;
     s->status = file_save_recovering(&v->game,v->now,&s->work,&s->archived);
@@ -129,10 +128,6 @@ static bool save(Session *s, bool explicit_request) {
 static bool close_request(im_window *w) {
     Session *s = w->user;
     View *v = &s->view;
-    if (s->pause_pending) {
-        s->closing = true;
-        return false;
-    }
     if (v->loading) return true;
     if (v->notice) return false;
     v->now = (uint64_t)v->clock_ns()/1000000;
@@ -173,7 +168,7 @@ static bool event(im_window *w, const im_event *input) {
     uint64_t before = v->game.revision;
     bool paused = v->game.board.paused;
     if (input->kind == IM_WINDOW_MOVED) {
-        if (s->restoring || v->notice || s->pause_pending) return false;
+        if (s->restoring || v->notice) return false;
         v->now = (uint64_t)v->clock_ns()/1000000;
         return !save(s,false);
     }
@@ -182,8 +177,6 @@ static bool event(im_window *w, const im_event *input) {
         else if (v->allow_play) choose(w,CONTINUE_GAME);
         return true;
     }
-    if (s->pause_pending && (input->kind == IM_KEY_DOWN || input->kind == IM_POINTER_DOWN ||
-                             input->kind == IM_TOUCH_DOWN)) return true;
     bool handled = view_event(w,input);
     if (v->choice) {
         Control choice = v->choice;
@@ -192,18 +185,8 @@ static bool event(im_window *w, const im_event *input) {
         return true;
     }
     Board *board = &v->game.board;
-    if (!paused && board->paused && !v->locked && !v->minimized) {
-        /* Let the SDK present the veil before waiting on the file guard.
-           Minimized windows may never paint, so save those immediately. */
-        s->pause_pending = true;
-    } else if (before != v->game.revision || paused != board->paused ||
-               (s->pause_pending && (v->locked || v->minimized))) {
-        bool close = s->closing;
-        s->closing = false;
-        if (save(s,false) && close) {
-            im_window_close(w);
-            return true;
-        }
+    if (before != v->game.revision || paused != board->paused) {
+        save(s,false);
         if (paused && board->state == PLAYING && !board->paused)
             board->resumed = (uint64_t)v->clock_ns()/1000000;
     }
@@ -212,32 +195,25 @@ static bool event(im_window *w, const im_event *input) {
 
 static void paint(im_window *w, im_canvas *canvas) {
     Session *s = w->user;
+    View *v = &s->view;
+    if (!v->notice) {
+        bool was_maximized = v->game.placement.maximized;
+        if (sample_placement(s)) {
+            /* Coalesce interactive sizing. The SDK sends a separate event
+               for a completed move. A maximize needs no settling time. */
+            uint64_t now = (uint64_t)v->clock_ns()/1000000;
+            v->resize_due = now+(was_maximized != v->game.placement.maximized ? 1 : 200);
+        }
+    }
     view_paint(w,canvas);
-    /* A resize or maximize need not send a move. Save once after paint,
-       without doing file I/O from the painter or on every clock tick. */
-    if (!s->view.notice && !s->pause_pending && !w->failed) {
-        if (sample_placement(s)) s->placement_pending = true;
-        if (s->placement_pending && !im_window_request_frame(w,0)) w->failed = true;
-    }
-    if (s->pause_pending && !s->veil_painted && !w->failed) {
-        s->veil_painted = true;
-        if (!im_window_request_frame(w,0)) w->failed = true;
-    }
 }
 
 static void tick(im_window *w) {
     Session *s = w->user;
-    if (s->veil_painted || (s->placement_pending && !s->pause_pending)) {
-        bool close = s->closing;
-        s->closing = false;
-        if (save(s,false) && close) {
-            im_window_close(w);
-            return;
-        }
-    }
     uint64_t before = s->view.game.revision;
     view_tick(w);
-    if (before != s->view.game.revision) save(s,false);
+    if (before != s->view.game.revision ||
+        (s->view.resize_due && s->view.now >= s->view.resize_due)) save(s,false);
 }
 
 bool session_init(Session *s, im_window *w) {

@@ -117,6 +117,7 @@ static int safety(void) {
     CHECK(!game_encode(&game,5000,bytes,SAVE_LIMIT));
     n = game_encode(&game,5000,bytes,sizeof bytes);
     CHECK(n == SAVE_WITH_PLACEMENT && game_decode(&loaded,bytes,n) == SAVE_OK);
+    for (int cut = SAVE_LIMIT+1; cut < n; cut++) CHECK(game_decode(&loaded,bytes,cut) == SAVE_DAMAGED);
     CHECK(loaded.extra_length == EXTRA_LIMIT && loaded.extra[EXTRA_LIMIT-1] == 23 && loaded.entries == HISTORY_LIMIT);
     CHECK(loaded.placement.left == -812 && loaded.placement.top == 77 && loaded.placement.width == 640 &&
           loaded.placement.height == 450 && loaded.placement.dpi == 144 && loaded.placement.maximized);

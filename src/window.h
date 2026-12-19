@@ -27,7 +27,7 @@ typedef struct {
     Opening offer;
     uint32_t seed, contact_time;
     uint32_t mouse_mask;
-    uint64_t hold_due;
+    uint64_t hold_due, resize_due;
     bool flag_mode, cancelled, key_down[256];
     int action_key, preview[8], preview_count;
     Move gesture;
@@ -71,7 +71,7 @@ bool view_event(im_window *window, const im_event *event);
 void view_paint(im_window *window, im_canvas *canvas);
 void view_tick(im_window *window);
 im_fixed view_label(View *v, const Element *e, im_surface *s, int title);
-void result_show(View *v, unsigned previous);
+void result_show(View *v, unsigned previous, bool record);
 void result_layout(View *v);
 void result_draw_text(View *v, Element *e, im_surface *s, int title);
 Element *view_action(View *v, Control id, const char *text, im_fixed right, im_fixed y);

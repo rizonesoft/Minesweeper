@@ -181,6 +181,29 @@ class Window(unittest.TestCase):
                 self.assertTrue(user.GetWindowRect(w.HWND(windows[0]), ct.byref(r)))
                 return r.left, r.top, r.right-r.left, r.bottom-r.top
 
+            def visible():
+                hwnd = w.HWND(windows[0])
+                first_paint(hwnd)
+                scale = user.GetDpiForWindow(hwnd)/96
+                user.GetDC.restype = w.HDC
+                dc = w.HDC(user.GetDC(hwnd))
+                self.assertTrue(dc)
+                gdi = ct.WinDLL("gdi32")
+                gdi.GetPixel.restype = w.DWORD
+                def sample(x, y, width, height, step):
+                    return tuple(gdi.GetPixel(dc, round(i*scale), round(j*scale))
+                                 for i in range(x, x+width, step) for j in range(y, y+height, step))
+                try:
+                    left = sample(46, 54, 47, 24, 2)
+                    time = sample(361, 54, 48, 24, 2)
+                    grid = sample(24, 111, 210, 65, 6)
+                    self.assertNotIn(0xffffffff, left+time+grid)
+                    self.assertGreater(len(set(left)), 3)
+                    self.assertGreater(len(set(time)), 3)
+                    return left, time, grid
+                finally:
+                    user.ReleaseDC(hwnd, dc)
+
             user.SetThreadDpiAwarenessContext.restype = w.HANDLE
             original_dpi = user.SetThreadDpiAwarenessContext(w.HANDLE(-4))
             self.assertTrue(original_dpi)
@@ -194,9 +217,15 @@ class Window(unittest.TestCase):
                     post(0x100, key)
                     post(0x101, key)
                 active = wait_save(ready)
+                flags, clock, tiles = visible()
+                self.assertGreater(len(set(tiles)), 2)
                 self.assertEqual((active[12], active[250] & 12), (1, 4))
             with launch(crash=True) as post:
                 self.assertEqual(target.read_bytes(), active)
+                restored_flags, restored_clock, cover = visible()
+                self.assertEqual(len(set(cover)), 1)
+                self.assertEqual(restored_flags, flags)
+                self.assertEqual(restored_clock, clock)
                 post(0x100, 13)
                 post(0x101, 13)
                 time.sleep(.12)

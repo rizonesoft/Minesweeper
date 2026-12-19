@@ -188,7 +188,7 @@ static bool capture(const Scene *scene, const char *theme, const char *folder) {
     /* The engine counts the first running second as 001. */
     b->elapsed = scene->seconds ? (scene->seconds-1)*1000 : 0;
     v.message = scene->message;
-    if (b->state >= CLEARED) result_show(&v,38);
+    if (b->state >= CLEARED) result_show(&v,38,false);
     view_measure(&v);
     im_appearance system;
     im_appearance_defaults(&system);

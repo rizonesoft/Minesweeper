@@ -382,9 +382,9 @@ static int valid_streaks(const Score *levels, Score total) {
 }
 
 Decode game_decode(Game *g, const uint8_t *p, int n) {
-    if (n > SAVE_WITH_PLACEMENT || (n > SAVE_LIMIT &&
-        (!p || get(p+n-4-PLACEMENT_BYTES,7) != window_tag))) return SAVE_UNSUPPORTED;
-    if (!g || !p || n < 5 || p[0]!='M' || p[1]!='S' || p[2]!='W' || p[3]!='P') return SAVE_DAMAGED;
+    if (n > SAVE_WITH_PLACEMENT) return SAVE_UNSUPPORTED;
+    if (!g || !p || n < 5 || p[0]!='M' || p[1]!='S' || p[2]!='W' || p[3]!='P')
+        return n > SAVE_LIMIT ? SAVE_UNSUPPORTED : SAVE_DAMAGED;
     if (p[4] > 5) return SAVE_UNSUPPORTED;
     if (!p[4] || n < FIXED+4 || im_crc32(p,n-4) != get(p+n-4,4)) return SAVE_DAMAGED;
     /* Version 1 used square adjacency even for shape 1. Protect these
