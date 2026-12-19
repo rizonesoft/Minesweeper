@@ -1,0 +1,96 @@
+{
+  "ref": "D01 T01 \u00a716",
+  "title": "Pause",
+  "implementation_sha": "96d91af1df82a069f7f3d4a3dbe8a1386aabca38",
+  "date": "2026-12-19",
+  "reviews": [
+    {
+      "round": 1,
+      "report": "docs/reviews/01-minesweeper/D01-T01-s16.md",
+      "verdict": "fixed",
+      "writer_model": "gpt-6"
+    }
+  ],
+  "checks": [
+    "python3 tools/check_native.py \"Paused\" --below-title -> 2 frames and 1 layouts match, and every planted difference is caught. python3 ../SDK/tools/app_build.py . -> Ran 45 tests in 795.484s, OK"
+  ],
+  "completion": {
+    "report": "docs/reviews/01-minesweeper/D01-T01-s16.md",
+    "verdict": "complete",
+    "candidate": "96d91af1df82a069f7f3d4a3dbe8a1386aabca38",
+    "reviewer": "astra",
+    "model": "gpt-6.3-astra",
+    "filed": [],
+    "writer_model": "gpt-6"
+  },
+  "rounds_spent": 1,
+  "round_cap": 33,
+  "plan": {
+    "report": "docs/reviews/01-minesweeper/D01-T01-s16.md",
+    "candidate": "8392744ec9b93511e15cc069162d955b802df3e4",
+    "reviewer": "astra",
+    "model": "gpt-6.3-astra",
+    "effort": "medium",
+    "lenses": [
+      "plan"
+    ],
+    "writer_model": "gpt-6"
+  },
+  "schedule_sha": "8392744ec9b93511e15cc069162d955b802df3e4",
+  "schedule": {
+    "policy": "three-pass",
+    "pass_cap": 33,
+    "blocking": [
+      "P1",
+      "P2"
+    ],
+    "finding_classes": true,
+    "recurrence_cap": 3,
+    "replan_cap": 2,
+    "threat_model": true,
+    "plan": {
+      "effort": "medium",
+      "lenses": [
+        "plan"
+      ]
+    },
+    "rounds": [
+      {
+        "effort": "medium",
+        "lenses": [
+          "adversarial",
+          "integration",
+          "source-defect",
+          "consistency",
+          "quality",
+          "optimization",
+          "design"
+        ]
+      }
+    ],
+    "completion": {
+      "effort": "low",
+      "lenses": [
+        "plan-delivery",
+        "record"
+      ]
+    },
+    "reconciliation": {
+      "effort": "low",
+      "lenses": [
+        "adversarial",
+        "integration",
+        "plan-delivery",
+        "record"
+      ]
+    },
+    "lenses": {
+      "thread-safety": "Which state is reached from two threads (UI, worker, callback, timer) without one lock or atomic owning it, and which lock order, wait, cancellation or teardown can deadlock or run after its owner is gone?",
+      "memory-safety": "Which pointer, reference, view, handle or iterator can outlive what it refers to, and which size, index or cast is trusted unchecked?"
+    }
+  },
+  "passes_spent": 3,
+  "pass_cap": 33,
+  "writer_model": "gpt-6",
+  "reconciliations": []
+}

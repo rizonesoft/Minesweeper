@@ -41,7 +41,7 @@ Sections: 19 | Checklist items: 111
 | [x]    | D01 T01 §13 | Playing by pointer, touch and keyboard      | display-session                 | 7     |
 | [x]    | D01 T01 §14 | Result under the board                      | display-session                 | 4     |
 | [ ]    | D01 T01 §15 | Level and More menus                        | display-session, menus, dialog  | 6     |
-| [ ]    | D01 T01 §16 | Pause                                       | display-session, pause-events   | 4     |
+| [x]    | D01 T01 §16 | Pause                                       | display-session, pause-events   | 4     |
 | [ ]    | D01 T01 §17 | Custom board                                | display-session, dialog, number | 6     |
 | [ ]    | D01 T01 §18 | Practice in the window                      | display-session                 | 7     |
 | [ ]    | D01 T01 §19 | Statistics and help                         | display-session, dialog         | 5     |
@@ -69,6 +69,6 @@ Sections: 1 | Checklist items: 3
 | ------ | ----------- | ------------------- | -------- | ----- |
 | [ ]    | D01 T01 §28 | The operator's look | operator | 3     |
 
-Progress: 13/28 verified sections, 4 ready to run now.
+Progress: 14/28 verified sections, 3 ready to run now.
 
-Checklist: 84/165 items completed (includes Commit items).
+Checklist: 85/165 items completed (includes Commit items).

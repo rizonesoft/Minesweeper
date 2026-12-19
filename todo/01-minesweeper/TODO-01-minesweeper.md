@@ -47,7 +47,7 @@ title: "TODO-01 -- Minesweeper"
 | 13 | §13 | Playing by pointer, touch and keyboard | §11, §12 | [x] |
 | 14 | §14 | Result under the board | §13, §6 | [x] |
 | 15 | §15 | Level and More menus | §11 | [ ] |
-| 16 | §16 | Pause | §13 | [ ] |
+| 16 | §16 | Pause | §13 | [x] |
 | 17 | §17 | Custom board | §15, §4 | [ ] |
 | 18 | §18 | Practice in the window | §5, §15, §14 | [ ] |
 | 19 | §19 | Statistics and help | §6, §15 | [ ] |
@@ -606,9 +606,12 @@ SDK ced4706 adopted in 5a1b11e. Use IM_WINDOW_MINIMIZED_CHANGED and IM_SESSION_L
 - [x] Hide the board and stop the clock with the button and P in `src/pause.c`. Done when: the state Paused passes and no square can be read from the frame or by a screen reader. Cheaper substitute: a dimmed board.
 - [x] Pause in `src/pause.c` when the window is minimised or the session locks. Done when: the time is the same after ten minutes away. Cheaper substitute: running on.
 - [x] Go on with Resume, P or a click on the toolbar Pause button in `src/pause.c`. Done when: the time goes on from where it stopped to the tenth of a second. Cheaper substitute: a new second.
-- [ ] Commit: `window: pause`
+- [x] Commit: `window: pause`
 
 **Test checkpoint:** `python3 tools/check_native.py "Paused" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
+
+> **Verified:** 2026-12-19 | §16 | 96d91af1df82a069f7f3d4a3dbe8a1386aabca38
+> **Review:** `docs/reviews/d01-t01-s16.json`
 
 ## 17. Custom board
 
