@@ -52,7 +52,7 @@ title: "TODO-01 -- Minesweeper"
 | 18 | §18 | Practice in the window | §5, §15, §14 | [ ] |
 | 19 | §19 | Statistics and help | §6, §15 | [ ] |
 | 20 | §20 | Settings | §6, §15, §8 | [ ] |
-| 21 | §21 | The game that waits | §6, §14 | [ ] |
+| 21 | §21 | The game that waits | §6, §14 | [x] |
 | 22 | §22 | Sounds | §20 | [ ] |
 | 23 | §23 | Motion | §11, §12, §20 | [ ] |
 | 24 | §24 | Large boards, zoom and maximise | §12, §17, §21 | [ ] |
@@ -767,9 +767,12 @@ SDK ced4706 adopted in 5a1b11e. Use im_window_get_placement, im_window_set_place
 - [x] Come back paused when a game was running. Done when: the clock does not run before the player does. Cheaper substitute: running at once.
 - [x] Start a new player at Easy and Ready. Done when: no demo board and no demo time is ever there. Cheaper substitute: the fixture.
 - [x] Bring the window back inside a screen that is still there. Done when: a removed monitor never hides it. Cheaper substitute: the old place.
-- [ ] Commit: `window: the game that waits`
+- [x] Commit: `window: the game that waits`
 
 **Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
+
+> **Verified:** 2026-12-20 | §21 | 5ae120fd179722c217b99963b9ce3796e4125690
+> **Review:** `docs/reviews/d01-t01-s21.json`
 
 ## 22. Sounds
 
