@@ -134,7 +134,7 @@ void play_up(View *v, const im_event *event, Control over, int tile) {
     if (!v->cancelled && over == v->held && (over != GRID || tile == v->tile_held)) {
         uint32_t elapsed = event->timestamp_ms-v->contact_time;
         bool held = v->hold_due && (v->contact_time && event->timestamp_ms ?
-                    elapsed >= HOLD_MS && elapsed < 0x80000000u : v->now >= v->hold_due);
+                    elapsed >= HOLD_MS && elapsed <= INT32_MAX : v->now >= v->hold_due);
         remember = over == GRID && tile >= 0 && event->pointer_kind == IM_POINTER_KIND_MOUSE &&
                    v->gesture != CHORD && v->game.cells[tile].open;
         act(v,over,tile,held ? MARK : v->gesture);
