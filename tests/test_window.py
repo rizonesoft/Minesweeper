@@ -13,12 +13,15 @@ ROOT = Path(__file__).resolve().parents[1]
 def windows_runner():
     # The SDK build and Windows proof both supply the pinned tools directory.
     tools = Path(os.environ["IMPOSSIBLE_SDK_DIR"]) / "tools"
+    previous = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
     sys.path.insert(0, str(tools))
     try:
         import private_desktop
         return private_desktop
     finally:
         sys.path.pop(0)
+        sys.dont_write_bytecode = previous
 
 
 class Window(unittest.TestCase):
@@ -57,13 +60,13 @@ class Window(unittest.TestCase):
     def test_launch_and_capture(self):
         build = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve()
         if os.name == "nt":
-            command = [sys.executable, __file__, str(build)]
+            command = [sys.executable, "-B", __file__, str(build)]
         else:
             def windows(path):
                 return subprocess.check_output(["wslpath", "-w", path], text=True).strip()
             python = os.environ.get("WINDOWS_PYTHON") or shutil.which("python.exe")
             launcher = [python] if python else [shutil.which("py.exe") or "/mnt/c/Windows/py.exe", "-3"]
-            command = [*launcher, windows(Path(__file__).resolve()), windows(build)]
+            command = [*launcher, "-B", windows(Path(__file__).resolve()), windows(build)]
         # Run the observer and the game together so EnumWindows sees the game.
         runner = windows_runner()
         tools = Path(runner.__file__).parent
