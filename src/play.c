@@ -25,7 +25,7 @@ static void restart(View *v) {
     play_cancel(v);
     v->held = v->hover = NO_CONTROL;
     v->tile_held = v->tile_hover = -1;
-    if (v->focus == AGAIN || v->focus == REVERSE) v->focus = GRID;
+    if (v->focus == AGAIN || v->focus == REVERSE || v->focus == RESUME) v->focus = GRID;
     v->tile_focus = v->message = 0;
     memset(v->tile_hint,0,sizeof v->tile_hint);
     view_layout(v);
@@ -34,6 +34,11 @@ static void restart(View *v) {
 static void act(View *v, Control control, int tile, Move move) {
     Game *g = &v->game;
     if (control == NEW_GAME || control == AGAIN) { restart(v); return; }
+    if (control == PAUSE || control == RESUME) {
+        view_pause(v,control == PAUSE && !g->board.paused);
+        return;
+    }
+    if (g->board.paused) return;
     if (control == REVERSE && game_undo(g,v->now)) { v->focus = GRID; return; }
     if (control == FLAGS) { v->flag_mode = !v->flag_mode; return; }
     if (control != GRID || tile < 0 || tile >= g->board.count || g->board.paused ||
@@ -46,7 +51,7 @@ static void act(View *v, Control control, int tile, Move move) {
            board dialog. All other refusals leave Ready available for retry. */
         if (game_first(g,&v->maker,&v->offer,tile,v->seed,MAKE_LIMIT,v->now) != MADE) return;
         /* The player cannot move while the solver proves the first deal. */
-        v->now = (uint64_t)im_clock_monotonic_ns()/1000000;
+        v->now = (uint64_t)v->clock_ns()/1000000;
         if (g->board.state == PLAYING) g->board.resumed = v->now;
     } else if (!game_move(g,tile,move,v->now)) return;
     game_decline(&v->offer);
@@ -93,6 +98,11 @@ bool play_key(View *v, const im_event *event) {
     bool repeat = event->key_repeat || v->key_down[k];
     v->key_down[k] = true;
     if (event->mods & (IM_MOD_CTRL|IM_MOD_ALT)) return false;
+    if (k == 'P') {
+        if (repeat || event->mods || !view_pause(v,!v->game.board.paused)) return false;
+        v->keyboard = true;
+        return true;
+    }
     if (k == F2) {
         if (!repeat) { restart(v); v->keyboard = true; }
         return true;
@@ -103,13 +113,13 @@ bool play_key(View *v, const im_event *event) {
         v->keyboard = true;
         return true;
     }
-    if (k == 'F') {
+    if (k == 'F' && !v->game.board.paused) {
         if (!repeat) act(v,v->focus == GRID ? GRID : FLAGS,v->tile_focus,MARK);
         v->keyboard = true;
         return true;
     }
     if ((k != SPACE && k != ENTER) || (v->focus != FLAGS && v->focus != GRID && v->focus != NEW_GAME &&
-        v->focus != AGAIN && v->focus != REVERSE)) return false;
+        v->focus != AGAIN && v->focus != REVERSE && v->focus != PAUSE && v->focus != RESUME)) return false;
     if (!repeat) {
         v->action_key = k;
         v->keyboard = true;

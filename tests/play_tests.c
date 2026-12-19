@@ -554,6 +554,97 @@ static int result_pixels(void) {
     return 0;
 }
 
+static uint64_t milliseconds;
+static int64_t clock_sample(void) { return milliseconds*1000000; }
+
+static void activate(Control id) {
+    Element *e = control(id);
+    button((e->x+e->width/2)/IM_ONE,(e->y+e->height/2)/IM_ONE-32);
+}
+
+static int paused_game(void) {
+    static uint32_t hidden[450*710];
+    press(113);
+    Control focus = v.focus;
+    press('P');
+    Board *b = &v.game.board;
+    CHECK(!b->paused && v.focus == focus && b->state == READY);
+    v.clock_ns = clock_sample;
+    milliseconds = 1000000;
+    click(0,0,10);
+    CHECK(b->state == PLAYING && !draw() && v.cache);
+    uint64_t revision = v.game.revision;
+    uint64_t elapsed = 0;
+    v.tile_focus = 12;
+    for (int route = 0; route < 5; route++) {
+        milliseconds += 463;
+        elapsed += 463;
+        CHECK(control(PAUSE));
+        if (!route) {
+            im_event e = point(12,IM_TOUCH_DOWN,1,100);
+            CHECK(window.event(&window,&e) && v.hold_due);
+            CHECK(key('P',true));
+            key('P',true);
+            key('P',false);
+            e.kind = IM_TOUCH_UP;
+            e.timestamp_ms += 700;
+            CHECK(!window.event(&window,&e));
+        } else if (route <= 2) activate(PAUSE);
+        else {
+            for (int i = 0; i < 10 && v.focus != PAUSE; i++) press(9);
+            CHECK(v.focus == PAUSE);
+            press(route == 3 ? 13 : 32);
+        }
+        CHECK(b->paused && v.focus == RESUME && !v.held && !v.hold_due && !v.cache);
+        CHECK(b->elapsed == elapsed && !view_pause(&v,true));
+        CHECK(!control(GRID) && control(RESUME) && tile_hit(&v,38,126) < 0);
+        CHECK(!draw() && !v.tile_draws && !v.cache);
+        if (!route) {
+            CHECK(!snapshot("paused-square.png","paused-hex.png"));
+            CHECK(!draw());
+            size_t bytes = v.width*(v.height-32)*sizeof *pixels;
+            memcpy(hidden,pixels,bytes);
+            Cell saved[100];
+            memcpy(saved,v.game.cells,sizeof saved);
+            memset(v.game.cells,0,sizeof saved);
+            CHECK(!draw() && !memcmp(pixels,hidden,bytes));
+            memcpy(v.game.cells,saved,sizeof saved);
+            for (int i = 0; i < 100; i++) {
+                Tile tile = board_tile(&v,i);
+                CHECK(!tile.name && !tile.text && !tile.number && !tile.focused && !tile.hint);
+            }
+            for (int i = 0; i < 12; i++) { press(9); CHECK(v.focus != GRID); }
+            button(38,126);
+            CHECK(b->paused);
+            window.event(&window,&(im_event){.kind=IM_WINDOW_ACTIVE_CHANGED,.active=true});
+            window.event(&window,&(im_event){.kind=IM_KEY_DOWN,.key='P',.key_repeat=true});
+            key('P',false);
+            window.event(&window,&(im_event){.kind=IM_KEY_DOWN,.key='P',.mods=IM_MOD_CTRL});
+            key('P',false);
+        }
+        milliseconds += 600000;
+        CHECK(b->paused && board_elapsed(b,milliseconds) == elapsed);
+        if (!route) press('P');
+        else if (route == 1) activate(RESUME);
+        else if (route == 2) activate(PAUSE);
+        else press(route == 3 ? 32 : 13);
+        CHECK(!b->paused && v.focus == GRID && v.tile_focus == 12 && !control(RESUME));
+        CHECK(v.game.revision == revision && board_elapsed(b,milliseconds) == elapsed);
+        milliseconds += 100;
+        elapsed += 100;
+        CHECK(board_elapsed(b,milliseconds) == elapsed && !draw());
+    }
+    key(32,true);
+    press('P');
+    key(32,false);
+    CHECK(b->paused && v.game.revision == revision);
+    press(113);
+    CHECK(!b->paused && !control(RESUME) && b->state == READY && v.focus == GRID);
+    v.clock_ns = im_clock_monotonic_ns;
+    v.now = (uint64_t)v.clock_ns()/1000000;
+    return 0;
+}
+
 static int results(void) {
     Shape shape = v.game.board.shape;
     for (int test = 0; test < 8; test++) {
@@ -576,6 +667,9 @@ static int results(void) {
         im_rect prior = tile_box(&v,2,v.scale,32);
         click(loss ? 0 : 2,0,10);
         CHECK(b->state == (loss ? LOST : CLEARED) && v.focus == AGAIN && !draw());
+        uint64_t end_time = b->elapsed;
+        press('P');
+        CHECK(!b->paused && b->elapsed == end_time && v.focus == AGAIN);
         CHECK(v.height == height+v.message && tile_box(&v,2,v.scale,32).top == prior.top);
         CHECK(im_equal(v.headline,loss ? "That was a mine." : "Cleared in 00:42."));
         const char *details[] = {"That is your best Easy time.","That is your best Easy time.",
@@ -699,6 +793,7 @@ int im_main(void) {
             CHECK(!chords(route,1));
             CHECK(!last_chord(route));
         }
+        CHECK(!paused_game());
         CHECK(!results());
         CHECK(!history());
         CHECK(!draw() && !snapshot("open-square.png","open-hex.png"));

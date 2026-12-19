@@ -29,7 +29,7 @@ im_rect tile_box(const View *v, int i, im_fixed scale, int title) {
 
 int tile_hit(const View *v, int x, int y) {
     const Board *b = &v->game.board;
-    if (x < 0 || y < 0 || x >= 32767 || y >= 32767 || v->scale < IM_ONE || v->scale > PX(6) || !b->width) return -1;
+    if (b->paused || x < 0 || y < 0 || x >= 32767 || y >= 32767 || v->scale < IM_ONE || v->scale > PX(6) || !b->width) return -1;
     im_rect first = tile_box(v,0,v->scale,32);
     im_fixed cx = PX(x)+IM_ONE/2, cy = PX(y)+IM_ONE/2;
     if (cx < first.left || cy < first.top) return -1;
@@ -49,6 +49,7 @@ Tile board_tile(const View *v, int i) {
                                      MS_flag,MS_cyan,MS_TextFillColorPrimary,MS_TextFillColorSecondary};
     static const char *const digits[] = {"Empty","1","2","3","4","5","6","7","8"};
     const Board *b = &v->game.board;
+    if (b->paused) return (Tile){0};
     Tile t = {.face=board_face(b,i),.ink=colours[0],.fill=MS_t1,.name="Covered"};
     switch (t.face) {
     case DIGIT:

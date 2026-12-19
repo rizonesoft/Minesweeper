@@ -80,7 +80,7 @@ class Window(unittest.TestCase):
     def test_square_frames(self):
         exe = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve() / "window-capture.exe"
         for args in (["Ready", "Playing", "Medium", "--below-title"],
-                     ["Lost", "Cleared", "--below-title"]):
+                     ["Lost", "Cleared", "Paused", "--below-title"]):
             subprocess.run([sys.executable, ROOT / "tools/check_native.py", "--program", exe, *args], check=True)
 
     def test_launch_and_capture(self):

@@ -73,6 +73,25 @@ def missing(need, read):
     return [section for section in need["sections"] if not re.search(rf"^\| \[x\] +\| {section} +\|", plan, re.M)]
 
 
+def landed(request):
+    """A planned or acknowledged job alone does not deliver the API."""
+    try:
+        result = subprocess.run(["helio", "show", request, "--json"], cwd=ROOT, capture_output=True,
+                                text=True, check=True, timeout=3)
+        job = json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return []
+    return job.get("landed", []) if job.get("to") == "impossible/apps" else []
+
+
+def request_missing(request, commit):
+    changes = landed(request)
+    if changes and all(re.fullmatch(r"[0-9a-f]{7,40}", sha) and
+                       git("merge-base", "--is-ancestor", sha, commit) is not None for sha in changes):
+        return []
+    return [request]
+
+
 def main(arguments):
     needs = json.loads((ROOT / "tools/sdk_needs.json").read_text(encoding="utf-8"))
     pinned = arguments[:1] == ["--pinned"]
@@ -80,13 +99,11 @@ def main(arguments):
     if len(arguments) != 1 or arguments[0] not in needs:
         raise SystemExit(f"usage: sdk_ready.py [--pinned] {'|'.join(needs)}")
     need = needs[arguments[0]]
-    if pinned:
-        read = at(json.loads((ROOT / "sdk.json").read_text(encoding="utf-8"))["commit"])
-    elif "event_field" in need:
-        read = at(green_build())
+    if pinned or "event_field" in need or "request" in need:
+        sha = json.loads((ROOT / "sdk.json").read_text(encoding="utf-8"))["commit"] if pinned else green_build()
+        lacks = request_missing(need["request"], sha) if "request" in need else missing(need, at(sha))
     else:
-        read = newest()
-    lacks = missing(need, read)
+        lacks = missing(need, newest())
     print("\n".join(f"missing: {what}" for what in lacks) or "ready")
     return bool(lacks)
 

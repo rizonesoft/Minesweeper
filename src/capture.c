@@ -62,13 +62,17 @@ static void properties(im_text *s, const Style *style, im_rect r, int radius, Co
     im_add(s,"\"");
 }
 
+/* The contract includes the fixture geometry underneath the veil.
+   Collect it before pausing, independently of the live hidden view. */
+static Tile covered[960];
+
 static void board_layout(im_text *s, const View *v, im_rect board) {
     const Board *b = &v->game.board;
     im_add(s,",{\"name\":\"Game board");
     properties(s,&v->style,board,0,MS_TextFillColorPrimary,MS_COUNT);
-    im_add(s,"}");
+    im_add(s,b->paused ? ",\"covered\":true}" : "}");
     for (int i = 0; i < b->count; i++) {
-        Tile t = board_tile(v,i);
+        Tile t = b->paused ? covered[i] : board_tile(v,i);
         im_rect r = tile_box(v,i,IM_ONE,0);
         im_add(s,",{\"name\":\"Row "); number(s,i/b->width+1);
         im_add(s,", column "); number(s,i%b->width+1);
@@ -79,11 +83,11 @@ static void board_layout(im_text *s, const View *v, im_rect board) {
             im_add(s,"\",\"type\":["); position(s,tile_type(v,r));
             im_add(s,",700]");
         }
-        im_add(s,"}");
+        im_add(s,b->paused ? ",\"covered\":true}" : "}");
         if (t.face == FLAGGED || t.face == MINE || t.face == HIT || t.face == WRONG) {
             im_add(s,",{\"name\":\"symbol");
             properties(s,&v->style,tile_symbol(r),0,t.ink,MS_COUNT);
-            im_add(s,"}");
+            im_add(s,b->paused ? ",\"covered\":true}" : "}");
         }
     }
 }
@@ -103,7 +107,7 @@ static void layout(im_text *s, const View *v, const Scene *scene) {
             number(s,e->size); im_add(s,","); number(s,e->weight); im_add(s,"]");
         }
         im_add(s,"}");
-        if (e->control == GRID) board_layout(s,v,r);
+        if (e->fill == MS_base) board_layout(s,v,r);
     }
     im_add(s,"]}}");
 }
@@ -177,7 +181,10 @@ static bool capture(const Scene *scene, const char *theme, const char *folder) {
     Board *b = &v.game.board;
     v.retain = false;
     if (!deal(&v,scene)) return false;
-    b->paused = im_equal(name,"paused");
+    if (im_equal(name,"paused")) {
+        for (int i = 0; i < b->count; i++) covered[i] = board_tile(&v,i);
+        if (!view_pause(&v,true)) return false;
+    }
     /* The engine counts the first running second as 001. */
     b->elapsed = scene->seconds ? (scene->seconds-1)*1000 : 0;
     v.message = scene->message;

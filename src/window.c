@@ -120,7 +120,8 @@ void view_layout(View *v) {
     Element *wrap = box(v,"wrap",(width-v->board_width)/2,PX(BOARD_TOP),v->board_width,v->board_height,PRIMARY);
     wrap->fill = MS_base;
     wrap->radius = 8;
-    wrap->control = GRID;
+    if (b->paused) pause_layout(v,wrap);
+    else wrap->control = GRID;
     if (b->state >= CLEARED && *v->headline) result_layout(v);
     v->height = BOARD_TOP+(v->board_height+IM_ONE/2)/IM_ONE+v->message+40;
     im_fixed y = PX(BOARD_TOP+v->message)+v->board_height;
@@ -157,8 +158,8 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
         }
         im_fixed a = e->radius*scale;
         im_radii radii = {a,a,a,a};
-        if (e->control == AGAIN || e->control == REVERSE) {
-            if (e->control == AGAIN) {
+        if (e->control == AGAIN || e->control == RESUME || e->control == REVERSE) {
+            if (e->control != REVERSE) {
                 if (v->style.palette.theme == IM_CONTRAST) {
                     im_fill_argb(&s,r,radii,v->style.colour[e->fill]);
                     im_stroke_argb(&s,r,radii,e->state == IM_PRESSED ? 2*scale : scale,v->style.colour[e->ink]);
@@ -173,6 +174,8 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
                 im_stroke_argb(&s,r,radii,scale,v->style.colour[MS_ControlStrokeColorDefault]);
             }
             view_label(v,e,&s,title+1);
+        } else if (e->fill == MS_SolidBackgroundFillColorBase) {
+            im_fill_argb(&s,r,radii,v->style.colour[e->fill]);
         } else if (e->fill == MS_CardBackgroundFillColorDefault) {
             im_fill_argb(&s,r,radii,v->style.colour[e->fill]);
             im_stroke_argb(&s,r,radii,scale,v->style.colour[MS_CardStrokeColorDefault]);
@@ -185,10 +188,10 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
             r.right = ((int64_t)r.right+IM_ONE/2)/IM_ONE*IM_ONE;
             r.bottom = ((int64_t)r.bottom+IM_ONE/2)/IM_ONE*IM_ONE;
             if (!draw_symbol(v,&s,e,r)) return false;
-        } else if (e->control == GRID) {
+        } else if (e->fill == MS_base) {
             im_fill_argb(&s,r,radii,v->style.colour[e->fill]);
             im_stroke_argb(&s,r,radii,scale,v->style.colour[MS_line]);
-            if (!board_draw(v,&s,title,active)) return false;
+            if (!v->game.board.paused && !board_draw(v,&s,title,active)) return false;
             continue;
         } else if (e->control == NEW_GAME) {
             im_fixed radius = PX(e->radius);
@@ -275,7 +278,7 @@ static Control hit(View *v, int x, int y) {
 static bool dispatch(im_window *window, const im_event *event) {
     View *v = window->user;
     if (event->kind != IM_POINTER_MOVE && event->kind != IM_TOUCH_MOVE)
-        v->now = (uint64_t)im_clock_monotonic_ns()/1000000;
+        v->now = (uint64_t)v->clock_ns()/1000000;
     if (event->kind == IM_THEME_CHANGED) return true;
     if (event->kind == IM_DPI_CHANGED || event->kind == IM_WINDOW_FOCUS_LOST ||
         (event->kind == IM_WINDOW_ACTIVE_CHANGED && !event->active)) {
@@ -413,14 +416,14 @@ bool view_event(im_window *window, const im_event *event) {
 
 void view_tick(im_window *window) {
     View *v = window->user;
-    v->now = (uint64_t)im_clock_monotonic_ns()/1000000;
+    v->now = (uint64_t)v->clock_ns()/1000000;
     play_hold(v);
     if (!im_window_invalidate(window,0,0,32767,32767)) v->failed = window->failed = true;
 }
 
 void view_paint(im_window *window, im_canvas *canvas) {
     View *v = window->user;
-    v->now = (uint64_t)im_clock_monotonic_ns()/1000000;
+    v->now = (uint64_t)v->clock_ns()/1000000;
     im_appearance system;
     im_appearance_read_window(window,&system);
     style_update(&v->style,&system,FOLLOW_SYSTEM);
@@ -441,6 +444,7 @@ void view_paint(im_window *window, im_canvas *canvas) {
 
 bool view_init(View *v, im_window *window, int level, Shape shape, bool practice) {
     if (!faces_init(&v->faces) || !game_ready(&v->game,board_level((Difficulty)level),level,shape,practice)) return false;
+    v->clock_ns = im_clock_monotonic_ns;
     v->scale = IM_ONE;
     v->game.settings = (Settings){.questions=1,.timer=1,.animations=1};
     v->tile_hover = v->tile_held = -1;

@@ -583,8 +583,11 @@ The clock stops and the board cannot be studied.
 
 Exercise both shapes in `tests/play_tests.c` through view_event and a deterministic clock. Verify a ten-minute pause and 100 ms after each resume, identical pixels and inaccessible cell semantics across different boards, no stale actions, and reset from pause. Run the normal SDK suite and the native checkpoint. §25 owns platform screen reader publication, which must use the hidden cell state. SDK request 1797675071877873-5a64db owns event delivery for minimization and session locking. Require the actual SDK events before checking the automatic pause item. Do not lock the operator's session.
 
+**Plan review:** Resume through the toolbar, P or Resume only. Reject background clicks and isolate the release. Tab must skip the hidden grid. Test Space and Enter on both controls, key repeats, pointer cancellation, refusal outside Playing and idempotent automatic pause. Share the production clock across input, paint and timer. Record covered fixture geometry separately from live semantics. §21 owns crash recovery and saving the frozen clock even without a move.
+
 **Phase:** 2
-**Needs:** display-session
+**Needs:** display-session, pause-events
+**Parked 2026-12-19:** Request 1797675071877873-5a64db asks Impossible SDK for minimise and session lock events even for an inactive window. Pin a successful build containing both, use view_pause with true for each event, and verify delivery and repeated notifications without automatic resume. Complete the independent round and completion review after the integrated tests.
 **Surface:** yes
 **Fidelity:** `design/SPEC.md` "Messages" and "Acceptance", `design/frames/`, `design/layout.json`.
 **Job:** leave the game and lose nothing.
@@ -597,9 +600,9 @@ Exercise both shapes in `tests/play_tests.c` through view_event and a determinis
 1. Write `src/pause.c`. Done when: the state passes.
 2. Leave the window. Done when: it pauses by itself.
 
-- [ ] Hide the board and stop the clock with the button and P in `src/pause.c`. Done when: the state Paused passes and no square can be read from the frame or by a screen reader. Cheaper substitute: a dimmed board.
+- [x] Hide the board and stop the clock with the button and P in `src/pause.c`. Done when: the state Paused passes and no square can be read from the frame or by a screen reader. Cheaper substitute: a dimmed board.
 - [ ] Pause in `src/pause.c` when the window is minimised or the session locks. Done when: the time is the same after ten minutes away. Cheaper substitute: running on.
-- [ ] Go on with Resume, P or a click in `src/pause.c`. Done when: the time goes on from where it stopped to the tenth of a second. Cheaper substitute: a new second.
+- [x] Go on with Resume, P or a click in `src/pause.c`. Done when: the time goes on from where it stopped to the tenth of a second. Cheaper substitute: a new second.
 - [ ] Commit: `window: pause`
 
 **Test checkpoint:** `python3 tools/check_native.py "Paused" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
@@ -715,6 +718,8 @@ Each setting acts at once and is kept.
 **Test checkpoint:** `python3 tools/check_native.py "Settings" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
 
 ## 21. The game that waits
+
+**Pause persistence from §16:** Save the frozen elapsed milliseconds on pause even without a new board move. Reopen paused with the exact time. Exercise process termination, interrupted replacement, disk full and retry while preserving the last valid save.
 
 **Result restoration from §14:** Preserve whether a win set a new best in the saved game and reconstruct its result on reload. Round-trip first, improved, tied and slower wins and check the exact wording, without double-counting a game.
 
@@ -908,6 +913,8 @@ What a person downloads, proved over time.
 **Test checkpoint:** `python3 ../SDK/tools/prove.py .`, `python3 tools/soak.py` and `python3 tools/package.py` exit 0 on one commit.
 
 ## 28. The operator's look
+
+**Design decisions from §16:** The inspection proposes a Resume symbol or selected Pause state, dimming flag mode during pause and tinting the plain cover with a hairline border. The approved reference shows the existing controls and solid surface. Changing them requires approval and updated reference frames and layout.
 
 **Design decisions from §9:** The approved frames remain authoritative. At the operator's look, compare a Resume cue while paused, disabling Flag after play, a distinct loss treatment, a pressed Hint and available Undo in practice, and an explicit practice label in the heading. Reversing any of these appearance choices requires approval and refreshing the affected frames and layouts. See the §9 self-review.
 

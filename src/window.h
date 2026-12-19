@@ -8,7 +8,7 @@
 
 #define PX(x) ((x)*IM_ONE)
 
-typedef enum { NO_CONTROL, LEVEL, BACK, HINT, FLAGS, PAUSE, MORE, NEW_GAME, GRID, AGAIN, REVERSE } Control;
+typedef enum { NO_CONTROL, LEVEL, BACK, HINT, FLAGS, PAUSE, MORE, NEW_GAME, GRID, AGAIN, REVERSE, RESUME } Control;
 typedef struct {
     const char *name;
     im_fixed x, y, width, height;
@@ -46,6 +46,7 @@ typedef struct {
     uint32_t pointer_id;
     im_pointer_kind pointer_kind;
     bool keyboard, failed;
+    int64_t (*clock_ns)(void);
     uint64_t now;
     char flags[8], seconds[8];
     char headline[32], detail[96], lines[3][96];
@@ -69,3 +70,6 @@ im_fixed view_label(View *v, const Element *e, im_surface *s, int title);
 void result_show(View *v, unsigned previous);
 void result_layout(View *v);
 void result_draw_text(View *v, Element *e, im_surface *s, int title);
+Element *view_action(View *v, Control id, const char *text, im_fixed right, im_fixed y);
+bool view_pause(View *v, bool pause);
+void pause_layout(View *v, const Element *board);

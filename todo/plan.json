@@ -32,7 +32,8 @@
     "optics",
     "pointer-leave",
     "mouse-buttons",
-    "key-repeat"
+    "key-repeat",
+    "pause-events"
   ],
   "probes": {
     "windows-host": [
@@ -114,6 +115,11 @@
       "python3",
       "tools/sdk_ready.py",
       "key-repeat"
+    ],
+    "pause-events": [
+      "python3",
+      "tools/sdk_ready.py",
+      "pause-events"
     ]
   }
 }

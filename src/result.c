@@ -85,8 +85,8 @@ void result_draw_text(View *v, Element *e, im_surface *s, int title) {
     }
 }
 
-static im_fixed action(View *v, Control id, const char *text, im_fixed right, im_fixed y) {
-    bool primary = id == AGAIN;
+Element *view_action(View *v, Control id, const char *text, im_fixed right, im_fixed y) {
+    bool primary = id == AGAIN || id == RESUME;
     Element *e = view_text(v,text,0,y,32,14,primary ? 600 : 400,primary ? MS_primaryText : MS_TextFillColorPrimary);
     e->control = id;
     e->radius = 4;
@@ -99,7 +99,7 @@ static im_fixed action(View *v, Control id, const char *text, im_fixed right, im
     e->inset = PX(12);
     e->width += PX(24);
     e->x = right-e->width;
-    return e->x-PX(8);
+    return e;
 }
 
 void result_layout(View *v) {
@@ -121,6 +121,6 @@ void result_layout(View *v) {
     v->message = 74+20*v->line_count;
     card->height = PX(v->message-10);
     im_fixed button_y = y+card->height-PX(44);
-    im_fixed right = action(v,AGAIN,"New game",PX(v->width-28),button_y);
-    if (v->game.practice && v->game.entries) action(v,REVERSE,"Undo",right,button_y);
+    Element *next = view_action(v,AGAIN,"New game",PX(v->width-28),button_y);
+    if (v->game.practice && v->game.entries) view_action(v,REVERSE,"Undo",next->x-PX(8),button_y);
 }
