@@ -7,7 +7,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import unittest
 
@@ -37,19 +36,19 @@ class Storage(unittest.TestCase):
             self.windows(Path(out) / "storage-faults.exe")
 
     def windows(self, exe):
-        if os.name == "nt":
-            command = [sys.executable, __file__, str(exe)]
-        else:
-            def windows(path):
-                return subprocess.check_output(["wslpath", "-w", path], text=True).strip()
-            python = os.environ.get("WINDOWS_PYTHON") or shutil.which("python.exe")
-            launcher = [python] if python else [shutil.which("py.exe") or "/mnt/c/Windows/py.exe", "-3"]
-            command = [*launcher, windows(Path(__file__).resolve()), windows(exe)]
-        with subprocess.Popen(command, stdin=subprocess.PIPE) as child:
-            try:
-                self.assertEqual(child.wait(timeout=150), 0)
-            finally:
-                child.stdin.close()
+        tools = Path(os.environ["IMPOSSIBLE_SDK_DIR"]) / "tools"
+        previous = sys.dont_write_bytecode
+        sys.dont_write_bytecode = True
+        sys.path.insert(0, str(tools))
+        try:
+            import windows_capture
+        finally:
+            sys.path.pop(0)
+            sys.dont_write_bytecode = previous
+        launcher = [sys.executable] if os.name == "nt" else windows_capture.find_windows_python()
+        script = windows_capture.to_windows_path(Path(__file__).resolve())
+        windows_capture.run_windows_capture(launcher[0], [*launcher[1:], "-B", script,
+                                            windows_capture.to_windows_path(exe)], timeout=150)
 
     def exercise(self, exe, folder):
         path = folder / "Minesweeper/game.bin"
@@ -190,10 +189,6 @@ class Storage(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, str(ROOT / "tools"))
-    from windows_capture import own_job, watch_parent
-    own_job()
-    threading.Thread(target=watch_parent, daemon=True).start()
     with tempfile.TemporaryDirectory() as directory:
         os.environ["LOCALAPPDATA"] = directory
         if Path(sys.argv[1]).name == "storage-faults.exe":

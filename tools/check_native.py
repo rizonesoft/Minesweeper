@@ -8,8 +8,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -21,46 +19,36 @@ from design import check_design as design
 TIMEOUT = 30
 
 
-def run_tree(command, timeout):
-    with subprocess.Popen(command, start_new_session=True) as process:
-        try:
-            status = process.wait(timeout)
-        finally:
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-        if status:
-            raise subprocess.CalledProcessError(status, command)
-
-
-def windows_capture(program, state, theme, folder):
-    def windows(path):
-        return subprocess.check_output(["wslpath", "-w", path], text=True).strip()
-
-    python = os.environ.get("WINDOWS_PYTHON") or shutil.which("python.exe")
-    launcher = [python] if python else [shutil.which("py.exe") or "/mnt/c/Windows/py.exe", "-3"]
-    helper = Path(__file__).with_name("windows_capture.py")
-    command = [*launcher, windows(helper), str(TIMEOUT), windows(program),
-               "--design-state", state, "--theme", theme, "--out", windows(folder)]
-    # EOF on the private pipe tells the Windows job owner that WSL went away.
-    with subprocess.Popen(command, stdin=subprocess.PIPE) as process:
-        try:
-            code = process.wait()
-        finally:
-            process.stdin.close()
-        if code == 124:
-            raise subprocess.TimeoutExpired(program, TIMEOUT)
-        if code:
-            raise subprocess.CalledProcessError(code, command)
+def capture_tools():
+    # app_build and prove set the SDK directory. A standalone comparison
+    # uses the SDK from the same CMake build as the default executable.
+    sdk = os.environ.get("IMPOSSIBLE_SDK_DIR")
+    if not sdk:
+        cache = ROOT / "build/linux/CMakeCache.txt"
+        if cache.is_file():
+            sdk = next((line.split("=", 1)[1] for line in cache.read_text().splitlines()
+                        if line.startswith("IMPOSSIBLE_SDK_DIR:")), None)
+    if not sdk or not (Path(sdk) / "tools/windows_capture.py").is_file():
+        raise FileNotFoundError("Build with the pinned SDK or set IMPOSSIBLE_SDK_DIR")
+    previous = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(Path(sdk) / "tools"))
+    try:
+        import windows_capture
+        return windows_capture
+    finally:
+        sys.path.pop(0)
+        sys.dont_write_bytecode = previous
 
 
 def capture(program, state, theme, folder):
+    tools = capture_tools()
+    options = ["--design-state", state, "--theme", theme]
     if program.suffix.lower() == ".exe":
-        windows_capture(program, state, theme, folder)
+        tools.run_windows_capture(program, options, out_dir=folder, timeout=TIMEOUT)
     else:
         command = [sys.executable, program] if program.suffix == ".py" else [program]
-        run_tree([*command, "--design-state", state, "--theme", theme, "--out", folder], TIMEOUT)
+        tools.run_tree([*command, *options, "--out", folder], timeout=TIMEOUT)
     key = f"{state}-{theme}"
     frame = folder / f"{key}.png"
     with frame.open("rb") as stream:

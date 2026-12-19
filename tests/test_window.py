@@ -138,7 +138,10 @@ class Window(unittest.TestCase):
                     self.assertTrue(windows)
                     self.assertEqual(user.WaitForInputIdle(w.HANDLE(app._handle), 5000), 0)
                     handle = w.HWND(windows[0])
-                    self.assertTrue(user.SendMessageTimeoutW(handle, 0, 0, 0, 2, 5000, None))
+                    # Input idle can precede the first paint. The SDK requires a
+                    # painted frame even when we close immediately after a key.
+                    self.assertTrue(user.InvalidateRect(handle, None, False))
+                    self.assertTrue(user.SendMessageTimeoutW(handle, 0x000F, 0, 0, 2, 5000, None))
 
                     def post(message, key=0):
                         self.assertTrue(user.PostMessageW(handle, message, key, 0))
@@ -324,12 +327,13 @@ child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(15)'])
 pathlib.Path('pids').write_text(f'{os.getpid()} {child.pid}')
 time.sleep(15)
 """
-        with subprocess.Popen([sys.executable, ROOT / "tools/windows_capture.py", "2",
-                               sys.executable, "-c", fixture], cwd=folder, stdin=subprocess.PIPE) as helper:
-            try:
-                self.assertEqual(helper.wait(timeout=10), 124)
-            finally:
-                helper.stdin.close()
+        import windows_capture
+        with self.assertRaises(subprocess.TimeoutExpired):
+            windows_capture.run_tree([sys.executable, "-c", fixture], cwd=folder, timeout=2)
+        for code in (124, 256):
+            result = windows_capture.run_tree([sys.executable, "-c", f"raise SystemExit({code})"],
+                                              cwd=folder, timeout=5, check=False)
+            self.assertEqual(result.returncode, code)
         pids = (folder / "pids").read_text().split()
         self.assertEqual(len(pids), 2)
         for pid in pids:
@@ -414,8 +418,8 @@ time.sleep(15)
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, sys.argv[2])
     if "--expect-private" in sys.argv or os.environ.get("IMPOSSIBLE_PRIVATE_DESKTOP_ACTIVE") == "1":
-        sys.path.insert(0, sys.argv[2])
         import private_desktop
         desktop = private_desktop.current_desktop_name()
         active = private_desktop.input_desktop_name()
