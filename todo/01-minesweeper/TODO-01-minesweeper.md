@@ -45,7 +45,7 @@ title: "TODO-01 -- Minesweeper"
 | 11 | §11 | Square board | §9 | [x] |
 | 12 | §12 | Hexagon board | §11, §3 | [x] |
 | 13 | §13 | Playing by pointer, touch and keyboard | §11, §12 | [x] |
-| 14 | §14 | Result under the board | §13, §6 | [ ] |
+| 14 | §14 | Result under the board | §13, §6 | [x] |
 | 15 | §15 | Level and More menus | §11 | [ ] |
 | 16 | §16 | Pause | §13 | [ ] |
 | 17 | §17 | Custom board | §15, §4 | [ ] |
@@ -539,9 +539,12 @@ The end of a game is told without covering the board.
 - [x] Show time and best time after a win in `src/result.c`. Done when: a first win, a better one, a worse one and a practice win each have the contract's words. Cheaper substitute: one sentence.
 - [x] Show what practice offers after a loss in `src/result.c`. Done when: the state Lost passes and practice offers Undo. Cheaper substitute: a red banner.
 - [x] Give New game the focus in `src/result.c`. Done when: Enter starts the next game. Cheaper substitute: a click.
-- [ ] Commit: `window: the result`
+- [x] Commit: `window: the result`
 
 **Test checkpoint:** `python3 tools/check_native.py "Lost" "Cleared" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
+
+> **Verified:** 2026-12-19 | §14 | 56096db1291528a6ab6e3f16cb411e5884fdbf17
+> **Review:** `docs/reviews/d01-t01-s14.json`
 
 ## 15. Level and More menus
 
