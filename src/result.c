@@ -1,43 +1,44 @@
 #include "board_view.h"
 #include <impossible/text.h>
 
-static void clock_text(im_text *s, unsigned seconds) {
-    im_add_number(s,seconds/60,2);
-    im_add(s,":");
-    im_add_number(s,seconds%60,2);
-    im_add(s,".");
+/* All clocks are 00:01 through 16:39. Fill the final mm:ss. in place
+   so showing the result never needs a heap allocation. */
+static void timed(char *out, const char *text, unsigned seconds) {
+    size_t length = im_length(text);
+    memcpy(out,text,length+1);
+    char *digits = out+length-6;
+    digits[0] = '0'+seconds/600;
+    digits[1] = '0'+seconds/60%10;
+    digits[3] = '0'+seconds%60/10;
+    digits[4] = '0'+seconds%10;
 }
 
 void result_show(View *v, unsigned previous) {
-    static const char *const levels[] = {"Easy","Medium","Hard"};
+    static const char *const records[] = {
+        "That is your best Easy time.","That is your best Medium time.","That is your best Hard time."
+    };
+    static const char *const best[] = {
+        "Your best Easy time is 00:00.","Your best Medium time is 00:00.","Your best Hard time is 00:00."
+    };
     Game *g = &v->game;
-    im_text head = {0}, detail = {0};
+    const char *detail = "";
     if (g->board.state == LOST) {
-        im_add(&head,"That was a mine.");
-        im_add(&detail,g->practice ? "Undo takes the move back." :
-               "Every board can be solved by reasoning. Practice mode shows you how.");
+        memcpy(v->headline,"That was a mine.",sizeof "That was a mine.");
+        detail = g->practice ? "Undo takes the move back." :
+                 "Every board can be solved by reasoning. Practice mode shows you how.";
     } else {
         unsigned seconds = board_seconds(&g->board,v->now);
-        im_add(&head,"Cleared in ");
-        clock_text(&head,seconds);
-        if (g->practice) im_add(&detail,"Practice games are not counted.");
+        timed(v->headline,"Cleared in 00:00.",seconds);
+        if (g->practice) detail = "Practice games are not counted.";
         else if (g->level != CUSTOM) {
-            bool record = !previous || seconds < previous;
-            im_add(&detail,record ? "That is your best " : "Your best ");
-            im_add(&detail,levels[g->level]);
-            im_add(&detail,record ? " time." : " time is ");
-            if (!record) clock_text(&detail,previous);
+            if (!previous || seconds < previous) detail = records[g->level];
+            else {
+                timed(v->detail,best[g->level],previous);
+                detail = NULL;
+            }
         }
     }
-    if (head.failed || detail.failed || head.length >= sizeof v->headline || detail.length >= sizeof v->detail)
-        v->failed = true;
-    else {
-        memcpy(v->headline,head.data,head.length+1);
-        v->detail[0] = 0;
-        if (detail.length) memcpy(v->detail,detail.data,detail.length+1);
-    }
-    im_text_free(&head);
-    im_text_free(&detail);
+    if (detail) memcpy(v->detail,detail,im_length(detail)+1);
     v->focus = AGAIN;
     v->hover = NO_CONTROL;
     v->tile_hover = -1;
@@ -91,6 +92,10 @@ static im_fixed action(View *v, Control id, const char *text, im_fixed right, im
     e->radius = 4;
     e->state = v->pressed == id ? IM_PRESSED : v->hover == id ? IM_HOVER : IM_REST;
     e->fill = primary ? MS_primaryTop : MS_ControlFillColorDefault;
+    if (primary && v->style.palette.theme == IM_CONTRAST && e->state != IM_REST) {
+        e->fill = MS_hit;
+        e->ink = MS_hitText;
+    }
     e->inset = PX(12);
     e->width += PX(24);
     e->x = right-e->width;

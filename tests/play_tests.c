@@ -508,6 +508,52 @@ static Element *control(Control id) {
     return NULL;
 }
 
+static int result_pixels(void) {
+    int original = v.width;
+    im_canvas narrow = {.pixels=pixels,.scale=1,.width=360,.height=v.height-32};
+    v.growth = v.message;
+    CHECK(view_draw(&v,&narrow,true,false,32));
+    CHECK(v.line_count >= 2);
+    const char *part = v.detail;
+    for (int i = 0; i < v.line_count; i++) {
+        for (const char *p = v.lines[i]; *p; p++) CHECK(*p == *part++);
+        if (*part) CHECK(*part++ == ' ');
+        int y = (control(AGAIN)->y/IM_ONE)-32-8-(v.line_count-i)*20;
+        int ink = 0;
+        for (int j = y+3; j < y+18; j++) for (int x = 28; x < 332; x++)
+            ink += pixels[j*360+x] != pixels[j*360+24];
+        CHECK(ink > 10);
+    }
+    CHECK(!*part);
+    narrow.height -= v.message;
+    CHECK(view_draw(&v,&narrow,true,false,32) && !v.growth);
+    v.width = original;
+    Style old = v.style;
+    im_appearance high = {0};
+    high.palette.theme = IM_CONTRAST;
+    high.palette.slot[IM_SLOT_COLOR_BUTTON_FACE] = 0xff141414;
+    high.palette.slot[IM_SLOT_COLOR_BUTTON_TEXT] = 0xffefefef;
+    high.palette.slot[IM_SLOT_COLOR_HIGHLIGHT] = 0xff112233;
+    high.palette.slot[IM_SLOT_COLOR_HIGHLIGHT_TEXT] = 0xffeeddbb;
+    style_update(&v.style,&high,FOLLOW_SYSTEM);
+    v.hover = AGAIN;
+    for (int pressed = 0; pressed < 2; pressed++) {
+        v.pressed = pressed ? AGAIN : NO_CONTROL;
+        CHECK(!draw());
+        Element *e = control(AGAIN);
+        int x = e->x/IM_ONE+6, y = e->y/IM_ONE-32+6;
+        uint32_t background = pixels[y*v.width+x];
+        int ink = 0;
+        for (int j = y; j < y+20; j++) for (int k = x+6; k < x+74; k++)
+            ink += pixels[j*v.width+k] != background;
+        CHECK(ink > 50);
+    }
+    v.hover = v.pressed = NO_CONTROL;
+    v.style = old;
+    CHECK(!draw());
+    return 0;
+}
+
 static int results(void) {
     Shape shape = v.game.board.shape;
     for (int test = 0; test < 8; test++) {
@@ -539,6 +585,7 @@ static int results(void) {
         if (practice) CHECK(control(HINT) && control(HINT)->state == IM_DISABLED);
         CHECK(score->wins == wins+(test < 4));
         CHECK(control(AGAIN) && control(AGAIN)->y > PX(BOARD_TOP)+v.board_height);
+        if (test == 6) CHECK(!result_pixels());
         if (test == 5) CHECK(!snapshot("practice-win-square.png","practice-win-hex.png"));
         if (test == 7) CHECK(!snapshot("practice-loss-square.png","practice-loss-hex.png"));
         /* The minimum client leaves only part of the board above the card.

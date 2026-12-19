@@ -146,6 +146,15 @@ static bool draw_symbol(View *v, im_surface *surface, Element *e, im_rect r) {
                              IM_ICON_GRID_20,r,ink,ink,false);
 }
 
+static uint32_t brighter(uint32_t colour) {
+    uint32_t out = colour & 0xff000000u;
+    for (int shift = 0; shift <= 16; shift += 8) {
+        unsigned c = (((colour >> shift) & 255u)*106+50)/100;
+        out |= (c > 255 ? 255 : c) << shift;
+    }
+    return out;
+}
+
 static bool draw_controls(View *v, im_surface s, int title, bool active) {
     im_fixed scale = s.scale;
     for (int i = 0; i < v->count; i++) {
@@ -159,9 +168,18 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
         im_radii radii = {a,a,a,a};
         if (e->control == AGAIN || e->control == REVERSE) {
             if (e->control == AGAIN) {
-                primary_fill(&s,r,radii,&v->style);
-                if (e->state != IM_REST)
-                    im_fill_argb(&s,r,radii,v->style.colour[e->state == IM_PRESSED ? MS_primaryShade : MS_primaryEdge]);
+                if (v->style.palette.theme == IM_CONTRAST) {
+                    im_fill_argb(&s,r,radii,v->style.colour[e->fill]);
+                    im_stroke_argb(&s,r,radii,e->state == IM_PRESSED ? 2*scale : scale,v->style.colour[e->ink]);
+                } else if (e->state == IM_HOVER) {
+                    Style hover = v->style;
+                    hover.colour[MS_primaryTop] = brighter(hover.colour[MS_primaryTop]);
+                    hover.colour[MS_primaryBottom] = brighter(hover.colour[MS_primaryBottom]);
+                    primary_fill(&s,r,radii,&hover);
+                } else {
+                    primary_fill(&s,r,radii,&v->style);
+                    if (e->state == IM_PRESSED) im_fill_argb(&s,r,radii,v->style.colour[MS_primaryShade]);
+                }
             } else {
                 im_draw_button(&s,r,IM_BUTTON,e->state);
                 im_stroke_argb(&s,r,radii,scale,v->style.colour[MS_ControlStrokeColorDefault]);
@@ -218,7 +236,9 @@ static bool render(View *v, im_canvas *canvas, bool active, bool backdrop, int t
     v->scale = scale;
     v->width = (int)(((int64_t)w*IM_ONE+scale/2)/scale);
     view_layout(v);
-    v->client_height = (int)(((int64_t)h*IM_ONE+scale/2)/scale);
+    int client = (int)(((int64_t)h*IM_ONE+scale/2)/scale);
+    if (client != v->client_height) v->growth = 0;
+    v->client_height = client;
     int excess = v->height-title-v->client_height;
     v->scroll = v->game.board.state >= CLEARED && excess > 0 ? excess : 0;
     im_surface s = {.pixels=canvas->pixels,.width=w,.height=h,.stride=w,.scale=scale,.palette=v->style.palette};
