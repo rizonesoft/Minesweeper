@@ -27,6 +27,16 @@ class SdkReady(unittest.TestCase):
                     sdk_ready.newest()
                 self.assertEqual(mark.is_file(), marked)
 
+    def test_key_repeat_needs_a_green_build_with_the_event_field(self):
+        with mock.patch.object(sdk_ready, "green_build", return_value="a"*40), mock.patch.object(
+                sdk_ready, "at", return_value=lambda path: "bool key_repeat;") as read:
+            self.assertFalse(sdk_ready.main(["key-repeat"]))
+            read.assert_called_once_with("a"*40)
+        for commit in ("", "b"*40):
+            with mock.patch.object(sdk_ready, "green_build", return_value=commit), mock.patch.object(
+                    sdk_ready, "at", return_value=lambda path: "bool is_double_click;"):
+                self.assertTrue(sdk_ready.main(["key-repeat"]))
+
     def test_every_need_has_its_probe(self):
         plan = json.loads((ROOT / "todo/plan.json").read_text(encoding="utf-8"))
         for name in json.loads((ROOT / "tools/sdk_needs.json").read_text(encoding="utf-8")):

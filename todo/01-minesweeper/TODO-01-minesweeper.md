@@ -486,7 +486,8 @@ Route pre-opening marks through game_move. Only MADE starts time. Preserve Ready
 Check full mark cycles with and without questions, counter changes and both mode directions for each device. Test single activation per action key, both focused buttons, arrows at both row parities and boundaries, Home and End at row ends and Page Up and Down at column ends.
 
 **Phase:** 2
-**Needs:** display-session, mouse-buttons
+**Needs:** display-session, key-repeat
+**Parked 2026-12-19:** SDK request 1797654553230047-41ebc0 covers Round 1 finding 1. Wait for a successful SDK main build containing key_repeat (5409aaf), then adopt it separately. Use the previous key state to suppress repeated F, F2, Space and Enter after focus loss. Test repeats and fresh presses after returning, rerun the gates and proceed to completion review.
 **Surface:** yes
 **Fidelity:** `design/SPEC.md` "Keyboard, touch and screen reader" and "Acceptance", `design/frames/`, `design/layout.json`.
 **Job:** play without thinking about the controls.

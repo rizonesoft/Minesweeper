@@ -38,7 +38,7 @@ Sections: 19 | Checklist items: 111
 | [ ]    | D01 T01 §10 | Windows 11 title bar                        | display-session, caption        | 6     |
 | [x]    | D01 T01 §11 | Square board                                | display-session                 | 5     |
 | [x]    | D01 T01 §12 | Hexagon board                               | display-session                 | 4     |
-| [ ]    | D01 T01 §13 | Playing by pointer, touch and keyboard      | display-session, mouse-buttons  | 7     |
+| [ ]    | D01 T01 §13 | Playing by pointer, touch and keyboard      | display-session, key-repeat     | 7     |
 | [ ]    | D01 T01 §14 | Result under the board                      | display-session                 | 4     |
 | [ ]    | D01 T01 §15 | Level and More menus                        | display-session, menus, dialog  | 6     |
 | [ ]    | D01 T01 §16 | Pause                                       | display-session                 | 4     |

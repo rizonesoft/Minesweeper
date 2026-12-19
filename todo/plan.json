@@ -31,7 +31,8 @@
     "storage",
     "optics",
     "pointer-leave",
-    "mouse-buttons"
+    "mouse-buttons",
+    "key-repeat"
   ],
   "probes": {
     "windows-host": [
@@ -108,6 +109,11 @@
       "python3",
       "tools/sdk_ready.py",
       "mouse-buttons"
+    ],
+    "key-repeat": [
+      "python3",
+      "tools/sdk_ready.py",
+      "key-repeat"
     ]
   }
 }

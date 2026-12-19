@@ -82,5 +82,9 @@
     "sections": [
       "D07 T01 §34"
     ]
+  },
+  "key-repeat": {
+    "what": "previous key state across focus changes in a successful SDK main build",
+    "event_field": "bool key_repeat;"
   }
 }

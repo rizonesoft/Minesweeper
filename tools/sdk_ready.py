@@ -4,7 +4,7 @@
     python3 tools/sdk_ready.py caption    the probe of that Need in todo/plan.json
     python3 tools/sdk_ready.py --pinned caption    whether the SDK this program is built with has it
 
-tools/sdk_needs.json lists what is needed. It is looked for in one commit, the SDK's main on GitHub, never in its
+tools/sdk_needs.json lists what is needed. Section probes use SDK main and event fields use its latest successful main build, never its
 working files, where a run may be in the middle of something, or with --pinned in the commit of sdk.json. Main is fetched when the last look is ten minutes old;
 without a network the last one fetched is used. What is missing is printed.
 """
@@ -46,8 +46,27 @@ def at(commit):
     return lambda path: (git("show", f"{commit}:{path}") if commit else None) or ""
 
 
+def green_build():
+    """Some SDK changes ship directly without a roadmap section."""
+    try:
+        result = subprocess.run(["gh", "run", "list", "--workflow", "build.yml", "--branch", "main",
+                                 "--status", "success", "--limit", "1", "--json", "headSha",
+                                 "--jq", ".[0].headSha"], cwd=SDK, text=True, capture_output=True, timeout=4)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    sha = result.stdout.strip()
+    if result.returncode or not re.fullmatch(r"[0-9a-f]{40}", sha):
+        return ""
+    if git("cat-file", "-e", sha) is None:
+        git("fetch", "-q", "origin", "main")
+    return sha
+
+
 def missing(need, read):
     """The sections of the SDK's plan that `need` waits for and that are not stamped."""
+    if "event_field" in need:
+        field = need["event_field"]
+        return [] if field in read("include/impossible/window.h") else [field]
     plan = read("todo/implementation-plan.md")
     if not plan:
         return [f"no Impossible SDK to ask in {SDK}"]
@@ -60,7 +79,14 @@ def main(arguments):
     arguments = arguments[pinned:]
     if len(arguments) != 1 or arguments[0] not in needs:
         raise SystemExit(f"usage: sdk_ready.py [--pinned] {'|'.join(needs)}")
-    lacks = missing(needs[arguments[0]], at(json.loads((ROOT / "sdk.json").read_text(encoding="utf-8"))["commit"]) if pinned else newest())
+    need = needs[arguments[0]]
+    if pinned:
+        read = at(json.loads((ROOT / "sdk.json").read_text(encoding="utf-8"))["commit"])
+    elif "event_field" in need:
+        read = at(green_build())
+    else:
+        read = newest()
+    lacks = missing(need, read)
     print("\n".join(f"missing: {what}" for what in lacks) or "ready")
     return bool(lacks)
 
