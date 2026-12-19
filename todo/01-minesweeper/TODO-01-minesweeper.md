@@ -587,7 +587,10 @@ Exercise both shapes in `tests/play_tests.c` through view_event and a determinis
 
 **Phase:** 2
 **Needs:** display-session, pause-events
-**Parked 2026-12-19:** Request 1797675071877873-5a64db is planned as Impossible SDK D07 T01 §36 for minimise and session lock events even for an inactive window. Pin a successful build containing both, use view_pause with true for each event, and verify delivery and repeated notifications without automatic resume. Complete the independent round and completion review after the integrated tests.
+**Requested-by:** impossible/apps 1797693439377860-191132
+
+SDK ced4706 adopted in 5a1b11e. Use IM_WINDOW_MINIMIZED_CHANGED and IM_SESSION_LOCK_CHANGED from D07 T01 §36. Verify repeated notifications and delivery while inactive.
+
 **Surface:** yes
 **Fidelity:** `design/SPEC.md` "Messages" and "Acceptance", `design/frames/`, `design/layout.json`.
 **Job:** leave the game and lose nothing.
@@ -739,7 +742,10 @@ On any failed save, protect F2, New game, Play again and repeated close. Offer k
 
 **Phase:** 2
 **Needs:** display-session, placement
-**Parked 2026-12-19:** Impossible SDK owns window placement under D07 T01 §37, request 1797676192519726-7d40e4. Adopt a green delivery, save normal bounds and maximisation on placement changes, restore through the SDK and prove the mixed-DPI and removed-monitor cases before review and stamp. Game state and recovery are implemented in 4bd4274.
+**Requested-by:** impossible/apps 1797695319671848-6a548c
+
+SDK ced4706 adopted in 5a1b11e. Use im_window_get_placement, im_window_set_placement and IM_WINDOW_MOVED from D07 T01 §37 for normal bounds, maximisation and monitor recovery.
+
 **Surface:** yes
 **Fidelity:** `design/SPEC.md` "Layout" and "Acceptance", `design/frames/`, `design/layout.json`.
 **Job:** go on where one stopped.
