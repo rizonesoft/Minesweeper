@@ -254,7 +254,9 @@ bool view_event(im_window *window, const im_event *event) {
         v->tile_hover = v->tile_held = -1;
         v->held = v->hover = v->pressed = NO_CONTROL;
         play_cancel(v);
-        if (event->kind != IM_DPI_CHANGED) {
+        if (event->kind == IM_DPI_CHANGED) {
+            if (event->scale >= 1 && event->scale <= 6) v->scale = (im_fixed)(event->scale*IM_ONE);
+        } else {
             v->keyboard = false;
             memset(v->key_down,0,sizeof v->key_down);
         }
@@ -277,7 +279,10 @@ bool view_event(im_window *window, const im_event *event) {
     }
     if (event->kind == IM_WINDOW_ACTIVE_CHANGED) return true;
     if (event->kind == IM_KEY_DOWN || event->kind == IM_KEY_UP) return play_key(v,event);
-    if (v->action_key) return false;
+    if (v->action_key) {
+        if (event->kind != IM_POINTER_DOWN && event->kind != IM_TOUCH_DOWN) return false;
+        play_cancel(v);
+    }
     if (v->held && event->pointer_id != v->pointer_id) return false;
     if (v->held && event->pointer_kind != v->pointer_kind &&
         event->kind != IM_TOUCH_CANCEL && event->kind != IM_POINTER_CANCEL) return false;
@@ -358,14 +363,18 @@ void view_tick(im_window *window) {
 void view_paint(im_window *window, im_canvas *canvas) {
     View *v = window->user;
     v->now = (uint64_t)im_clock_monotonic_ns()/1000000;
-    play_hold(v);
     im_appearance system;
     im_appearance_read_window(window,&system);
     style_update(&v->style,&system,FOLLOW_SYSTEM);
     Board *b = &v->game.board;
     bool timing = b->state == PLAYING && !b->paused && board_seconds(b,v->now) < 999;
     uint32_t delay = timing ? 1000-(uint32_t)(board_elapsed(b,v->now)%1000) : 0;
-    if (v->hold_due && (!delay || v->hold_due-v->now < delay)) delay = (uint32_t)(v->hold_due-v->now);
+    /* A synchronous paint can precede queued input. Only a positive-delay
+       SDK timer runs after that input, including an earlier short release. */
+    if (v->hold_due) {
+        uint32_t hold = v->hold_due > v->now ? (uint32_t)(v->hold_due-v->now) : 1;
+        if (!delay || hold < delay) delay = hold;
+    }
     if (!view_draw(v,canvas,window->active,window->backdrop_active,32) ||
         (delay && !im_window_request_frame(window,delay))) {
         v->failed = window->failed = true;

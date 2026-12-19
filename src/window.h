@@ -29,7 +29,7 @@ typedef struct {
     uint32_t mouse_mask;
     uint64_t hold_due;
     bool flag_mode, cancelled, key_down[256];
-    int action_key;
+    int action_key, preview[8], preview_count;
     Move gesture;
     Faces faces;
     im_host host;

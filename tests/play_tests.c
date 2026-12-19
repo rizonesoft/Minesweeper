@@ -161,6 +161,50 @@ static int controls(void) {
     return 0;
 }
 
+static int transitions(void) {
+    press(113);
+    CHECK(window.event(&window,&(im_event){.kind=IM_DPI_CHANGED,.scale=2,.dpi=192}));
+    im_event e = point(4,IM_TOUCH_DOWN,1,100);
+    CHECK(v.scale == PX(2));
+    CHECK(window.event(&window,&e) && v.tile_held == 4);
+    e.kind = IM_TOUCH_UP;
+    e.timestamp_ms += 470;
+    window.event(&window,&e);
+    CHECK(v.game.cells[4].mark == FLAG);
+    window.event(&window,&(im_event){.kind=IM_DPI_CHANGED,.scale=1,.dpi=96});
+    CHECK(!draw());
+    button(v.width-110,20);
+    CHECK(v.flag_mode);
+    press(113);
+    CHECK(v.flag_mode);
+    click(0,1,10);
+    CHECK(v.game.cells[0].mark == FLAG);
+    button(v.width/2,66);
+    CHECK(v.flag_mode && !v.game.cells[0].mark);
+    button(v.width-110,20);
+    CHECK(!v.flag_mode);
+
+    v.focus = GRID;
+    v.tile_focus = 0;
+    CHECK(key(32,true) && v.action_key);
+    click(6,0,0);
+    CHECK(!v.keyboard && !v.action_key && v.tile_focus == 6 && v.game.cells[6].open);
+    uint64_t revision = v.game.revision;
+    key(32,false);
+    CHECK(v.game.revision == revision);
+
+    press(113);
+    e = point(0,IM_POINTER_DOWN,0,100);
+    CHECK(window.event(&window,&e));
+    v.now = 1;
+    uint64_t before = (uint64_t)im_clock_monotonic_ns()/1000000;
+    e.kind = IM_POINTER_UP;
+    play_up(&v,&e,GRID,0);
+    CHECK(v.game.board.state == PLAYING && v.game.board.resumed >= before);
+    press(113);
+    return 0;
+}
+
 static int cancellation(void) {
     press(113);
     for (int d = 0; d < 3; d++) {
@@ -168,10 +212,25 @@ static int cancellation(void) {
         im_event up = point(0,d ? IM_TOUCH_UP : IM_POINTER_UP,d,700);
         im_event move = point(1,d ? IM_TOUCH_MOVE : IM_POINTER_MOVE,d,105);
         uint64_t revision = v.game.revision;
-        for (int n = 0; n < 5; n++) {
+        for (int n = 0; n < 6; n++) {
             CHECK(window.event(&window,&down));
-            CHECK(!window.event(&window,&(im_event){.kind=IM_TOUCH_UP,.pointer_id=90}));
-            if (n < 2) {
+            im_event second = point(3,IM_TOUCH_DOWN,1,105);
+            second.pointer_id = 90;
+            CHECK(!window.event(&window,&second));
+            second.kind = IM_TOUCH_UP;
+            CHECK(!window.event(&window,&second));
+            CHECK(v.tile_held == 0 && board_tile(&v,0).pressed);
+            if (n == 5) {
+                im_rect first = tile_box(&v,0,v.scale,32);
+                im_event gap = move;
+                gap.x = (first.right+tile_box(&v,1,v.scale,32).left)/(2*IM_ONE);
+                gap.y = down.y;
+                CHECK(tile_hit(&v,gap.x,gap.y) == -1);
+                CHECK(window.event(&window,&gap));
+                gap.x = down.x;
+                window.event(&window,&gap);
+                CHECK(!v.pressed && !v.hold_due);
+            } else if (n < 2) {
                 CHECK(window.event(&window,&move));
                 if (n) window.event(&window,&(im_event){.kind=move.kind,.pointer_id=d,
                                                         .pointer_kind=d,.x=down.x,.y=down.y});
@@ -406,6 +465,7 @@ int im_main(void) {
         style_update(&v.style,&(im_appearance){0},shape ? FORCE_LIGHT : FORCE_DARK);
         for (int d = 0; d < 5; d++) CHECK(!finish(d));
         CHECK(!controls());
+        CHECK(!transitions());
         CHECK(!cancellation());
         CHECK(!holds());
         CHECK(!right_click());

@@ -26,7 +26,6 @@ static void restart(View *v) {
     v->held = v->hover = NO_CONTROL;
     v->tile_held = v->tile_hover = -1;
     v->tile_focus = v->message = 0;
-    v->flag_mode = false;
     memset(v->tile_hint,0,sizeof v->tile_hint);
     view_layout(v);
 }
@@ -44,6 +43,9 @@ static void act(View *v, Control control, int tile, Move move) {
         /* Only MADE installs the proved board. Keep OFFER for the custom
            board dialog. All other refusals leave Ready available for retry. */
         if (game_first(g,&v->maker,&v->offer,tile,v->seed,MAKE_LIMIT,v->now) != MADE) return;
+        /* The player cannot move while the solver proves the first deal. */
+        v->now = (uint64_t)im_clock_monotonic_ns()/1000000;
+        if (g->board.state == PLAYING) g->board.resumed = v->now;
     } else if (!game_move(g,tile,move,v->now)) return;
     game_decline(&v->offer);
     memset(v->tile_hint,0,sizeof v->tile_hint);
@@ -66,6 +68,13 @@ static int destination(const Board *b, int i, int key, bool shift) {
     if (key == UP && i >= w) return i-w;
     if (key == DOWN && i+w < b->count) return i+w;
     return i;
+}
+
+static void preview_chord(View *v, int tile) {
+    const Board *b = &v->game.board;
+    v->gesture = CHORD;
+    v->preview_count = tile >= 0 && b->cells[tile].open && b->cells[tile].number ?
+                       neighbours(b->shape,b->width,b->count,tile,v->preview) : 0;
 }
 
 bool play_key(View *v, const im_event *event) {
@@ -102,7 +111,9 @@ bool play_key(View *v, const im_event *event) {
         v->action_key = k;
         v->keyboard = true;
         v->pressed = v->focus;
-        v->gesture = k == ENTER && v->focus == GRID && v->game.cells[v->tile_focus].open ? CHORD : OPEN;
+        if (k == ENTER && v->focus == GRID && v->game.cells[v->tile_focus].open)
+            preview_chord(v,v->tile_focus);
+        else v->gesture = OPEN;
     }
     return true;
 }
@@ -116,7 +127,7 @@ void play_down(View *v, const im_event *event) {
     if (v->tile_held < 0) return;
     if (event->mouse_button == IM_MOUSE_BUTTON_SECONDARY) v->gesture = MARK;
     else if (event->mouse_button == IM_MOUSE_BUTTON_MIDDLE ||
-             (event->is_double_click && v->game.cells[v->tile_held].open)) v->gesture = CHORD;
+             (event->is_double_click && v->game.cells[v->tile_held].open)) preview_chord(v,v->tile_held);
     if (event->pointer_kind == IM_POINTER_KIND_PEN && (event->pen_flags & IM_PEN_FLAG_BARREL)) v->gesture = MARK;
     if (event->pointer_kind == IM_POINTER_KIND_TOUCH || event->pointer_kind == IM_POINTER_KIND_PEN)
         v->hold_due = v->now+HOLD_MS;
@@ -133,7 +144,7 @@ void play_combine(View *v, const im_event *event, int tile) {
         return;
     }
     v->mouse_mask = both;
-    v->gesture = CHORD;
+    preview_chord(v,tile);
 }
 
 void play_hold(View *v) {
@@ -157,8 +168,7 @@ bool play_pressed(const View *v, int index) {
     const Board *b = &v->game.board;
     int tile = v->action_key ? v->tile_focus : v->tile_held;
     if (v->gesture != CHORD) return index == tile;
-    if (tile < 0 || !b->cells[tile].open || !b->cells[tile].number || b->cells[index].mark == FLAG) return false;
-    int near[8], n = neighbours(b->shape,b->width,b->count,tile,near);
-    for (int j = 0; j < n; j++) if (near[j] == index) return true;
+    if (b->cells[index].mark == FLAG) return false;
+    for (int j = 0; j < v->preview_count; j++) if (v->preview[j] == index) return true;
     return false;
 }

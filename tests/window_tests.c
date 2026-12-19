@@ -9,6 +9,7 @@ static uint32_t pixels[641*812];
 static int ticks, paints;
 static bool advanced;
 static int holds;
+static bool late_release;
 static uint64_t deadline;
 static im_event finger;
 
@@ -20,6 +21,21 @@ static void tick(im_window *window) {
 static void paint(im_window *window, im_canvas *canvas) {
     /* Leave a stationary contact down across the actual SDK frame timer,
        first on Ready and then with a clock deadline already pending. */
+    if (!late_release) {
+        v.scale = (im_fixed)(canvas->scale*IM_ONE);
+        im_event touch = {.kind=IM_TOUCH_DOWN,.pointer_kind=IM_POINTER_KIND_TOUCH,.pointer_id=21,
+                          .x=38*v.scale/IM_ONE,.y=126*v.scale/IM_ONE,.timestamp_ms=100};
+        window->event(window,&touch);
+        v.hold_due = v.now-1;
+        view_paint(window,canvas);
+        touch.kind = IM_TOUCH_UP;
+        touch.timestamp_ms += 469;
+        window->event(window,&touch);
+        if (!v.game.cells[0].open) { im_window_close(window); return; }
+        late_release = true;
+        window->event(window,&(im_event){.kind=IM_KEY_DOWN,.key=113});
+        window->event(window,&(im_event){.kind=IM_KEY_UP,.key=113});
+    }
     if (holds < 2 && !deadline) {
         im_fixed scale = (im_fixed)(canvas->scale*IM_ONE);
         v.scale = scale;
@@ -294,7 +310,7 @@ int im_main(void) {
     window.tick = tick;
     CHECK(b->state == READY);
     CHECK(im_window_run(&window,false));
-    CHECK(holds == 2 && ticks && paints >= 2 && advanced && !im_window_open_count());
+    CHECK(late_release && holds == 2 && ticks && paints >= 2 && advanced && !im_window_open_count());
     square_release(&v);
     CHECK(!activation());
     square_release(&v);

@@ -124,6 +124,8 @@ class Window(unittest.TestCase):
                 hwnd = w.HWND(windows[0])
                 # play-tests is a console executable. Synchronize with its window procedure.
                 self.assertTrue(user.SendMessageTimeoutW(hwnd, 0, 0, 0, 2, 5000, None))
+                # GCL_STYLE must include CS_DBLCLKS for Windows to generate the double-click message.
+                self.assertTrue(user.GetClassLongW(hwnd, -26) & 0x0008)
                 dpi = user.GetDpiForWindow(hwnd)
                 self.assertGreater(dpi, 0)
 
