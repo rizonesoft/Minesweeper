@@ -174,9 +174,34 @@ static int running(Shape shape) {
     int before = writes;
     press(13);
     CHECK(writes == before+1 && !g->board.paused);
+    im_event minimize = {.kind=IM_WINDOW_MINIMIZED_CHANGED,.minimized=true};
+    im_event lock = {.kind=IM_SESSION_LOCK_CHANGED,.session_locked=true};
+    for (int i = 0; i < 2; i++) {
+        window.event(&window,&(im_event){.kind=IM_WINDOW_ACTIVE_CHANGED,.active=false});
+        CHECK(!g->board.paused);
+        ms += 250;
+        int count = writes;
+        press(39);
+        window.event(&window,&(im_event){.kind=IM_KEY_DOWN,.key=13});
+        CHECK(window.event(&window,i ? &lock : &minimize));
+        CHECK(g->board.paused && v->focus == RESUME && !v->cache && !v->action_key);
+        window.event(&window,&(im_event){.kind=IM_KEY_UP,.key=13});
+        window.event(&window,&lock);
+        window.event(&window,&minimize);
+        ms += 600000;
+        window.event(&window,&(im_event){.kind=IM_WINDOW_MINIMIZED_CHANGED});
+        press('P');
+        press(113);
+        CHECK(g->board.paused && g->board.state == PLAYING);
+        window.event(&window,&(im_event){.kind=IM_SESSION_LOCK_CHANGED});
+        CHECK(g->board.paused && writes == count+1 && board_elapsed(&g->board,ms) == 1484u+250u*i);
+        press('P');
+        CHECK(!g->board.paused && writes == count+2);
+    }
+    before = writes;
     ms += 123;
     press('P');
-    CHECK(writes == before+2 && !start() && g->board.elapsed == 1357);
+    CHECK(writes == before+1 && !start() && g->board.elapsed == 1857);
     press('P');
     press('F');
     CHECK(!start() && g->cells[0].mark == QUESTION);

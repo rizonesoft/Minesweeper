@@ -45,7 +45,7 @@ typedef struct {
     Control focus, hover, held, pressed;
     uint32_t pointer_id;
     im_pointer_kind pointer_kind;
-    bool keyboard, failed;
+    bool keyboard, failed, minimized, locked;
     int64_t (*clock_ns)(void);
     uint64_t now;
     char flags[8], seconds[8];
@@ -75,5 +75,6 @@ void result_show(View *v, unsigned previous);
 void result_layout(View *v);
 void result_draw_text(View *v, Element *e, im_surface *s, int title);
 Element *view_action(View *v, Control id, const char *text, im_fixed right, im_fixed y);
+bool pause_event(View *v, const im_event *event);
 bool view_pause(View *v, bool pause);
 void pause_layout(View *v, const Element *board);

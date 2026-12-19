@@ -604,7 +604,7 @@ SDK ced4706 adopted in 5a1b11e. Use IM_WINDOW_MINIMIZED_CHANGED and IM_SESSION_L
 2. Leave the window. Done when: it pauses by itself.
 
 - [x] Hide the board and stop the clock with the button and P in `src/pause.c`. Done when: the state Paused passes and no square can be read from the frame or by a screen reader. Cheaper substitute: a dimmed board.
-- [ ] Pause in `src/pause.c` when the window is minimised or the session locks. Done when: the time is the same after ten minutes away. Cheaper substitute: running on.
+- [x] Pause in `src/pause.c` when the window is minimised or the session locks. Done when: the time is the same after ten minutes away. Cheaper substitute: running on.
 - [x] Go on with Resume, P or a click on the toolbar Pause button in `src/pause.c`. Done when: the time goes on from where it stopped to the tenth of a second. Cheaper substitute: a new second.
 - [ ] Commit: `window: pause`
 

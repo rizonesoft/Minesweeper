@@ -324,6 +324,8 @@ static bool dispatch(im_window *window, const im_event *event) {
     View *v = window->user;
     if (event->kind != IM_POINTER_MOVE && event->kind != IM_TOUCH_MOVE)
         v->now = (uint64_t)v->clock_ns()/1000000;
+    if (event->kind == IM_WINDOW_MINIMIZED_CHANGED || event->kind == IM_SESSION_LOCK_CHANGED)
+        return pause_event(v,event);
     if (event->kind == IM_THEME_CHANGED) return true;
     if (event->kind == IM_DPI_CHANGED || event->kind == IM_WINDOW_FOCUS_LOST ||
         (event->kind == IM_WINDOW_ACTIVE_CHANGED && !event->active)) {
@@ -338,6 +340,7 @@ static bool dispatch(im_window *window, const im_event *event) {
         }
         return true;
     }
+    if (v->minimized || v->locked) return false;
     if (event->kind == IM_KEY_DOWN && event->key == 9) {
         play_cancel(v);
         int i = 0;

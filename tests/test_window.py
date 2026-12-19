@@ -192,6 +192,21 @@ class Window(unittest.TestCase):
             with launch() as post:
                 time.sleep(.12)
             self.assertEqual(target.read_bytes(), frozen)
+            # Use the private HWND only. SC_MINIMIZE and SC_RESTORE exercise
+            # actual window transitions. Simulate lock delivery without locking Windows.
+            for message, away, back in ((0x112, 0xF020, 0xF120), (0x02B1, 7, 8)):
+                with launch() as post:
+                    post(0x100, 13)
+                    post(0x101, 13)
+                    time.sleep(.15)
+                    post(message, away)
+                    paused = wait_save(frozen)
+                    self.assertGreater(int.from_bytes(paused[18:26], "little"),
+                                       int.from_bytes(frozen[18:26], "little"))
+                    post(message, back)
+                    time.sleep(.12)
+                self.assertEqual(target.read_bytes(), paused)
+                frozen = paused
             with launch() as post:
                 post(0x100, 13)
                 post(0x101, 13)

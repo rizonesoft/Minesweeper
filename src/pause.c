@@ -1,6 +1,21 @@
 #include "board_view.h"
 #include "play.h"
 
+bool pause_event(View *v, const im_event *event) {
+    if (event->kind == IM_WINDOW_MINIMIZED_CHANGED) v->minimized = event->minimized;
+    else v->locked = event->session_locked;
+    /* Returning never resumes play. Lock and minimize can overlap, and
+       either can arrive after focus has already left the window. */
+    if (v->minimized || v->locked) {
+        play_cancel(v);
+        v->held = v->hover = NO_CONTROL;
+        v->tile_held = v->tile_hover = -1;
+        memset(v->key_down,0,sizeof v->key_down);
+        view_pause(v,true);
+    }
+    return true;
+}
+
 bool view_pause(View *v, bool pause) {
     if (!board_pause(&v->game.board,pause,v->now)) return false;
     play_cancel(v);

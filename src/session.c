@@ -145,7 +145,7 @@ static bool event(im_window *w, const im_event *input) {
     View *v = &s->view;
     uint64_t before = v->game.revision;
     bool paused = v->game.board.paused;
-    if (v->notice && input->kind == IM_KEY_DOWN && input->key == 27 && !input->key_repeat) {
+    if (!v->locked && !v->minimized && v->notice && input->kind == IM_KEY_DOWN && input->key == 27 && !input->key_repeat) {
         if (s->confirming) choose(w,ACCEPT);
         else if (v->allow_play) choose(w,CONTINUE_GAME);
         return true;
