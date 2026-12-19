@@ -4,6 +4,8 @@
 
 typedef struct {
     View view; /* window.user points at this first member */
+    im_window *window;
+    bool placement_pending, restoring;
     FileWork work;
     FileStatus status;
     Control prior;

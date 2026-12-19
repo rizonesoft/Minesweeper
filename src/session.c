@@ -77,19 +77,41 @@ static void load(im_window *w) {
         result_show(v,g->new_best ? 0 : best);
     } else view_layout(v);
     v->growth = v->message;
+    s->restoring = true;
+    im_window_set_min_size(w,g->practice ? 400 : 360,182);
     if (!w->state) {
-        w->min_width = g->practice ? 400 : 360;
         w->width = v->width;
         w->height = v->height-32;
-    } else if (im_window_set_client_size(w,v->width,v->height-32)) {
+    }
+    SavedWindow saved = g->placement;
+    im_window_placement placement = {saved.left,saved.top,saved.width,saved.height,saved.dpi,
+        saved.maximized ? IM_WINDOW_MAXIMIZED : IM_WINDOW_NORMAL};
+    bool restored = saved.width && im_window_set_placement(w,&placement);
+    if (!restored && w->state && im_window_set_client_size(w,v->width,v->height-32)) {
         v->client_height = v->height-32;
     }
+    s->restoring = false;
     if (s->archived) present(s);
+}
+
+/* The SDK supplies normal outer bounds even while minimized or maximized.
+   Preserve the previous zoom state across a temporary minimization. */
+static bool sample_placement(Session *s) {
+    im_window_placement p;
+    if (s->restoring || !im_window_get_placement(s->window,&p)) return false;
+    SavedWindow *saved = &s->view.game.placement;
+    bool zoom = p.state == IM_WINDOW_MINIMIZED ? saved->maximized : p.state == IM_WINDOW_MAXIMIZED;
+    bool changed = saved->width && (saved->left != p.left || saved->top != p.top ||
+        saved->width != p.width || saved->height != p.height || saved->dpi != p.dpi || saved->maximized != zoom);
+    *saved = (SavedWindow){p.left,p.top,p.width,p.height,p.dpi,zoom};
+    return changed;
 }
 
 static bool save(Session *s, bool explicit_request) {
     View *v = &s->view;
     s->pause_pending = s->veil_painted = false;
+    s->placement_pending = false;
+    sample_placement(s);
     s->from_load = false;
     s->status = file_save_recovering(&v->game,v->now,&s->work,&s->archived);
     v->unsaved = s->status != FILE_SAVED;
@@ -150,6 +172,11 @@ static bool event(im_window *w, const im_event *input) {
     View *v = &s->view;
     uint64_t before = v->game.revision;
     bool paused = v->game.board.paused;
+    if (input->kind == IM_WINDOW_MOVED) {
+        if (s->restoring || v->notice || s->pause_pending) return false;
+        v->now = (uint64_t)v->clock_ns()/1000000;
+        return !save(s,false);
+    }
     if (!v->locked && !v->minimized && v->notice && input->kind == IM_KEY_DOWN && input->key == 27 && !input->key_repeat) {
         if (s->confirming) choose(w,ACCEPT);
         else if (v->allow_play) choose(w,CONTINUE_GAME);
@@ -186,6 +213,12 @@ static bool event(im_window *w, const im_event *input) {
 static void paint(im_window *w, im_canvas *canvas) {
     Session *s = w->user;
     view_paint(w,canvas);
+    /* A resize or maximize need not send a move. Save once after paint,
+       without doing file I/O from the painter or on every clock tick. */
+    if (!s->view.notice && !s->pause_pending && !w->failed) {
+        if (sample_placement(s)) s->placement_pending = true;
+        if (s->placement_pending && !im_window_request_frame(w,0)) w->failed = true;
+    }
     if (s->pause_pending && !s->veil_painted && !w->failed) {
         s->veil_painted = true;
         if (!im_window_request_frame(w,0)) w->failed = true;
@@ -194,7 +227,7 @@ static void paint(im_window *w, im_canvas *canvas) {
 
 static void tick(im_window *w) {
     Session *s = w->user;
-    if (s->veil_painted) {
+    if (s->veil_painted || (s->placement_pending && !s->pause_pending)) {
         bool close = s->closing;
         s->closing = false;
         if (save(s,false) && close) {
@@ -209,6 +242,7 @@ static void tick(im_window *w) {
 
 bool session_init(Session *s, im_window *w) {
     if (!view_init(&s->view,w,EASY,SQUARE,false)) return false;
+    s->window = w;
     w->event = event;
     w->tick = tick;
     w->paint = paint;

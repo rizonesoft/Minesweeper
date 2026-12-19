@@ -53,7 +53,7 @@ static int verify(Level l, int level, int shape, int first) {
 
 static Opening offer;
 static Game loaded;
-static uint8_t bytes[SAVE_LIMIT];
+static uint8_t bytes[SAVE_WITH_PLACEMENT];
 
 static uint32_t hash(int n) {
     uint32_t h = 2166136261u;
@@ -113,6 +113,14 @@ static int safety(void) {
     int n = game_encode(&game,5000,bytes,sizeof bytes);
     CHECK(n == SAVE_LIMIT && game_decode(&loaded,bytes,n) == SAVE_OK);
     CHECK(loaded.extra_length == EXTRA_LIMIT && loaded.extra[EXTRA_LIMIT-1] == 23 && loaded.entries == HISTORY_LIMIT);
+    game.placement = (SavedWindow){-812,77,640,450,144,true};
+    CHECK(!game_encode(&game,5000,bytes,SAVE_LIMIT));
+    n = game_encode(&game,5000,bytes,sizeof bytes);
+    CHECK(n == SAVE_WITH_PLACEMENT && game_decode(&loaded,bytes,n) == SAVE_OK);
+    CHECK(loaded.extra_length == EXTRA_LIMIT && loaded.extra[EXTRA_LIMIT-1] == 23 && loaded.entries == HISTORY_LIMIT);
+    CHECK(loaded.placement.left == -812 && loaded.placement.top == 77 && loaded.placement.width == 640 &&
+          loaded.placement.height == 450 && loaded.placement.dpi == 144 && loaded.placement.maximized);
+    game.placement = (SavedWindow){0};
     game.extra_length = 0;
     return 0;
 }

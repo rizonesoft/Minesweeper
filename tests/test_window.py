@@ -108,7 +108,9 @@ class Window(unittest.TestCase):
         import ctypes as ct
         from ctypes import wintypes as w
         import json
+        import struct
         import time
+        import zlib
 
         exe = build / "Minesweeper.exe"
         capture = build / "window-capture.exe"
@@ -173,6 +175,16 @@ class Window(unittest.TestCase):
             target = Path(profile) / "Minesweeper" / "game.bin"
             other = Path(profile) / "game.bin"
             other.write_bytes(b"unrelated")
+
+            def bounds():
+                r = w.RECT()
+                self.assertTrue(user.GetWindowRect(w.HWND(windows[0]), ct.byref(r)))
+                return r.left, r.top, r.right-r.left, r.bottom-r.top
+
+            user.SetThreadDpiAwarenessContext.restype = w.HANDLE
+            original_dpi = user.SetThreadDpiAwarenessContext(w.HANDLE(-4))
+            self.assertTrue(original_dpi)
+
             with launch(crash=True) as post:
                 post(0x100, ord("F"))
                 post(0x101, ord("F"))
@@ -202,14 +214,20 @@ class Window(unittest.TestCase):
                     post(0x100, 13)
                     post(0x101, 13)
                     time.sleep(.15)
+                    original = bounds()
                     post(message, away)
                     paused = wait_save(frozen)
                     self.assertGreater(int.from_bytes(paused[18:26], "little"),
                                        int.from_bytes(frozen[18:26], "little"))
                     post(message, back)
                     time.sleep(.12)
-                self.assertEqual(target.read_bytes(), paused)
-                frozen = paused
+                    restored = bounds()
+                frozen = target.read_bytes()
+                self.assertEqual(frozen[:-26], paused[:-26])
+                self.assertEqual(struct.unpack_from("<iiHH", paused, len(paused)-19), original)
+                self.assertEqual(struct.unpack_from("<iiHH", frozen, len(frozen)-19), restored)
+                if message == 0x02B1:
+                    self.assertEqual(frozen, paused)
             with launch() as post:
                 post(0x100, 13)
                 post(0x101, 13)
@@ -249,7 +267,56 @@ class Window(unittest.TestCase):
             self.assertEqual(target.with_suffix(".bin.damaged").read_bytes(), b"broken")
             clean = target.read_bytes()
             self.assertEqual(clean[4:18], bytes([5,0,0,0,10,10,14,0,0,0,1,1,0,1]))
-            self.assertFalse(any(clean[18:-4]))
+            # Move with no game action or normal close before the kill.
+            with launch(crash=True):
+                hwnd = w.HWND(windows[0])
+                work = w.RECT()
+                self.assertTrue(user.SystemParametersInfoW(48, 0, ct.byref(work), 0))
+                x, y, width, height = bounds()
+                x2 = work.left+12 if x != work.left+12 else work.left+22
+                self.assertTrue(user.SetWindowPos(hwnd, None, x2, work.top+12, 0, 0, 0x15))
+                moved = wait_save(clean)
+                expected = bounds()
+                self.assertNotEqual(expected[:2], (x, y))
+                self.assertEqual(moved[:-26], clean[:-26])
+            with launch(crash=True) as post:
+                self.assertEqual(bounds(), expected)
+                post(0x112, 0xF030)
+                maximized = wait_save(moved)
+                self.assertEqual(maximized[-5], 1)
+            with launch():
+                self.assertTrue(user.IsZoomed(w.HWND(windows[0])))
+            # Model a removed display and a different source DPI using
+            # the actual saved format. The SDK must clamp and rescale.
+            synthetic = bytearray(moved)
+            dpi = struct.unpack_from("<H", synthetic, len(synthetic)-7)[0]
+            source = 144 if dpi != 144 else 96
+            struct.pack_into("<iiHHH", synthetic, len(synthetic)-19,
+                             -1000000, -1000000, 6*source, 4*source, source)
+            struct.pack_into("<I", synthetic, len(synthetic)-4, zlib.crc32(synthetic[:-4]))
+            target.write_bytes(synthetic)
+            with launch():
+                x, y, width, height = bounds()
+                class Monitor(ct.Structure):
+                    _fields_ = [("size", w.DWORD), ("screen", w.RECT), ("work", w.RECT), ("flags", w.DWORD)]
+
+                user.MonitorFromWindow.restype = w.HANDLE
+                current = w.HWND(windows[0])
+                monitor = user.MonitorFromWindow(current, 0)
+                self.assertTrue(monitor)
+                info = Monitor(ct.sizeof(Monitor))
+                self.assertTrue(user.GetMonitorInfoW(w.HANDLE(monitor), ct.byref(info)))
+                work = info.work
+                dpi = user.GetDpiForWindow(current)
+                self.assertGreaterEqual(x, work.left)
+                self.assertGreaterEqual(y, work.top)
+                self.assertLessEqual(x+width, work.right)
+                self.assertLessEqual(y+height, work.bottom)
+                self.assertEqual(width, min(6*dpi, work.right-work.left))
+                self.assertEqual(height, min(4*dpi, work.bottom-work.top))
+            self.assertTrue(user.SetThreadDpiAwarenessContext(w.HANDLE(original_dpi)))
+            self.assertFalse(any(clean[18:452]))
+            self.assertEqual(clean[452:459], bytes([80, 19, 0])+b"WND1")
             self.assertEqual(other.read_bytes(), b"unrelated")
 
         # Exercise each SDK mouse route on a real private window. Client

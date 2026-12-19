@@ -5,7 +5,7 @@ typedef enum {
     FILE_LOADED, FILE_MISSING, FILE_ARCHIVED, FILE_UNSUPPORTED, FILE_DAMAGED,
     FILE_WRITE_ERROR, FILE_READ_ERROR, FILE_ARCHIVE_ERROR, FILE_SAVED, FILE_BUSY, FILE_NO_MEMORY
 } FileStatus;
-typedef struct { Game previous; uint8_t bytes[SAVE_LIMIT]; bool unverified; } FileWork;
+typedef struct { Game previous; uint8_t bytes[SAVE_WITH_PLACEMENT]; bool unverified; } FileWork;
 
 /* Each call holds the per-user lock only for its own transaction.
    FILE_MISSING and FILE_ARCHIVED start clean. Warn on FILE_ARCHIVED only.

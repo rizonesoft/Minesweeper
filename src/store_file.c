@@ -26,7 +26,7 @@ static im_result acquire(im_file_lock **lock) {
 static FileStatus inspect(const char *path, Game *game) {
     char *data = NULL;
     size_t length = 0;
-    im_result result = im_read(path,SAVE_LIMIT,&data,&length);
+    im_result result = im_read(path,SAVE_WITH_PLACEMENT,&data,&length);
     if (result == IM_MISSING) return FILE_MISSING;
     if (result == IM_TOO_LARGE) return FILE_UNSUPPORTED;
     if (result != IM_OK) return failure(result,FILE_READ_ERROR);
@@ -85,7 +85,7 @@ static FileStatus replace_game(im_file_lock *lock, FileWork *work, int n, bool *
     work->unverified = true;
     char *saved = NULL;
     size_t length = 0;
-    result = im_read(path,SAVE_LIMIT,&saved,&length);
+    result = im_read(path,SAVE_WITH_PLACEMENT,&saved,&length);
     if (result != IM_OK) return failure(result,FILE_READ_ERROR);
     bool same = length == (size_t)n && !memcmp(saved,work->bytes,length);
     im_free(saved);
@@ -97,7 +97,7 @@ FileStatus file_save_recovering(const Game *game, uint64_t now, FileWork *work, 
     if (work) work->unverified = false;
     if (archived) *archived = false;
     if (!game || !work || game == &work->previous) return FILE_WRITE_ERROR;
-    int n = game_encode(game,now,work->bytes,SAVE_LIMIT);
+    int n = game_encode(game,now,work->bytes,SAVE_WITH_PLACEMENT);
     if (!n) return FILE_WRITE_ERROR;
     im_file_lock *lock = NULL;
     im_result result = acquire(&lock);

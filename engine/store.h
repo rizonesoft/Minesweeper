@@ -5,6 +5,13 @@ enum { HISTORY_LIMIT = 4096, ENTRY_SIZE = 10 };
 enum { CUSTOM = 3, ALL_LEVELS = 3, EXTRA_LIMIT = 64000 };
 /* Header and scores, log count, initial and current cells, actions, extensions, CRC. */
 enum { SAVE_LIMIT = 250+2+2*960+ENTRY_SIZE*HISTORY_LIMIT+EXTRA_LIMIT+4 };
+enum { PLACEMENT_BYTES = 22, SAVE_WITH_PLACEMENT = SAVE_LIMIT+PLACEMENT_BYTES };
+typedef struct {
+    int32_t left, top;
+    uint16_t width, height, dpi;
+    bool maximized;
+} SavedWindow;
+
 typedef struct {
     uint32_t games, wins, streak, longest, best;
     uint64_t seconds;
@@ -16,6 +23,7 @@ typedef struct {
     Board board;
     Cell cells[960], scratch[960];
     Settings settings;
+    SavedWindow placement;
     Score scores[2][4];
     int level, practice;
     bool new_best;

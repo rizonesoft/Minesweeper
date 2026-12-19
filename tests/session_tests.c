@@ -8,7 +8,7 @@
 #define CHECK(test) do { if (!(test)) { im_print(#test "\n"); return 1; } } while (0)
 static Session session;
 static im_window window;
-static uint8_t disk[SAVE_LIMIT];
+static uint8_t disk[SAVE_WITH_PLACEMENT];
 static int length, writes;
 static FileStatus read_status, write_status = FILE_SAVED;
 static bool archive, uncertain;
@@ -277,12 +277,14 @@ static int endings(Shape shape) {
         CHECK(loss ? g->board.hit == 0 : g->cells[99].open);
         if (!test) {
             CHECK(!frame(shape ? "won-hex.png" : "won-square.png"));
+            g->placement = (SavedWindow){-101,230,626,811,144,true};
             g->extra_length = EXTRA_LIMIT;
             g->extra[1] = (EXTRA_LIMIT-3)%256;
             g->extra[2] = (EXTRA_LIMIT-3)/256;
             g->extra[EXTRA_LIMIT-1] = 87;
             CHECK(window.on_close(&window) && !start() && g->new_best && g->extra_length == EXTRA_LIMIT);
-            CHECK(g->extra[EXTRA_LIMIT-1] == 87);
+            CHECK(g->extra[EXTRA_LIMIT-1] == 87 && window.has_initial_placement);
+            CHECK(window.initial_placement.left == -101 && window.initial_placement.state == IM_WINDOW_MAXIMIZED);
             g->new_best = false;
             CHECK(window.on_close(&window) && !start() && im_equal(v->detail,details[2]));
         }
