@@ -6,7 +6,7 @@ enum { ENTER = 13, SPACE = 32, PAGE_UP, PAGE_DOWN, END, HOME, LEFT, UP, RIGHT, D
 
 void play_cancel(View *v) {
     v->cancelled = true;
-    v->hold_due = v->last_down = 0;
+    v->hold_due = 0;
     v->action_key = 0;
     v->pressed = NO_CONTROL;
 }
@@ -79,7 +79,6 @@ bool play_key(View *v, const im_event *event) {
         if (!(event->mods & (IM_MOD_CTRL|IM_MOD_ALT))) act(v,v->focus,v->tile_focus,v->gesture);
         return true;
     }
-    v->last_down = 0;
     bool repeat = v->key_down[k];
     v->key_down[k] = true;
     if (event->mods & (IM_MOD_CTRL|IM_MOD_ALT)) return false;
@@ -113,14 +112,28 @@ void play_down(View *v, const im_event *event) {
     v->gesture = v->flag_mode ? MARK : OPEN;
     v->contact_time = event->timestamp_ms;
     v->hold_due = 0;
-    bool twice = v->last_down && event->timestamp_ms && event->pointer_kind == IM_POINTER_KIND_MOUSE &&
-                 event->timestamp_ms-v->last_down <= v->double_ms && v->tile_held == v->last_tile;
-    v->last_down = 0;
+    v->mouse_mask = event->mouse_buttons;
     if (v->tile_held < 0) return;
-    if (twice && v->game.cells[v->tile_held].open) v->gesture = CHORD;
+    if (event->mouse_button == IM_MOUSE_BUTTON_SECONDARY) v->gesture = MARK;
+    else if (event->mouse_button == IM_MOUSE_BUTTON_MIDDLE ||
+             (event->is_double_click && v->game.cells[v->tile_held].open)) v->gesture = CHORD;
     if (event->pointer_kind == IM_POINTER_KIND_PEN && (event->pen_flags & IM_PEN_FLAG_BARREL)) v->gesture = MARK;
     if (event->pointer_kind == IM_POINTER_KIND_TOUCH || event->pointer_kind == IM_POINTER_KIND_PEN)
         v->hold_due = v->now+HOLD_MS;
+}
+
+/* A second button turns the pending move into one chord. Whichever
+   button comes up first commits it. The trailing up has no owner. */
+void play_combine(View *v, const im_event *event, int tile) {
+    unsigned both = IM_MOUSE_BUTTON_MASK_PRIMARY | IM_MOUSE_BUTTON_MASK_SECONDARY;
+    if (v->cancelled || v->held != GRID || tile < 0 || tile != v->tile_held ||
+        event->mouse_buttons != both || (v->mouse_mask != IM_MOUSE_BUTTON_MASK_PRIMARY &&
+                                         v->mouse_mask != IM_MOUSE_BUTTON_MASK_SECONDARY)) {
+        play_cancel(v);
+        return;
+    }
+    v->mouse_mask = both;
+    v->gesture = CHORD;
 }
 
 void play_hold(View *v) {
@@ -130,20 +143,13 @@ void play_hold(View *v) {
 }
 
 void play_up(View *v, const im_event *event, Control over, int tile) {
-    bool remember = false;
     if (!v->cancelled && over == v->held && (over != GRID || tile == v->tile_held)) {
         uint32_t elapsed = event->timestamp_ms-v->contact_time;
         bool held = v->hold_due && (v->contact_time && event->timestamp_ms ?
                     elapsed >= HOLD_MS && elapsed <= INT32_MAX : v->now >= v->hold_due);
-        remember = over == GRID && tile >= 0 && event->pointer_kind == IM_POINTER_KIND_MOUSE &&
-                   v->gesture != CHORD && v->game.cells[tile].open;
         act(v,over,tile,held ? MARK : v->gesture);
     }
     play_cancel(v);
-    if (remember) {
-        v->last_tile = tile;
-        v->last_down = v->contact_time;
-    }
 }
 
 bool play_pressed(const View *v, int index) {

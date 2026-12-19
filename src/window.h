@@ -26,8 +26,7 @@ typedef struct {
     Maker maker;
     Opening offer;
     uint32_t seed, contact_time;
-    uint32_t double_ms, last_down;
-    int last_tile;
+    uint32_t mouse_mask;
     uint64_t hold_due;
     bool flag_mode, cancelled, key_down[256];
     int action_key;

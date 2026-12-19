@@ -107,6 +107,46 @@ class Window(unittest.TestCase):
                 if app.poll() is None:
                     app.kill()
 
+        # Exercise each SDK mouse route on a real private window. Client
+        # coordinates are physical pixels at the destination window's DPI.
+        with subprocess.Popen([build / "play-tests.exe", "mouse"], cwd=folder) as game:
+            try:
+                windows.clear()
+                for _ in range(100):
+                    user.EnumWindows(visit, game.pid)
+                    if windows or game.poll() is not None:
+                        break
+                    time.sleep(.05)
+                self.assertTrue(windows)
+                hwnd = w.HWND(windows[0])
+                # play-tests is a console executable. Synchronize with its window procedure.
+                self.assertTrue(user.SendMessageTimeoutW(hwnd, 0, 0, 0, 2, 5000, None))
+                dpi = user.GetDpiForWindow(hwnd)
+                self.assertGreater(dpi, 0)
+
+                def send(message, buttons, column=1):
+                    x = round((38 + 39*column)*dpi/96)
+                    y = round(126*dpi/96)
+                    self.assertTrue(user.PostMessageW(hwnd, message, buttons, x | (y << 16)))
+
+                left, right, middle = 0x201, 0x204, 0x207
+                routes = [[(left, 1), (left+1, 0), (left+2, 1), (left+1, 0)],
+                          [(middle, 16), (middle+1, 0)]]
+                for first, second in ((left, right), (right, left)):
+                    for up, last in ((first, second), (second, first)):
+                        routes.append([(first, 1 if first == left else 2), (second, 3),
+                                       (up+1, 1 if last == left else 2), (last+1, 0)])
+                for sequence in routes:
+                    send(right, 2, 0)
+                    send(right+1, 0, 0)
+                    for message, buttons in sequence:
+                        send(message, buttons)
+                self.assertTrue(user.PostMessageW(hwnd, 0x10, 0, 0))
+                self.assertEqual(game.wait(timeout=15), 0)
+            finally:
+                if game.poll() is None:
+                    game.kill()
+
         def run(program, *arguments):
             return subprocess.run([program, *arguments], cwd=folder, timeout=10).returncode
 

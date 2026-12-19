@@ -223,7 +223,54 @@ static int holds(void) {
     return 0;
 }
 
-static int chords(int mouse, int wrong) {
+static bool mouse(int tile, int button, unsigned mask, bool down, bool twice) {
+    im_event e = point(tile,down ? IM_POINTER_DOWN : IM_POINTER_UP,0,1234);
+    e.mouse_button = button;
+    e.mouse_buttons = mask;
+    e.is_double_click = twice;
+    return window.event(&window,&e);
+}
+
+static int right_click(void) {
+    press(113);
+    for (int q = 0; q <= 1; q++) {
+        v.game.settings.questions = q;
+        for (int i = 0; i < 2+q; i++) {
+            CHECK(mouse(0,IM_MOUSE_BUTTON_SECONDARY,IM_MOUSE_BUTTON_MASK_SECONDARY,true,i == 1));
+            CHECK(v.game.cells[0].mark == i);
+            CHECK(mouse(0,IM_MOUSE_BUTTON_SECONDARY,0,false,false));
+            CHECK(v.game.cells[0].mark == (i+1)%(2+q));
+            CHECK(v.game.board.state == READY && v.game.board.left == (i ? 14 : 13));
+        }
+    }
+    CHECK(mouse(0,IM_MOUSE_BUTTON_SECONDARY,IM_MOUSE_BUTTON_MASK_SECONDARY,true,false));
+    CHECK(!mouse(0,IM_MOUSE_BUTTON_PRIMARY,IM_MOUSE_BUTTON_MASK_SECONDARY,false,false));
+    im_event stray = point(0,IM_TOUCH_UP,IM_POINTER_KIND_TOUCH,1240);
+    stray.pointer_id = v.pointer_id;
+    CHECK(!window.event(&window,&stray));
+    CHECK(v.held == GRID && !v.game.cells[0].mark);
+    CHECK(mouse(1,IM_MOUSE_BUTTON_SECONDARY,0,false,false));
+    CHECK(!v.game.cells[0].mark && !v.game.cells[1].mark);
+    return 0;
+}
+
+static void around(int route, bool down) {
+    int left = IM_MOUSE_BUTTON_PRIMARY, right = IM_MOUSE_BUTTON_SECONDARY;
+    unsigned primary = IM_MOUSE_BUTTON_MASK_PRIMARY, secondary = IM_MOUSE_BUTTON_MASK_SECONDARY;
+    if (!route) { key(13,down); return; }
+    if (route <= 2) {
+        if (down && route == 1) click(1,0,10);
+        mouse(1,route == 1 ? left : IM_MOUSE_BUTTON_MIDDLE,
+              down ? (route == 1 ? primary : IM_MOUSE_BUTTON_MASK_MIDDLE) : 0,down,down && route == 1);
+        return;
+    }
+    int first = (down ? route >= 5 : route%2 == 0) ? right : left;
+    int other = first == left ? right : left;
+    mouse(1,first,(down ? first : other) == left ? primary : secondary,down,false);
+    mouse(1,other,down ? primary | secondary : 0,down,false);
+}
+
+static int chords(int route, int wrong) {
     press(113);
     Board *b = &v.game.board;
     uint8_t mines[100] = {1};
@@ -235,28 +282,31 @@ static int chords(int mouse, int wrong) {
     v.tile_focus = 1;
     int safe = b->safe;
     CHECK(!draw());
-    im_event down = point(1,IM_POINTER_DOWN,0,250);
-    im_event up = point(1,IM_POINTER_UP,0,270);
-    v.double_ms = 300;
     for (int marked = 0; marked <= 1; marked++) {
         if (marked) CHECK(game_move(&v.game,wrong ? 2 : 0,MARK,v.now));
-        if (mouse) {
-            click(1,0,10);
-            CHECK(window.event(&window,&down));
-        } else CHECK(key(13,true));
+        if (marked && route >= 3) {
+            for (int cancel = 0; cancel < 2; cancel++) {
+                around(route,true);
+                im_event stop = point(2,cancel ? IM_POINTER_CANCEL : IM_POINTER_MOVE,0,1240);
+                window.event(&window,&stop);
+                CHECK(!board_tile(&v,2).pressed);
+                around(route,false);
+                CHECK(!v.held && b->safe == safe && b->state == PLAYING);
+            }
+        }
+        around(route,true);
         int near[8], n = neighbours(b->shape,10,100,1,near);
         for (int j = 0; j < n; j++) {
             int i = near[j];
             CHECK(board_tile(&v,i).pressed == (v.game.cells[i].mark != FLAG));
         }
         CHECK(!draw());
-        if (!mouse && !wrong && marked) CHECK(!snapshot("around-square.png","around-hex.png"));
+        if (!route && !wrong && marked) CHECK(!snapshot("around-square.png","around-hex.png"));
         im_rect r = tile_box(&v,2,v.scale,32);
         int centre = (r.top+r.bottom)/(2*IM_ONE)*v.width+(r.left+r.right)/(2*IM_ONE);
         uint32_t pressed = pixels[centre];
         uint64_t revision = v.game.revision;
-        if (mouse) CHECK(window.event(&window,&up));
-        else CHECK(key(13,false));
+        around(route,false);
         CHECK(v.game.revision == revision+marked);
         if (!marked) {
             CHECK(b->safe == safe && b->state == PLAYING);
@@ -271,7 +321,7 @@ static int chords(int mouse, int wrong) {
     return 0;
 }
 
-static int last_chord(void) {
+static int last_chord(int route) {
     press(113);
     Board *b = &v.game.board;
     uint8_t packed[100] = {5};
@@ -282,11 +332,11 @@ static int last_chord(void) {
     v.focus = GRID;
     v.tile_focus = 1;
     uint32_t wins = v.game.scores[b->shape][EASY].wins;
-    key(13,true);
-    key(13,true);
+    around(route,true);
+    if (!route) key(13,true);
     CHECK(b->safe == 1 && board_tile(&v,2).pressed);
-    key(13,false);
-    key(13,false);
+    around(route,false);
+    if (!route) key(13,false);
     CHECK(b->state == CLEARED && b->left == 0 && v.game.scores[b->shape][EASY].wins == wins+1);
     button(v.width/2,66);
     CHECK(b->state == READY && v.game.scores[b->shape][EASY].wins == wins+1);
@@ -316,7 +366,41 @@ static int history(void) {
     return 0;
 }
 
+/* Exercise actual SDK delivery. The Windows observer sends the button
+   messages. Each deal has one unmarked mine and one last safe neighbour. */
+static int wins, previews;
+static bool bad_input;
+
+static bool mouse_deal(void) {
+    uint8_t packed[100] = {1};
+    for (int i = 1; i < 100; i++) packed[i] = i >= 87 ? 1 : i == 2 ? 0 : 2;
+    v.game.needs_layout = 0;
+    return board_restore(&v.game.board,SQUARE,v.game.cells,board_level(EASY),PLAYING,0,packed,100) &&
+           board_pause(&v.game.board,0,v.now);
+}
+
+static bool mouse_event(im_window *host, const im_event *e) {
+    Board *b = &v.game.board;
+    if (e->kind == IM_POINTER_DOWN && b->state == CLEARED && !mouse_deal()) bad_input = true;
+    State before = b->state;
+    bool result = view_event(host,e);
+    if (e->kind == IM_POINTER_DOWN && board_tile(&v,2).pressed) previews++;
+    if (e->kind == IM_POINTER_UP && before == PLAYING && b->state == CLEARED) wins++;
+    return result;
+}
+
+static int live_mouse(void) {
+    CHECK(view_init(&v,&window,EASY,SQUARE,false));
+    CHECK(mouse_deal());
+    window.event = mouse_event;
+    CHECK(im_window_run(&window,false));
+    CHECK(!bad_input && !v.held && wins == 6 && previews == wins && v.game.scores[SQUARE][EASY].wins == 6);
+    square_release(&v);
+    return 0;
+}
+
 int im_main(void) {
+    if (im_has_argument(L"mouse")) return live_mouse();
     for (int shape = 0; shape < 2; shape++) {
         CHECK(view_init(&v,&window,EASY,shape,false));
         style_update(&v.style,&(im_appearance){0},shape ? FORCE_LIGHT : FORCE_DARK);
@@ -324,8 +408,12 @@ int im_main(void) {
         CHECK(!controls());
         CHECK(!cancellation());
         CHECK(!holds());
-        for (int i = 0; i < 4; i++) CHECK(!chords(i/2,i%2));
-        CHECK(!last_chord());
+        CHECK(!right_click());
+        for (int route = 0; route < 7; route++) {
+            CHECK(!chords(route,0));
+            CHECK(!chords(route,1));
+            CHECK(!last_chord(route));
+        }
         CHECK(!history());
         CHECK(!draw() && !snapshot("open-square.png","open-hex.png"));
         square_release(&v);

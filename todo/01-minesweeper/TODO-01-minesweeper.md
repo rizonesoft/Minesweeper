@@ -487,7 +487,6 @@ Check full mark cycles with and without questions, counter changes and both mode
 
 **Phase:** 2
 **Needs:** display-session, mouse-buttons
-**Parked 2026-12-19:** Impossible SDK D07 T01 §34 owns mouse button delivery for request 1797637135132581-0a5013. Adopt its green build before wiring right click, middle click, both buttons and native double click. Test actual SDK delivery, press and release order, cancellation, successful and losing chords on both shapes. Finish the independent round and completion review after the checkpoint passes on the integrated commit.
 **Surface:** yes
 **Fidelity:** `design/SPEC.md` "Keyboard, touch and screen reader" and "Acceptance", `design/frames/`, `design/layout.json`.
 **Job:** play without thinking about the controls.
@@ -501,8 +500,8 @@ Check full mark cycles with and without questions, counter changes and both mode
 2. Break off each gesture. Done when: nothing is opened.
 
 - [x] Open with click, tap, Space and Enter in `src/play.c`. Done when: leaving the square before release opens nothing. Cheaper substitute: acting on press.
-- [ ] Flag with right click, long press of 470 ms and F in `src/play.c`. Done when: the long press flags once and does not open on release. Cheaper substitute: right click only.
-- [ ] Open around with double click, middle click, both buttons and Enter in `src/play.c`. Done when: pressed neighbours show while held and nothing opens when the flags do not match. Cheaper substitute: double click only.
+- [x] Flag with right click, long press of 470 ms and F in `src/play.c`. Done when: the long press flags once and does not open on release. Cheaper substitute: right click only.
+- [x] Open around with double click, middle click, both buttons and Enter in `src/play.c`. Done when: pressed neighbours show while held and nothing opens when the flags do not match. Cheaper substitute: double click only.
 - [x] Switch flag mode with its button and F outside the board in `src/play.c`. Done when: a tap flags and the button shows that it is on. Cheaper substitute: a hidden mode.
 - [x] Move by arrows, Home, End, Page Up and Page Down in `src/play.c`. Done when: a whole board is finished by keyboard alone. Cheaper substitute: Tab through all squares.
 - [x] Start a new game with the button and F2 in `src/play.c`. Done when: the board is Ready at 000 with the same level. Cheaper substitute: a question each time.

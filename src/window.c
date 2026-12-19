@@ -279,6 +279,8 @@ bool view_event(im_window *window, const im_event *event) {
     if (event->kind == IM_KEY_DOWN || event->kind == IM_KEY_UP) return play_key(v,event);
     if (v->action_key) return false;
     if (v->held && event->pointer_id != v->pointer_id) return false;
+    if (v->held && event->pointer_kind != v->pointer_kind &&
+        event->kind != IM_TOUCH_CANCEL && event->kind != IM_POINTER_CANCEL) return false;
     int old_tile = v->tile_hover;
     Control held = v->held;
     Control before = v->pressed, hover = v->hover;
@@ -296,7 +298,15 @@ bool view_event(im_window *window, const im_event *event) {
         v->held = v->hover = v->pressed = NO_CONTROL;
         break;
     case IM_POINTER_DOWN: case IM_TOUCH_DOWN:
-        if (v->held) return false;
+        if (v->held) {
+            if (event->kind != IM_POINTER_DOWN || v->pointer_kind != IM_POINTER_KIND_MOUSE) return false;
+            play_combine(v,event,tile_hit(v,event->x,event->y));
+            return true;
+        }
+        if (event->kind == IM_POINTER_DOWN) {
+            if (event->mouse_button > IM_MOUSE_BUTTON_PRIMARY && hit(v,event->x,event->y) != GRID) return false;
+            if (event->mouse_buttons & (event->mouse_buttons-1)) return false;
+        }
         v->keyboard = false;
         v->pointer_id = event->pointer_id;
         v->pointer_kind = event->pointer_kind;
@@ -309,6 +319,9 @@ bool view_event(im_window *window, const im_event *event) {
         return true;
     case IM_POINTER_UP: case IM_TOUCH_UP:
         if (!v->held) return false;
+        if (event->kind == IM_POINTER_UP && v->mouse_mask &&
+            (event->mouse_button < IM_MOUSE_BUTTON_PRIMARY || event->mouse_button > IM_MOUSE_BUTTON_MIDDLE ||
+             !(v->mouse_mask & (1u << (event->mouse_button-1))))) return false;
         play_up(v,event,hit(v,event->x,event->y),tile_hit(v,event->x,event->y));
         v->held = v->pressed = NO_CONTROL;
         v->hover = event->kind == IM_POINTER_UP || event->pointer_kind == IM_POINTER_KIND_PEN ?
@@ -348,7 +361,6 @@ void view_paint(im_window *window, im_canvas *canvas) {
     play_hold(v);
     im_appearance system;
     im_appearance_read_window(window,&system);
-    v->double_ms = system.double_click_ms;
     style_update(&v->style,&system,FOLLOW_SYSTEM);
     Board *b = &v->game.board;
     bool timing = b->state == PLAYING && !b->paused && board_seconds(b,v->now) < 999;
