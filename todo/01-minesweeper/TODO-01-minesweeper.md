@@ -575,7 +575,13 @@ Two menus hold all that is not the game itself.
 
 ## 16. Pause
 
+> **Started:** 2026-12-19T10:11:26Z
+
 The clock stops and the board cannot be studied.
+
+**Corrected 2026-12-19:** Add `src/pause.c` to WINDOW_SOURCES and share the production pause presentation with capture. Preserve board_elapsed in milliseconds via board_pause, discard partial gestures and active tile focus, suppress accessible cell data and release cached tile pixels. While paused do not draw cells or allow gameplay. Show the veil and focus Resume. Restore the prior tile on explicit resume. Ignore repeat P, modifiers, late releases and unrelated activation changes. Never resume on activation or unlock.
+
+Exercise both shapes in `tests/play_tests.c` through view_event and a deterministic clock. Verify a ten-minute pause and 100 ms after each resume, identical pixels and inaccessible cell semantics across different boards, no stale actions, and reset from pause. Run the normal SDK suite and the native checkpoint. §25 owns platform screen reader publication, which must use the hidden cell state. SDK request 1797675071877873-5a64db owns event delivery for minimization and session locking. Require the actual SDK events before checking the automatic pause item. Do not lock the operator's session.
 
 **Phase:** 2
 **Needs:** display-session
@@ -592,8 +598,8 @@ The clock stops and the board cannot be studied.
 2. Leave the window. Done when: it pauses by itself.
 
 - [ ] Hide the board and stop the clock with the button and P in `src/pause.c`. Done when: the state Paused passes and no square can be read from the frame or by a screen reader. Cheaper substitute: a dimmed board.
-- [ ] Pause when the window is minimised or the session locks. Done when: the time is the same after ten minutes away. Cheaper substitute: running on.
-- [ ] Go on with Resume, P or a click. Done when: the time goes on from where it stopped to the tenth of a second. Cheaper substitute: a new second.
+- [ ] Pause in `src/pause.c` when the window is minimised or the session locks. Done when: the time is the same after ten minutes away. Cheaper substitute: running on.
+- [ ] Go on with Resume, P or a click in `src/pause.c`. Done when: the time goes on from where it stopped to the tenth of a second. Cheaper substitute: a new second.
 - [ ] Commit: `window: pause`
 
 **Test checkpoint:** `python3 tools/check_native.py "Paused" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
