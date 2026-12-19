@@ -719,11 +719,19 @@ Each setting acts at once and is kept.
 
 ## 21. The game that waits
 
+> **Started:** 2026-12-19T10:30:25Z
+
 **Pause persistence from §16:** Save the frozen elapsed milliseconds on pause even without a new board move. Reopen paused with the exact time. Exercise process termination, interrupted replacement, disk full and retry while preserving the last valid save.
 
 **Result restoration from §14:** Preserve whether a win set a new best in the saved game and reconstruct its result on reload. Round-trip first, improved, tied and slower wins and check the exact wording, without double-counting a game.
 
 Close the window in the middle of a game and find it there again.
+
+**Corrected 2026-12-19:** Connect `src/main.c` through `src/session.c` to §6 file_load and file_save_recovering in `src/store_file.c`. Publish a loaded Game only after validation. Rebuild the view, title controls, counters and dimensions. Preserve unknown extensions and store the new-best classification for standard wins. Legacy wins without classification report the saved best without claiming a record. No scoring on reload. Request 1797676192519726-7d40e4 asks the SDK for normal placement and monitor recovery. Require that delivery for the placement items.
+
+Save synchronously after successful game revisions (including a timer-driven long press), pause, resume and normal close. Last successful close wins as in §6. Preserve live moves on write failure, block accidental close and provide explicit retry or abandonment. Loading errors block edits and offer retry or close. Keep unsupported bytes intact. A quarantine warning belongs only to the caller receiving the archive result, including when the following write fails. No warning for an absent file.
+
+Reuse the SDK per-user transaction lock and absolute fixed target, held across inspection, quarantine, atomic replacement and readback. The SDK-owned unique part is the durable in-progress record. Only its creator may remove it after failure. Leave abandoned parts untouched after termination. Reinspect the current regular file under the lock on retry. Never replace unsupported versions or special objects. Exercise crashes, disk full, concurrent copies and file failures with isolated Windows profiles, including an actual game kill and relaunch, through `tests/test_window.py`, `tests/test_store.py` and a session test target. Use the SDK private desktop. Never touch the operator's game.
 
 **Phase:** 2
 **Needs:** display-session
@@ -732,7 +740,7 @@ Close the window in the middle of a game and find it there again.
 **Job:** go on where one stopped.
 **Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
 **Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
-**Threat model:** the file can be missing, cut short, damaged, read-only or written by a newer version; two copies of the program can run; the program can be killed during a write.
+**Threat model:** the file can be missing, cut short, damaged, read-only or written by a newer version; two copies of the program can run; the program can be killed during a write. Windows 11 x64 with a WSL build and Windows Python observer, disk full, special objects, stale parts, unavailable user profile, interrupted replacement and monitor changes.
 
 **Build order:**
 
