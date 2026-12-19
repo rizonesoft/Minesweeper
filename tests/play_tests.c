@@ -326,6 +326,68 @@ static bool mouse(int tile, int button, unsigned mask, bool down, bool twice) {
     return window.event(&window,&e);
 }
 
+static void toggle_flags(int device) {
+    if (device == 3) {
+        v.focus = FLAGS;
+        press('F');
+        return;
+    }
+    im_event e = point(0,device ? IM_TOUCH_DOWN : IM_POINTER_DOWN,device,100);
+    e.x = v.width-110;
+    e.y = 20;
+    window.event(&window,&e);
+    e.kind = device ? IM_TOUCH_UP : IM_POINTER_UP;
+    window.event(&window,&e);
+}
+
+static int mark_cycles(void) {
+    for (int device = 0; device < 4; device++) {
+        for (int q = 0; q <= 1; q++) {
+            press(113);
+            v.game.settings.questions = q;
+            toggle_flags(device);
+            CHECK(v.flag_mode && !draw() && v.items[4].ink == MS_cyan);
+            for (int i = 0; i < 2+q; i++) {
+                if (device == 3) {
+                    v.focus = GRID;
+                    v.tile_focus = 0;
+                    press('F');
+                } else click(0,device,10);
+                CHECK(v.game.cells[0].mark == (i+1)%(2+q));
+                CHECK(v.game.board.left == (i ? 14 : 13) && v.game.board.state == READY);
+            }
+            toggle_flags(device);
+            CHECK(!v.flag_mode && !draw() && v.items[4].ink != MS_cyan);
+            if (device == 3) { v.focus = GRID; press(32); }
+            else click(0,device,10);
+            CHECK(v.game.cells[0].open);
+        }
+    }
+    return 0;
+}
+
+static int outside_release(void) {
+    press(113);
+    for (int d = 0; d < 3; d++) {
+        im_event e = point(0,d ? IM_TOUCH_DOWN : IM_POINTER_DOWN,d,100);
+        if (!d) {
+            e.mouse_button = IM_MOUSE_BUTTON_PRIMARY;
+            e.mouse_buttons = IM_MOUSE_BUTTON_MASK_PRIMARY;
+        }
+        uint64_t revision = v.game.revision;
+        CHECK(window.event(&window,&e) && board_tile(&v,0).pressed);
+        e.kind = d ? IM_TOUCH_UP : IM_POINTER_UP;
+        e.mouse_buttons = 0;
+        e.x = -1;
+        e.timestamp_ms += 470;
+        CHECK(window.event(&window,&e));
+        CHECK(!v.held && !v.pressed && !v.hold_due && !board_tile(&v,0).pressed);
+        CHECK(v.game.revision == revision && v.game.board.state == READY && !v.game.entries &&
+              !v.game.board.elapsed && v.game.board.left == 14 && !v.game.cells[0].mark && !v.game.cells[0].open);
+    }
+    return 0;
+}
+
 static int right_click(void) {
     press(113);
     for (int q = 0; q <= 1; q++) {
@@ -505,6 +567,8 @@ int im_main(void) {
         CHECK(!transitions());
         CHECK(!cancellation());
         CHECK(!holds());
+        CHECK(!mark_cycles());
+        CHECK(!outside_release());
         CHECK(!right_click());
         for (int route = 0; route < 7; route++) {
             CHECK(!chords(route,0));
