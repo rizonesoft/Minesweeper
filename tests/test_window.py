@@ -125,6 +125,12 @@ class Window(unittest.TestCase):
 
         from contextlib import contextmanager
 
+        def first_paint(handle):
+            # A queued close can beat WM_PAINT even after input idle. The
+            # SDK requires a painted frame in both GUI and console clients.
+            self.assertTrue(user.InvalidateRect(handle, None, False))
+            self.assertTrue(user.SendMessageTimeoutW(handle, 0x000F, 0, 0, 2, 5000, None))
+
         @contextmanager
         def launch(crash=False, abandon=False):
             windows.clear()
@@ -138,10 +144,7 @@ class Window(unittest.TestCase):
                     self.assertTrue(windows)
                     self.assertEqual(user.WaitForInputIdle(w.HANDLE(app._handle), 5000), 0)
                     handle = w.HWND(windows[0])
-                    # Input idle can precede the first paint. The SDK requires a
-                    # painted frame even when we close immediately after a key.
-                    self.assertTrue(user.InvalidateRect(handle, None, False))
-                    self.assertTrue(user.SendMessageTimeoutW(handle, 0x000F, 0, 0, 2, 5000, None))
+                    first_paint(handle)
 
                     def post(message, key=0):
                         self.assertTrue(user.PostMessageW(handle, message, key, 0))
@@ -261,8 +264,7 @@ class Window(unittest.TestCase):
                     time.sleep(.05)
                 self.assertTrue(windows)
                 hwnd = w.HWND(windows[0])
-                # play-tests is a console executable. Synchronize with its window procedure.
-                self.assertTrue(user.SendMessageTimeoutW(hwnd, 0, 0, 0, 2, 5000, None))
+                first_paint(hwnd)
                 # GCL_STYLE must include CS_DBLCLKS for Windows to generate the double-click message.
                 self.assertTrue(user.GetClassLongW(hwnd, -26) & 0x0008)
                 dpi = user.GetDpiForWindow(hwnd)
