@@ -12,7 +12,7 @@ static im_fixed scaled(im_fixed x, im_fixed scale) {
     return (im_fixed)(((int64_t)x*scale+IM_ONE/2)/IM_ONE);
 }
 
-static im_fixed label(View *v, const Element *e, im_surface *s, int title) {
+im_fixed view_label(View *v, const Element *e, im_surface *s, int title) {
     const im_font *font = face_for(&v->faces,e->weight);
     im_fixed scale = s ? s->scale : IM_ONE;
     im_fixed size = e->size*scale;
@@ -69,7 +69,7 @@ Element *view_text(View *v, const char *name, im_fixed x, im_fixed y, int h, int
     Element *e = box(v,name,x,y,0,PX(h),ink);
     e->size = size;
     e->weight = weight;
-    e->width = label(v,e,NULL,0);
+    e->width = view_label(v,e,NULL,0);
     return e;
 }
 
@@ -101,7 +101,8 @@ static void navigation(View *v, im_fixed width) {
     view_symbol(v,IM_ICON_CHEVRON_DOWN_SMALL,PX(24)+title->width,PX(43),18,PRIMARY);
     for (int i = v->game.practice ? 0 : 2; i < 5; i++) {
         im_fixed x = width-PX(49+(4-i)*42);
-        bool disabled = (!i && !v->game.entries) || (i == 3 && v->game.board.state != PLAYING);
+        bool disabled = (!i && !v->game.entries) || (i == 1 && v->game.board.state >= CLEARED) ||
+                        (i == 3 && v->game.board.state != PLAYING);
         Element *e = view_button(v,(Control)(BACK+i),names[i],x,PX(40),disabled);
         bool selected = e->control == FLAGS && v->flag_mode;
         Element *symbol = view_symbol(v,icons[i],x+PX(11),PX(43),18,selected ? MS_cyan : e->ink);
@@ -120,6 +121,8 @@ void view_layout(View *v) {
     wrap->fill = MS_base;
     wrap->radius = 8;
     wrap->control = GRID;
+    if (b->state >= CLEARED && *v->headline) result_layout(v);
+    v->height = BOARD_TOP+(v->board_height+IM_ONE/2)/IM_ONE+v->message+40;
     im_fixed y = PX(BOARD_TOP+v->message)+v->board_height;
     const char *mark = v->game.practice ? "Practice: hints and undo, not counted" : "No guessing needed";
     Element *foot = view_text(v,mark,0,y,40,12,400,MS_TextFillColorSecondary);
@@ -154,7 +157,21 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
         }
         im_fixed a = e->radius*scale;
         im_radii radii = {a,a,a,a};
-        if (e->size) label(v,e,&s,title);
+        if (e->control == AGAIN || e->control == REVERSE) {
+            if (e->control == AGAIN) {
+                primary_fill(&s,r,radii,&v->style);
+                if (e->state != IM_REST)
+                    im_fill_argb(&s,r,radii,v->style.colour[e->state == IM_PRESSED ? MS_primaryShade : MS_primaryEdge]);
+            } else {
+                im_draw_button(&s,r,IM_BUTTON,e->state);
+                im_stroke_argb(&s,r,radii,scale,v->style.colour[MS_ControlStrokeColorDefault]);
+            }
+            view_label(v,e,&s,title+1);
+        } else if (e->fill == MS_CardBackgroundFillColorDefault) {
+            im_fill_argb(&s,r,radii,v->style.colour[e->fill]);
+            im_stroke_argb(&s,r,radii,scale,v->style.colour[MS_CardStrokeColorDefault]);
+        } else if (e->name == v->detail) result_draw_text(v,e,&s,title);
+        else if (e->size) view_label(v,e,&s,title);
         else if (e->icon) {
             /* Snap the edges of the symbol viewport once at the target DPI. */
             r.left = ((int64_t)r.left+IM_ONE/2)/IM_ONE*IM_ONE;
@@ -201,10 +218,13 @@ static bool render(View *v, im_canvas *canvas, bool active, bool backdrop, int t
     v->scale = scale;
     v->width = (int)(((int64_t)w*IM_ONE+scale/2)/scale);
     view_layout(v);
+    v->client_height = (int)(((int64_t)h*IM_ONE+scale/2)/scale);
+    int excess = v->height-title-v->client_height;
+    v->scroll = v->game.board.state >= CLEARED && excess > 0 ? excess : 0;
     im_surface s = {.pixels=canvas->pixels,.width=w,.height=h,.stride=w,.scale=scale,.palette=v->style.palette};
     if (!backdrop) {
         surface_draw(canvas->pixels,w,h,&v->style,active,false,(title*scale+IM_ONE/2)/IM_ONE);
-        return draw_controls(v,s,title,active);
+        return draw_controls(v,s,title+v->scroll,active);
     }
 
     /* A plain SDK surface is RGB. Compose into the SDK's premultiplied
@@ -215,7 +235,7 @@ static bool render(View *v, im_canvas *canvas, bool active, bool backdrop, int t
     if (ok) {
         uint32_t *argb = layers.frames[0].pixels;
         surface_draw(argb,w,h,&v->style,active,true,(title*scale+IM_ONE/2)/IM_ONE);
-        ok = draw_controls(v,s,title,active);
+        ok = draw_controls(v,s,title+v->scroll,active);
         if (ok) for (int i = 0; i < w*h; i++) canvas->pixels[i] = argb[i];
     }
     im_layer_destroy(&layers);
@@ -244,7 +264,7 @@ static Control hit(View *v, int x, int y) {
     return NO_CONTROL;
 }
 
-bool view_event(im_window *window, const im_event *event) {
+static bool dispatch(im_window *window, const im_event *event) {
     View *v = window->user;
     if (event->kind != IM_POINTER_MOVE && event->kind != IM_TOUCH_MOVE)
         v->now = (uint64_t)im_clock_monotonic_ns()/1000000;
@@ -351,6 +371,36 @@ bool view_event(im_window *window, const im_event *event) {
     default: return false;
     }
     return held != v->held || before != v->pressed || hover != v->hover || old_tile != v->tile_hover;
+}
+
+bool view_event(im_window *window, const im_event *event) {
+    View *v = window->user;
+    Game *g = &v->game;
+    bool over = g->board.state >= CLEARED;
+    unsigned best = g->level == CUSTOM ? 0 : g->scores[g->board.shape][g->level].best;
+    im_event input = *event;
+    if (v->scroll && input.y >= 0 && input.y < 32767)
+        input.y += (v->scroll*v->scale+IM_ONE/2)/IM_ONE;
+    bool handled = dispatch(window,&input);
+    if (over == (g->board.state >= CLEARED)) return handled;
+    if (!over) result_show(v,best);
+    else {
+        v->headline[0] = v->detail[0] = 0;
+        v->message = v->scroll = 0;
+        view_layout(v);
+    }
+    if (window->state) {
+        /* When sizing is refused, render scrolls the result into view. */
+        int delta = over ? -v->growth : v->message;
+        int height = v->client_height ? v->client_height : window->height;
+        v->growth = 0;
+        if (delta && im_window_set_client_size(window,v->width,height+delta)) {
+            /* A second input can arrive before the first resized paint. */
+            v->client_height = height+delta;
+            if (!over) v->growth = delta;
+        }
+    }
+    return true;
 }
 
 void view_tick(im_window *window) {

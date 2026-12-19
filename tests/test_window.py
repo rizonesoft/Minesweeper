@@ -54,7 +54,7 @@ class Window(unittest.TestCase):
     def test_square_frames(self):
         exe = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve() / "window-capture.exe"
         for args in (["Ready", "Playing", "Medium", "--below-title"],
-                     ["Lost", "Cleared", "--within", "Game board"]):
+                     ["Lost", "Cleared", "--below-title"]):
             subprocess.run([sys.executable, ROOT / "tools/check_native.py", "--program", exe, *args], check=True)
 
     def test_launch_and_capture(self):
@@ -146,6 +146,8 @@ class Window(unittest.TestCase):
                     send(right+1, 0, 0)
                     for message, buttons in sequence:
                         send(message, buttons)
+                    for message in (0x100, 0x101):  # Enter on the focused result button
+                        self.assertTrue(user.PostMessageW(hwnd, message, 13, 1))
                 self.assertTrue(user.PostMessageW(hwnd, 0x10, 0, 0))
                 self.assertEqual(game.wait(timeout=15), 0)
             finally:

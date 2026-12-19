@@ -520,6 +520,8 @@ The end of a game is told without covering the board.
 
 **Corrected 2026-12-19:** Use the live game transition in `src/play.c`, with pre-move best for the current level and shape. A tie keeps the prior best. Custom has no tracked best. Use the contract clock and practice wording. The result and its actions in `src/result.c` are shared by the real window and native capture. Grow the normal SDK client under the board and shrink on restart. Do not move the board, overwrite the score, steal focus on repaint or lose the result if resizing is refused. Exercise wins and losses on both shapes, first, improved, tied and slower times, practice, custom, wrapping, focus, Enter, F2, pointer activation and reset through `tests/play_tests.c`. Include a private window size check. Practice Undo uses the engine history, with general undo controls owned by §18.
 
+**Plan review:** Register `src/result.c` in WINDOW_SOURCES. Custom wins show only "Cleared in mm:ss." since the aggregate score is not a custom record. Practice Undo reverses either ending when history exists. Test New game focus, Tab and repaint, Enter and reset focus, and result visibility and actions in a constrained client. Run the full SDK app build including live gameplay and window tests alongside the native comparison. §21 owns restored result wording and round trips.
+
 **Phase:** 2
 **Needs:** display-session
 **Surface:** yes
@@ -534,9 +536,9 @@ The end of a game is told without covering the board.
 1. Write `src/result.c`. Done when: both ends pass.
 2. Play on. Done when: one key starts the next game.
 
-- [ ] Show time and best time after a win in `src/result.c`. Done when: a first win, a better one, a worse one and a practice win each have the contract's words. Cheaper substitute: one sentence.
-- [ ] Show what practice offers after a loss in `src/result.c`. Done when: the state Lost passes and practice offers Undo. Cheaper substitute: a red banner.
-- [ ] Give New game the focus in `src/result.c`. Done when: Enter starts the next game. Cheaper substitute: a click.
+- [x] Show time and best time after a win in `src/result.c`. Done when: a first win, a better one, a worse one and a practice win each have the contract's words. Cheaper substitute: one sentence.
+- [x] Show what practice offers after a loss in `src/result.c`. Done when: the state Lost passes and practice offers Undo. Cheaper substitute: a red banner.
+- [x] Give New game the focus in `src/result.c`. Done when: Enter starts the next game. Cheaper substitute: a click.
 - [ ] Commit: `window: the result`
 
 **Test checkpoint:** `python3 tools/check_native.py "Lost" "Cleared" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
@@ -704,6 +706,8 @@ Each setting acts at once and is kept.
 **Test checkpoint:** `python3 tools/check_native.py "Settings" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
 
 ## 21. The game that waits
+
+**Result restoration from §14:** Preserve whether a win set a new best in the saved game and reconstruct its result on reload. Round-trip first, improved, tied and slower wins and check the exact wording, without double-counting a game.
 
 Close the window in the middle of a game and find it there again.
 

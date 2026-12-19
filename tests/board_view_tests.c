@@ -100,7 +100,7 @@ static int faces(void) {
                 im_glyph_metrics g;
                 CHECK(glyph && im_font_glyph_metrics(&v.faces.bold,glyph,&g));
                 im_fixed x = (r.left+r.right-im_font_scale_units(&v.faces.bold,g.advance_width,size))/2;
-                im_fixed y = (r.top+r.bottom+im_font_scale_units(&v.faces.bold,m.ascent+m.descent,size))/2;
+                im_fixed y = (r.top+r.bottom+im_font_scale_units(&v.faces.bold,m.ascent+m.descent,size))/2-s.scale;
                 CHECK(im_font_draw_glyph(&s,im_host_allocator(&v.host),&v.faces.bold,glyph,x,y,size,v.style.colour[roles[i]]));
             }
             for (int i = 0; i < s.width*s.height; i++) CHECK(image[i] == fresh[i]);

@@ -25,6 +25,7 @@ static void restart(View *v) {
     play_cancel(v);
     v->held = v->hover = NO_CONTROL;
     v->tile_held = v->tile_hover = -1;
+    if (v->focus == AGAIN || v->focus == REVERSE) v->focus = GRID;
     v->tile_focus = v->message = 0;
     memset(v->tile_hint,0,sizeof v->tile_hint);
     view_layout(v);
@@ -32,7 +33,8 @@ static void restart(View *v) {
 
 static void act(View *v, Control control, int tile, Move move) {
     Game *g = &v->game;
-    if (control == NEW_GAME) { restart(v); return; }
+    if (control == NEW_GAME || control == AGAIN) { restart(v); return; }
+    if (control == REVERSE && game_undo(g,v->now)) { v->focus = GRID; return; }
     if (control == FLAGS) { v->flag_mode = !v->flag_mode; return; }
     if (control != GRID || tile < 0 || tile >= g->board.count || g->board.paused ||
         g->board.state > PLAYING || game_full(g)) return;
@@ -106,7 +108,8 @@ bool play_key(View *v, const im_event *event) {
         v->keyboard = true;
         return true;
     }
-    if ((k != SPACE && k != ENTER) || (v->focus != FLAGS && v->focus != GRID && v->focus != NEW_GAME)) return false;
+    if ((k != SPACE && k != ENTER) || (v->focus != FLAGS && v->focus != GRID && v->focus != NEW_GAME &&
+        v->focus != AGAIN && v->focus != REVERSE)) return false;
     if (!repeat) {
         v->action_key = k;
         v->keyboard = true;

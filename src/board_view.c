@@ -240,6 +240,8 @@ static bool paint_tile(View *v, im_surface *s, Tile t, im_rect r) {
     im_font_metrics line = im_font_get_metrics(font);
     im_fixed x = (r.left+r.right-im_font_scale_units(font,glyph.advance_width,size))/2;
     im_fixed y = (r.top+r.bottom+im_font_scale_units(font,line.ascent+line.descent,size))/2;
+    /* Square digits sit one DIP above the font line centre in the design. */
+    if (v->game.board.shape == SQUARE && t.number) y -= s->scale;
     return im_font_draw_glyph(s,memory,font,id,x,y,size,ink);
 }
 
@@ -343,6 +345,7 @@ bool board_draw(View *v, im_surface *s, int title, bool active) {
     for (int i = 0; i < b->count; i++) {
         im_rect r = tile_box(v,i,s->scale,title);
         int left = r.left/IM_ONE, top = r.top/IM_ONE;
+        if (top < 0) top = 0;
         int right = (r.right+IM_ONE-1)/IM_ONE, bottom = (r.bottom+IM_ONE-1)/IM_ONE;
         if (left < 0) left = 0;
         if (right > s->width) right = s->width;

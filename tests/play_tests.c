@@ -52,12 +52,14 @@ static int finish(int device) {
         if (device < 3) click(i,device,20);
         else press(device == 3 ? 32 : 13);
         CHECK(v.game.cells[i].open && !v.game.needs_layout);
+        if (v.game.board.state == CLEARED) break;
     }
     CHECK(v.game.board.state == CLEARED && !v.game.board.left);
+    CHECK(v.message > 0 && v.focus == AGAIN);
     return 0;
 }
 
-static uint32_t pixels[450*550];
+static uint32_t pixels[450*710];
 
 static int draw(void) {
     im_canvas c = {.pixels=pixels,.scale=1,.width=v.width,.height=v.height-32};
@@ -495,8 +497,74 @@ static int last_chord(int route) {
     around(route,false);
     if (!route) key(13,false);
     CHECK(b->state == CLEARED && b->left == 0 && v.game.scores[b->shape][EASY].wins == wins+1);
+    if (!route) CHECK(!draw() && !snapshot("focus-square.png","focus-hex.png"));
     button(v.width/2,66);
     CHECK(b->state == READY && v.game.scores[b->shape][EASY].wins == wins+1);
+    return 0;
+}
+
+static Element *control(Control id) {
+    for (int i = 0; i < v.count; i++) if (v.items[i].control == id) return &v.items[i];
+    return NULL;
+}
+
+static int results(void) {
+    Shape shape = v.game.board.shape;
+    for (int test = 0; test < 8; test++) {
+        bool practice = test == 5 || test == 7;
+        bool loss = test >= 6;
+        CHECK(game_ready(&v.game,board_level(EASY),test == 4 ? CUSTOM : EASY,shape,practice));
+        view_measure(&v);
+        int height = v.height;
+        unsigned best[] = {0,50,42,38,0,0,0,0};
+        Score *score = &v.game.scores[shape][EASY];
+        score->best = best[test];
+        v.game.scores[shape][ALL_LEVELS].best = 10;
+        uint32_t wins = score->wins;
+        uint8_t packed[100] = {1};
+        for (int i = 1; i < 100; i++) packed[i] = i >= 87 ? 1 : i == 2 ? 0 : 2;
+        Board *b = &v.game.board;
+        CHECK(board_restore(b,shape,v.game.cells,board_level(EASY),PLAYING,41000,packed,100));
+        v.game.needs_layout = 0;
+        CHECK(board_pause(b,0,v.now) && !draw());
+        im_rect prior = tile_box(&v,2,v.scale,32);
+        click(loss ? 0 : 2,0,10);
+        CHECK(b->state == (loss ? LOST : CLEARED) && v.focus == AGAIN && !draw());
+        CHECK(v.height == height+v.message && tile_box(&v,2,v.scale,32).top == prior.top);
+        CHECK(im_equal(v.headline,loss ? "That was a mine." : "Cleared in 00:42."));
+        const char *details[] = {"That is your best Easy time.","That is your best Easy time.",
+            "Your best Easy time is 00:42.","Your best Easy time is 00:38.","","Practice games are not counted.",
+            "Every board can be solved by reasoning. Practice mode shows you how.","Undo takes the move back."};
+        CHECK(im_equal(v.detail,details[test]) && !!control(REVERSE) == practice);
+        if (practice) CHECK(control(HINT) && control(HINT)->state == IM_DISABLED);
+        CHECK(score->wins == wins+(test < 4));
+        CHECK(control(AGAIN) && control(AGAIN)->y > PX(BOARD_TOP)+v.board_height);
+        if (test == 5) CHECK(!snapshot("practice-win-square.png","practice-win-hex.png"));
+        if (test == 7) CHECK(!snapshot("practice-loss-square.png","practice-loss-hex.png"));
+        /* The minimum client leaves only part of the board above the card.
+           Retain only visible rows, including a partially visible first row. */
+        im_canvas small = {.pixels=pixels,.scale=1,.width=v.width,.height=182};
+        CHECK(view_draw(&v,&small,true,false,32));
+        CHECK(v.tile_draws < 30 && v.tile_draws > 0);
+        CHECK(view_draw(&v,&small,true,false,32) && !v.tile_draws);
+        CHECK(control(AGAIN)->y+PX(32) <= PX(182+32+v.scroll));
+        small.height = height-32;
+        CHECK(view_draw(&v,&small,true,false,32) && v.scroll == v.message);
+        Element *next = control(AGAIN);
+        CHECK(next->y+next->height <= PX(height+v.scroll));
+        if (practice) {
+            CHECK(window.event(&window,&(im_event){.kind=IM_KEY_DOWN,.key=9}));
+            CHECK(v.focus == REVERSE && !draw() && v.focus == REVERSE);
+            press(13);
+            CHECK(b->state == PLAYING && b->safe == 1 && !v.game.entries);
+        } else {
+            if (test == 1 || test == 6) button((next->x+PX(10))/IM_ONE,next->y/IM_ONE-32-v.scroll+15);
+            else press(test == 2 ? 113 : 13);
+            CHECK(b->state == READY);
+        }
+        CHECK(!v.message && !v.scroll && v.height == height && v.focus == GRID && !control(AGAIN));
+        CHECK(score->wins == wins+(test < 4));
+    }
     return 0;
 }
 
@@ -525,7 +593,7 @@ static int history(void) {
 
 /* Exercise actual SDK delivery. The Windows observer sends the button
    messages. Each deal has one unmarked mine and one last safe neighbour. */
-static int wins, previews;
+static int wins, previews, restarts, normal_height;
 static bool bad_input;
 
 static bool mouse_deal(void) {
@@ -538,20 +606,29 @@ static bool mouse_deal(void) {
 
 static bool mouse_event(im_window *host, const im_event *e) {
     Board *b = &v.game.board;
-    if (e->kind == IM_POINTER_DOWN && b->state == CLEARED && !mouse_deal()) bad_input = true;
+
     State before = b->state;
     bool result = view_event(host,e);
     if (e->kind == IM_POINTER_DOWN && board_tile(&v,2).pressed) previews++;
-    if (e->kind == IM_POINTER_UP && before == PLAYING && b->state == CLEARED) wins++;
+    if (e->kind == IM_POINTER_UP && before == PLAYING && b->state == CLEARED) {
+        wins++;
+        if (v.focus != AGAIN || host->height != normal_height+v.message) { im_print("growth failed\n"); bad_input = true; }
+    }
+    if (e->kind == IM_KEY_UP && before == CLEARED && b->state == READY) {
+        restarts++;
+        if (host->height != normal_height || v.message || !mouse_deal()) { im_print("restart failed\n"); bad_input = true; }
+    }
     return result;
 }
 
 static int live_mouse(void) {
     CHECK(view_init(&v,&window,EASY,SQUARE,false));
     CHECK(mouse_deal());
+    normal_height = window.height;
     window.event = mouse_event;
     CHECK(im_window_run(&window,false));
-    CHECK(!bad_input && !v.held && wins == 6 && previews == wins && v.game.scores[SQUARE][EASY].wins == 6);
+    CHECK(!bad_input); CHECK(!v.held); CHECK(wins == 6); CHECK(restarts == wins);
+    CHECK(previews == wins && v.game.scores[SQUARE][EASY].wins == 6);
     square_release(&v);
     return 0;
 }
@@ -575,6 +652,7 @@ int im_main(void) {
             CHECK(!chords(route,1));
             CHECK(!last_chord(route));
         }
+        CHECK(!results());
         CHECK(!history());
         CHECK(!draw() && !snapshot("open-square.png","open-hex.png"));
         square_release(&v);

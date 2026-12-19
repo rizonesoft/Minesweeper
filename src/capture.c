@@ -11,8 +11,8 @@ typedef struct {
     int seconds, marked, message;
 } Scene;
 static const Scene scenes[] = {
-    {"ready",READY,0,0,0}, {"playing",PLAYING,42,4,0}, {"lost",LOST,42,4,114},
-    {"cleared",CLEARED,42,14,94}, {"practice-hint",PLAYING,42,4,114},
+    {"ready",READY,0,0,0}, {"playing",PLAYING,42,4,0}, {"lost",LOST,42,4,0},
+    {"cleared",CLEARED,42,14,0}, {"practice-hint",PLAYING,42,4,114},
     {"medium",PLAYING,64,0,0}, {"hexagon-tiles",PLAYING,27,0,0}, {"paused",PLAYING,42,4,0},
     {"difficulty-menu",PLAYING,42,4,0}, {"more-menu",PLAYING,42,4,0}, {"custom-board",PLAYING,42,4,0},
     {"statistics",PLAYING,42,4,0}, {"how-to-play",PLAYING,42,4,0}, {"settings",PLAYING,42,4,0}
@@ -55,9 +55,9 @@ static void properties(im_text *s, const Style *style, im_rect r, int radius, Co
     im_add(s,"],\"radius\":"); number(s,radius);
     im_add(s,",\"ink\":\""); colour(s,style,ink);
     im_add(s,"\",\"fill\":\"");
-    if (fill == MS_t1) {
-        im_add(s,"linear-gradient("); colour(s,style,MS_t1);
-        im_add(s,", "); colour(s,style,MS_t2); im_add(s,")");
+    if (fill == MS_t1 || fill == MS_primaryTop) {
+        im_add(s,"linear-gradient("); colour(s,style,fill);
+        im_add(s,", "); colour(s,style,fill == MS_t1 ? MS_t2 : MS_primaryBottom); im_add(s,")");
     } else colour(s,style,fill);
     im_add(s,"\"");
 }
@@ -181,6 +181,7 @@ static bool capture(const Scene *scene, const char *theme, const char *folder) {
     /* The engine counts the first running second as 001. */
     b->elapsed = scene->seconds ? (scene->seconds-1)*1000 : 0;
     v.message = scene->message;
+    if (b->state >= CLEARED) result_show(&v,38);
     view_measure(&v);
     im_appearance system;
     im_appearance_defaults(&system);
