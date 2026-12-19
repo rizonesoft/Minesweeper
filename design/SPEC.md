@@ -105,7 +105,7 @@ The window is as wide as its board and 28 more, at least 360 and 400 in practice
 
 Under the board, never over it, with the button that goes on at the right.
 
-- Win: "Cleared in 00:42." and "That is your best Easy time.", "Your best Easy time is 00:38." or "Practice games are not counted."
+- Win: "Cleared in 00:42." and "That is your best Easy time.", "Your best Easy time is 00:38." or "Practice games are not counted." A non-practice Custom win shows only the elapsed time. Only a strictly faster time replaces a previous best for that shape and level.
 - Loss: "That was a mine." and "Every board can be solved by reasoning. Practice mode shows you how.", or in practice "Undo takes the move back."
 - Hint: "Look at the marked number.", then the reason with Open it, Open them, Flag it or Flag them. With contradicting flags: "Check your flags: something here does not add up." Before the first square: "Open any square first. The first one is never a mine."
 - Pause covers the board with the plain surface: "The board is hidden while you are away." and Resume.

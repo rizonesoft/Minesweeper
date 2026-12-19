@@ -34,6 +34,32 @@ class Window(unittest.TestCase):
         self.assertEqual(subprocess.check_output(["node", "-e", script]).decode().splitlines(),
                          ["014", "000", "−01", "−100", "−955"])
 
+    @unittest.skipUnless(shutil.which("node"), "preview requires Node")
+    def test_preview_results(self):
+        page = (ROOT / "design/minesweeper.html").read_text(encoding="utf8")
+        source = "\n".join(re.search(pattern, page)[0] for pattern in
+                           (r"const LV=.*", r"function finish.*", r"const clockText=.*"))
+        script = source + """
+        let took, st, start=null, msg
+        function win(level, hex, time, practice=false) {
+            Object.assign(G,{level,hex,practice})
+            took=time
+            finish('Cleared')
+            console.log(msg)
+        }
+        win('Custom',false,42)
+        win('Easy',true,42)
+        win('Easy',false,42)
+        win('Easy',true,32,true)
+        win('Easy',true,42)
+        """
+        self.assertEqual(subprocess.check_output(["node", "-e", script], text=True).splitlines(), [
+            "<b>Cleared in 00:42.</b>",
+            "<b>Cleared in 00:42.</b> That is your best Easy time.",
+            "<b>Cleared in 00:42.</b> Your best Easy time is 00:38.",
+            "<b>Cleared in 00:32.</b> Practice games are not counted.",
+            "<b>Cleared in 00:42.</b> Your best Easy time is 00:42."])
+
     def native(self, name, timeout):
         exe = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve() / name
         windows_runner().run([exe], check=True, timeout=timeout)
