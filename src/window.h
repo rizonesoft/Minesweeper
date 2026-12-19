@@ -42,7 +42,7 @@ typedef struct {
     uint8_t tile_hint[960];
     int tile_hover, tile_held, tile_focus, tile_draws;
     bool retain;
-    Control focus, hover, held, pressed;
+    Control focus, hover, held, pressed, last_down;
     uint32_t pointer_id;
     im_pointer_kind pointer_kind;
     bool keyboard, failed, minimized, locked;

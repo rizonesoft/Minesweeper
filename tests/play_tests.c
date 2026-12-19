@@ -562,6 +562,20 @@ static void activate(Control id) {
     button((e->x+e->width/2)/IM_ONE,(e->y+e->height/2)/IM_ONE-32);
 }
 
+static int cancel_button(Control id) {
+    Element *e = control(id);
+    CHECK(e);
+    im_event p = {.kind=IM_POINTER_DOWN,.x=(e->x+e->width/2)/IM_ONE,.y=(e->y+e->height/2)/IM_ONE-32};
+    bool paused = v.game.board.paused;
+    CHECK(window.event(&window,&p) && v.held == id);
+    p.kind = IM_POINTER_CANCEL;
+    CHECK(window.event(&window,&p));
+    p.kind = IM_POINTER_UP;
+    window.event(&window,&p);
+    CHECK(!v.held && v.game.board.paused == paused);
+    return 0;
+}
+
 static int paused_game(void) {
     static uint32_t hidden[450*710];
     press(113);
@@ -575,6 +589,7 @@ static int paused_game(void) {
     CHECK(b->state == PLAYING && !draw() && v.cache);
     uint64_t revision = v.game.revision;
     uint64_t elapsed = 0;
+    CHECK(!cancel_button(PAUSE));
     v.tile_focus = 12;
     for (int route = 0; route < 5; route++) {
         milliseconds += 463;
@@ -625,7 +640,16 @@ static int paused_game(void) {
         milliseconds += 600000;
         CHECK(b->paused && board_elapsed(b,milliseconds) == elapsed);
         if (!route) press('P');
-        else if (route == 1) activate(RESUME);
+        else if (route == 1) {
+            CHECK(!cancel_button(RESUME));
+            Element *e = control(RESUME);
+            im_event again = {.kind=IM_POINTER_DOWN,.is_double_click=true,
+                .x=(e->x+PX(18))/IM_ONE,.y=(e->y+e->height/2)/IM_ONE-32};
+            activate(RESUME);
+            CHECK(!window.event(&window,&again) && !v.held);
+            again.kind = IM_POINTER_UP;
+            CHECK(!window.event(&window,&again));
+        }
         else if (route == 2) activate(PAUSE);
         else press(route == 3 ? 32 : 13);
         CHECK(!b->paused && v.focus == GRID && v.tile_focus == 12 && !control(RESUME));
@@ -638,6 +662,13 @@ static int paused_game(void) {
     press('P');
     key(32,false);
     CHECK(b->paused && v.game.revision == revision);
+    im_canvas small = {.pixels=pixels,.width=360,.height=182,.scale=1};
+    CHECK(view_draw(&v,&small,true,false,32));
+    Element *resume = control(RESUME);
+    CHECK(resume && resume->y+resume->height+PX(4) <= PX(214));
+    activate(RESUME);
+    CHECK(!b->paused);
+    press('P');
     press(113);
     CHECK(!b->paused && !control(RESUME) && b->state == READY && v.focus == GRID);
     v.clock_ns = im_clock_monotonic_ns;

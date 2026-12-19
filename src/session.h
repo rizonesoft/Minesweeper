@@ -7,6 +7,7 @@ typedef struct {
     FileWork work;
     FileStatus status;
     Control prior;
+    bool pause_pending, veil_painted, closing;
     bool archived, confirming, continuing, from_load;
 } Session;
 

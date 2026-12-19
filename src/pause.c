@@ -33,7 +33,11 @@ void pause_layout(View *v, const Element *board) {
     veil->height = board->height;
     veil->radius = board->radius;
     veil->fill = MS_SolidBackgroundFillColorBase;
-    im_fixed mid = board->y+board->height/2;
+    im_fixed visible = board->height;
+    if (v->client_height && PX(v->client_height+32)-board->y < visible)
+        visible = PX(v->client_height+32)-board->y;
+    im_fixed mid = board->y+visible/2;
+    if (visible < PX(88)) mid -= PX(5);
     Element *note = view_text(v,"The board is hidden while you are away.",0,mid-PX(26),20,14,400,MS_TextFillColorSecondary);
     note->x = (PX(v->width)-note->width)/2;
     Element *resume = view_action(v,RESUME,"Resume",PX(v->width),mid+PX(8));

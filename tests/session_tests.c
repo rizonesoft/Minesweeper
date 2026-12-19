@@ -12,6 +12,18 @@ static uint8_t disk[SAVE_LIMIT];
 static int length, writes;
 static FileStatus read_status, write_status = FILE_SAVED;
 static bool archive, uncertain;
+static uint32_t delay;
+static bool invalidated;
+static int stall;
+bool test_frame(im_window *w, uint32_t ms) {
+    if (w != &window) return false;
+    delay = ms;
+    return true;
+}
+bool test_invalidate(im_window *w, int x, int y, int right, int bottom) {
+    invalidated = w == &window && !x && !y && right > 0 && bottom > 0;
+    return invalidated;
+}
 static int64_t ms = 100000;
 static int64_t sample(void) { return ms*1000000; }
 
@@ -22,6 +34,7 @@ FileStatus file_load(Game *game) {
 
 FileStatus file_save_recovering(const Game *g, uint64_t now, FileWork *work, bool *archived) {
     writes++;
+    ms += stall;
     *archived = archive;
     archive = false;
     work->unverified = uncertain;
@@ -201,8 +214,27 @@ static int running(Shape shape) {
     before = writes;
     ms += 123;
     press('P');
-    CHECK(writes == before+1 && !start() && g->board.elapsed == 1857);
+    CHECK(writes == before && g->board.paused);
     press('P');
+    CHECK(g->board.paused && writes == before);
+    static uint32_t surface[450*710];
+    im_canvas canvas = {.pixels=surface,.width=v->width,.height=v->height-32,.scale=1};
+    delay = 99;
+    window.paint(&window,&canvas);
+    CHECK(!window.failed && delay == 0 && !v->tile_draws && !v->cache && writes == before);
+    window.tick(&window);
+    CHECK(writes == before+1 && !start() && g->board.elapsed == 1857);
+    stall = 1900;
+    press('P');
+    stall = 0;
+    window.paint(&window,&canvas);
+    CHECK(!window.failed && delay == 143 && im_equal(v->seconds,"002"));
+    ms += delay;
+    invalidated = false;
+    window.tick(&window);
+    CHECK(invalidated);
+    window.paint(&window,&canvas);
+    CHECK(delay == 1000 && im_equal(v->seconds,"003"));
     press('F');
     CHECK(!start() && g->cells[0].mark == QUESTION);
     return 0;

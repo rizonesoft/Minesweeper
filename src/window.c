@@ -388,6 +388,11 @@ static bool dispatch(im_window *window, const im_event *event) {
             return true;
         }
         if (event->kind == IM_POINTER_DOWN) {
+            /* A second press still belongs to the original control, even
+               when the first release exposed a tile under the pointer. */
+            Control last = v->last_down;
+            v->last_down = hit(v,event->x,event->y);
+            if (event->is_double_click && last && last != v->last_down) return false;
             if (event->mouse_button > IM_MOUSE_BUTTON_PRIMARY && hit(v,event->x,event->y) != GRID) return false;
             if (event->mouse_buttons & (event->mouse_buttons-1)) return false;
         }
