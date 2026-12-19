@@ -91,3 +91,19 @@ void primary_fill(im_surface *surface, im_rect bounds, im_radii radii, const Sty
     im_stroke_edges_argb(surface,bounds,radii,0,surface->scale,0,0,c[MS_primaryEdge]);
     im_stroke_edges_argb(surface,bounds,radii,0,0,0,surface->scale,c[MS_primaryShade]);
 }
+
+static uint32_t brighter(uint32_t colour) {
+    uint32_t out = colour & 0xff000000u;
+    for (int shift = 0; shift <= 16; shift += 8) {
+        unsigned c = (((colour >> shift) & 255u)*106+50)/100;
+        out |= (c > 255 ? 255 : c) << shift;
+    }
+    return out;
+}
+
+void primary_hover(im_surface *surface, im_rect bounds, im_radii radii, const Style *style) {
+    Style hover = *style;
+    hover.colour[MS_primaryTop] = brighter(hover.colour[MS_primaryTop]);
+    hover.colour[MS_primaryBottom] = brighter(hover.colour[MS_primaryBottom]);
+    primary_fill(surface,bounds,radii,&hover);
+}

@@ -146,15 +146,6 @@ static bool draw_symbol(View *v, im_surface *surface, Element *e, im_rect r) {
                              IM_ICON_GRID_20,r,ink,ink,false);
 }
 
-static uint32_t brighter(uint32_t colour) {
-    uint32_t out = colour & 0xff000000u;
-    for (int shift = 0; shift <= 16; shift += 8) {
-        unsigned c = (((colour >> shift) & 255u)*106+50)/100;
-        out |= (c > 255 ? 255 : c) << shift;
-    }
-    return out;
-}
-
 static bool draw_controls(View *v, im_surface s, int title, bool active) {
     im_fixed scale = s.scale;
     for (int i = 0; i < v->count; i++) {
@@ -172,10 +163,7 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
                     im_fill_argb(&s,r,radii,v->style.colour[e->fill]);
                     im_stroke_argb(&s,r,radii,e->state == IM_PRESSED ? 2*scale : scale,v->style.colour[e->ink]);
                 } else if (e->state == IM_HOVER) {
-                    Style hover = v->style;
-                    hover.colour[MS_primaryTop] = brighter(hover.colour[MS_primaryTop]);
-                    hover.colour[MS_primaryBottom] = brighter(hover.colour[MS_primaryBottom]);
-                    primary_fill(&s,r,radii,&hover);
+                    primary_hover(&s,r,radii,&v->style);
                 } else {
                     primary_fill(&s,r,radii,&v->style);
                     if (e->state == IM_PRESSED) im_fill_argb(&s,r,radii,v->style.colour[MS_primaryShade]);
