@@ -46,7 +46,7 @@ Sections: 19 | Checklist items: 111
 | [ ]    | D01 T01 §18 | Practice in the window                      | display-session                 | 7     |
 | [ ]    | D01 T01 §19 | Statistics and help                         | display-session, dialog         | 5     |
 | [ ]    | D01 T01 §20 | Settings                                    | display-session, settings       | 6     |
-| [ ]    | D01 T01 §21 | The game that waits                         | display-session                 | 7     |
+| [ ]    | D01 T01 §21 | The game that waits                         | display-session, placement      | 7     |
 | [ ]    | D01 T01 §22 | Sounds                                      | display-session, sound          | 6     |
 | [ ]    | D01 T01 §23 | Motion                                      | display-session                 | 5     |
 | [ ]    | D01 T01 §24 | Large boards, zoom and maximise             | display-session, scroll         | 6     |
@@ -71,4 +71,4 @@ Sections: 1 | Checklist items: 3
 
 Progress: 13/28 verified sections, 4 ready to run now.
 
-Checklist: 79/165 items completed (includes Commit items).
+Checklist: 83/165 items completed (includes Commit items).

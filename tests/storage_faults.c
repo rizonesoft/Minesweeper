@@ -6,6 +6,12 @@ static FileWork work;
 
 #define CHECK(test) do { if (!(test)) { im_print(#test "\n"); return 1; } } while (0)
 
+static void fail_verification(im_file_tx_stage stage, const char *target, const char *part, void *user) {
+    (void)target; (void)part; (void)user;
+    if (stage == IM_FILE_TX_AFTER_PUBLISH_BEFORE_RETURN)
+        im_file_test_fail_next(IM_FILE_FAULT_READ_ALLOC,0);
+}
+
 int im_main(void) {
     if (!im_has_argument(L"isolated-profile")) return 24;
     CHECK(game_ready(&game,board_level(EASY),EASY,SQUARE,false));
@@ -36,9 +42,19 @@ int im_main(void) {
     CHECK(file_save(&game,0,&work) == FILE_SAVED);
     CHECK(im_file_test_get_stats().collision_retries == 1);
     im_file_test_fail_next(IM_FILE_FAULT_READ_ALLOC,1);
+    CHECK(file_save(&game,0,&work) == FILE_NO_MEMORY && !work.unverified);
+    im_file_test_fail_next(IM_FILE_FAULT_DISK_FULL,0);
+    CHECK(file_save(&game,0,&work) == FILE_WRITE_ERROR && !work.unverified);
+    CHECK(im_file_test_get_stats().disk_full_partial_bytes > 0);
+    CHECK(file_load(&loaded) == FILE_LOADED && loaded.settings.theme == 1);
+    im_file_test_set_observer(fail_verification,NULL);
     game.settings.theme = 2;
     CHECK(file_save(&game,0,&work) == FILE_NO_MEMORY && work.unverified);
+    im_file_test_set_observer(NULL,NULL);
     CHECK(file_load(&loaded) == FILE_LOADED && loaded.settings.theme == 2);
+    loaded.settings.theme = 0;
+    CHECK(file_save(&loaded,0,&work) == FILE_SAVED);
     CHECK(file_save(&game,0,&work) == FILE_SAVED && !work.unverified);
+    CHECK(file_load(&loaded) == FILE_LOADED && loaded.settings.theme == 2);
     return 0;
 }

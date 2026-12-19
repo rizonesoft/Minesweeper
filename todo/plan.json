@@ -33,7 +33,8 @@
     "pointer-leave",
     "mouse-buttons",
     "key-repeat",
-    "pause-events"
+    "pause-events",
+    "placement"
   ],
   "probes": {
     "windows-host": [
@@ -120,6 +121,11 @@
       "python3",
       "tools/sdk_ready.py",
       "pause-events"
+    ],
+    "placement": [
+      "python3",
+      "tools/sdk_ready.py",
+      "placement"
     ]
   }
 }

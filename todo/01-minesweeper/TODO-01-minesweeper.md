@@ -738,7 +738,8 @@ Reuse the SDK per-user transaction lock and absolute fixed target, held across i
 On any failed save, protect F2, New game, Play again and repeated close. Offer keyboard and pointer retry, continued unsaved play with a status, and a cancellable close confirmation. Isolate game input and restore focus. A failed read after replacement leaves the result uncertain, so retry under the guard and never promise to undo the replacement. Test relaunch and a second writer installing a protected format. Exercise placement saves on a move without a game action, actual normal bounds on restart, maximised state, mixed DPI and removal of a monitor.
 
 **Phase:** 2
-**Needs:** display-session
+**Needs:** display-session, placement
+**Parked 2026-12-19:** Impossible SDK owns window placement under D07 T01 §37, request 1797676192519726-7d40e4. Adopt a green delivery, save normal bounds and maximisation on placement changes, restore through the SDK and prove the mixed-DPI and removed-monitor cases before review and stamp. Game state and recovery are implemented in 4bd4274.
 **Surface:** yes
 **Fidelity:** `design/SPEC.md` "Layout" and "Acceptance", `design/frames/`, `design/layout.json`.
 **Job:** go on where one stopped.
@@ -752,10 +753,10 @@ On any failed save, protect F2, New game, Play again and repeated close. Offer k
 2. Break the file. Done when: the program starts.
 
 - [ ] Keep board, marks, clock, level, shape and place of the window after each move in `src/store_file.c`. Done when: a killed program comes back with the last move. Cheaper substitute: on closing only.
-- [ ] Show one damage warning on FILE_ARCHIVED from §6 or the archive flag from file_save_recovering, even if the subsequent save fails. Start clean without warning on FILE_MISSING. Done when: two copies racing to recover show one warning between them and relaunch shows none. Cheaper substitute: warn on every empty start.
-- [ ] Acknowledge a move as saved only on FILE_SAVED. Done when: failed quarantine, busy, memory, read and write errors offer retry without losing the last good file or unsaved moves, and unsupported saves stay protected. Cheaper substitute: ignore errors.
-- [ ] Come back paused when a game was running. Done when: the clock does not run before the player does. Cheaper substitute: running at once.
-- [ ] Start a new player at Easy and Ready. Done when: no demo board and no demo time is ever there. Cheaper substitute: the fixture.
+- [x] Show one damage warning on FILE_ARCHIVED from §6 or the archive flag from file_save_recovering, even if the subsequent save fails. Start clean without warning on FILE_MISSING. Done when: two copies racing to recover show one warning between them and relaunch shows none. Cheaper substitute: warn on every empty start.
+- [x] Acknowledge a move as saved only on FILE_SAVED. Done when: failed quarantine, busy, memory, read and write errors offer retry without losing the last good file or unsaved moves, and unsupported saves stay protected. Cheaper substitute: ignore errors.
+- [x] Come back paused when a game was running. Done when: the clock does not run before the player does. Cheaper substitute: running at once.
+- [x] Start a new player at Easy and Ready. Done when: no demo board and no demo time is ever there. Cheaper substitute: the fixture.
 - [ ] Bring the window back inside a screen that is still there. Done when: a removed monitor never hides it. Cheaper substitute: the old place.
 - [ ] Commit: `window: the game that waits`
 
