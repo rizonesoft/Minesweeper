@@ -37,13 +37,10 @@ class SdkReady(unittest.TestCase):
                     sdk_ready, "at", return_value=lambda path: "bool is_double_click;"):
                 self.assertTrue(sdk_ready.main(["key-repeat"]))
 
-    def test_requested_events_need_landed_sdk_code_in_the_build(self):
-        for landed, ancestor, missing in (([], "", True), (["a"*40], None, True), (["a"*40], "", False)):
-            with mock.patch.object(sdk_ready, "landed", return_value=landed), mock.patch.object(
-                    sdk_ready, "git", return_value=ancestor) as git:
-                self.assertEqual(bool(sdk_ready.request_missing("request-id", "b"*40)), missing)
-                if landed:
-                    git.assert_called_once_with("merge-base", "--is-ancestor", "a"*40, "b"*40)
+    def test_pause_waits_for_both_notifications_in_sdk_section_36(self):
+        need = json.loads((ROOT / "tools/sdk_needs.json").read_text(encoding="utf-8"))["pause-events"]
+        self.assertTrue(sdk_ready.missing(need, lambda _: "| [ ] | D07 T01 §36 | Window events |"))
+        self.assertFalse(sdk_ready.missing(need, lambda _: "| [x] | D07 T01 §36 | Window events |"))
 
     def test_every_need_has_its_probe(self):
         plan = json.loads((ROOT / "todo/plan.json").read_text(encoding="utf-8"))

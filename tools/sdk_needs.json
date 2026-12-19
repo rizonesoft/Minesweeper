@@ -89,6 +89,8 @@
   },
   "pause-events": {
     "what": "minimize and session lock delivery",
-    "request": "1797675071877873-5a64db"
+    "sections": [
+      "D07 T01 §36"
+    ]
   }
 }

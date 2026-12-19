@@ -587,7 +587,7 @@ Exercise both shapes in `tests/play_tests.c` through view_event and a determinis
 
 **Phase:** 2
 **Needs:** display-session, pause-events
-**Parked 2026-12-19:** Request 1797675071877873-5a64db asks Impossible SDK for minimise and session lock events even for an inactive window. Pin a successful build containing both, use view_pause with true for each event, and verify delivery and repeated notifications without automatic resume. Complete the independent round and completion review after the integrated tests.
+**Parked 2026-12-19:** Request 1797675071877873-5a64db is planned as Impossible SDK D07 T01 §36 for minimise and session lock events even for an inactive window. Pin a successful build containing both, use view_pause with true for each event, and verify delivery and repeated notifications without automatic resume. Complete the independent round and completion review after the integrated tests.
 **Surface:** yes
 **Fidelity:** `design/SPEC.md` "Messages" and "Acceptance", `design/frames/`, `design/layout.json`.
 **Job:** leave the game and lose nothing.
@@ -602,7 +602,7 @@ Exercise both shapes in `tests/play_tests.c` through view_event and a determinis
 
 - [x] Hide the board and stop the clock with the button and P in `src/pause.c`. Done when: the state Paused passes and no square can be read from the frame or by a screen reader. Cheaper substitute: a dimmed board.
 - [ ] Pause in `src/pause.c` when the window is minimised or the session locks. Done when: the time is the same after ten minutes away. Cheaper substitute: running on.
-- [x] Go on with Resume, P or a click in `src/pause.c`. Done when: the time goes on from where it stopped to the tenth of a second. Cheaper substitute: a new second.
+- [x] Go on with Resume, P or a click on the toolbar Pause button in `src/pause.c`. Done when: the time goes on from where it stopped to the tenth of a second. Cheaper substitute: a new second.
 - [ ] Commit: `window: pause`
 
 **Test checkpoint:** `python3 tools/check_native.py "Paused" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
