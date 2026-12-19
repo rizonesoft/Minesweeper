@@ -8,7 +8,7 @@
 
 #define PX(x) ((x)*IM_ONE)
 
-typedef enum { NO_CONTROL, LEVEL, BACK, HINT, FLAGS, PAUSE, MORE, NEW_GAME, GRID, AGAIN, REVERSE, RESUME } Control;
+typedef enum { NO_CONTROL, LEVEL, BACK, HINT, FLAGS, PAUSE, MORE, NEW_GAME, GRID, AGAIN, REVERSE, RESUME, ACCEPT, ALTERNATE, CONTINUE_GAME } Control;
 typedef struct {
     const char *name;
     im_fixed x, y, width, height;
@@ -50,6 +50,10 @@ typedef struct {
     uint64_t now;
     char flags[8], seconds[8];
     char headline[32], detail[96], lines[3][96];
+    const char *notice, *reason, *primary, *secondary;
+    Control choice;
+    bool unsaved, allow_play, loading;
+    const char *explanation;
     int line_count, scroll, growth, client_height;
     im_fixed indent;
 } View;

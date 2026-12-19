@@ -733,6 +733,10 @@ Save synchronously after successful game revisions (including a timer-driven lon
 
 Reuse the SDK per-user transaction lock and absolute fixed target, held across inspection, quarantine, atomic replacement and readback. The SDK-owned unique part is the durable in-progress record. Only its creator may remove it after failure. Leave abandoned parts untouched after termination. Reinspect the current regular file under the lock on retry. Never replace unsupported versions or special objects. Exercise crashes, disk full, concurrent copies and file failures with isolated Windows profiles, including an actual game kill and relaunch, through `tests/test_window.py`, `tests/test_store.py` and a session test target. Use the SDK private desktop. Never touch the operator's game.
 
+**Plan review:** Isolate every real game launch before enabling persistence. Exercise forced termination while running and paused, restoring the exact board, flags, clock, counters, hidden grid and Resume focus, then advancing time and saving another move. Test initial defaults and byte-identical quarantine, unknown extensions at capacity, restored losses and wins for both shapes, Custom and practice, Undo and New game. Register and run session-tests through tests/test_window.py. Run both Windows proof and the WSL build with the SDK fault and native comparison tests.
+
+On any failed save, protect F2, New game, Play again and repeated close. Offer keyboard and pointer retry, continued unsaved play with a status, and a cancellable close confirmation. Isolate game input and restore focus. A failed read after replacement leaves the result uncertain, so retry under the guard and never promise to undo the replacement. Test relaunch and a second writer installing a protected format. Exercise placement saves on a move without a game action, actual normal bounds on restart, maximised state, mixed DPI and removal of a monitor.
+
 **Phase:** 2
 **Needs:** display-session
 **Surface:** yes

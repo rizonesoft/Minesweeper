@@ -36,7 +36,9 @@ int im_main(void) {
     CHECK(file_save(&game,0,&work) == FILE_SAVED);
     CHECK(im_file_test_get_stats().collision_retries == 1);
     im_file_test_fail_next(IM_FILE_FAULT_READ_ALLOC,1);
-    CHECK(file_save(&game,0,&work) == FILE_NO_MEMORY);
-    CHECK(file_save(&game,0,&work) == FILE_SAVED);
+    game.settings.theme = 2;
+    CHECK(file_save(&game,0,&work) == FILE_NO_MEMORY && work.unverified);
+    CHECK(file_load(&loaded) == FILE_LOADED && loaded.settings.theme == 2);
+    CHECK(file_save(&game,0,&work) == FILE_SAVED && !work.unverified);
     return 0;
 }

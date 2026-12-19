@@ -67,6 +67,9 @@ class Window(unittest.TestCase):
     def test_shell(self):
         self.native("window-tests.exe", 30)
 
+    def test_session(self):
+        self.native("session-tests.exe", 60)
+
     def test_play(self):
         self.native("play-tests.exe", 120)
 
@@ -120,21 +123,113 @@ class Window(unittest.TestCase):
                 windows.append(handle)
             return True
 
-        with subprocess.Popen([exe], cwd=folder) as app:
-            try:
-                for _ in range(100):
-                    user.EnumWindows(visit, app.pid)
-                    if windows or app.poll() is not None:
-                        break
-                    time.sleep(.05)
-                self.assertTrue(windows)
-                # A visible window can still be waiting for its first WM_PAINT.
-                self.assertEqual(user.WaitForInputIdle(w.HANDLE(app._handle), 5000), 0)
-                self.assertTrue(user.PostMessageW(w.HWND(windows[0]), 0x10, 0, 0))
-                self.assertEqual(app.wait(timeout=10), 0)
-            finally:
-                if app.poll() is None:
-                    app.kill()
+        from contextlib import contextmanager
+
+        @contextmanager
+        def launch(crash=False, abandon=False):
+            windows.clear()
+            with subprocess.Popen([exe], cwd=folder, env=env) as app:
+                try:
+                    for _ in range(100):
+                        user.EnumWindows(visit, app.pid)
+                        if windows or app.poll() is not None:
+                            break
+                        time.sleep(.05)
+                    self.assertTrue(windows)
+                    self.assertEqual(user.WaitForInputIdle(w.HANDLE(app._handle), 5000), 0)
+                    handle = w.HWND(windows[0])
+                    self.assertTrue(user.SendMessageTimeoutW(handle, 0, 0, 0, 2, 5000, None))
+
+                    def post(message, key=0):
+                        self.assertTrue(user.PostMessageW(handle, message, key, 0))
+                    yield post
+                    if crash:
+                        self.assertIsNone(app.poll())
+                        return
+                    if not abandon:
+                        post(0x10)
+                    self.assertEqual(app.wait(timeout=10), 0)
+                finally:
+                    if app.poll() is None:
+                        app.kill()
+
+        def wait_save(previous=None):
+            for _ in range(120):
+                if target.exists():
+                    data = target.read_bytes()
+                    if data != previous:
+                        return data
+                time.sleep(.05)
+            self.fail("game did not save the move")
+
+        with tempfile.TemporaryDirectory() as profile:
+            env = dict(os.environ, LOCALAPPDATA=profile, USERPROFILE=profile)
+            target = Path(profile) / "Minesweeper" / "game.bin"
+            other = Path(profile) / "game.bin"
+            other.write_bytes(b"unrelated")
+            with launch(crash=True) as post:
+                post(0x100, ord("F"))
+                post(0x101, ord("F"))
+                ready = wait_save()
+                self.assertEqual((ready[4], ready[12], ready[352]), (5, 0, 4))
+                for key in (39, 39, 39, 13):
+                    post(0x100, key)
+                    post(0x101, key)
+                active = wait_save(ready)
+                self.assertEqual((active[12], active[250] & 12), (1, 4))
+            with launch(crash=True) as post:
+                self.assertEqual(target.read_bytes(), active)
+                post(0x100, 13)
+                post(0x101, 13)
+                time.sleep(.12)
+                post(0x100, ord("P"))
+                post(0x101, ord("P"))
+                frozen = wait_save(active)
+                self.assertGreater(int.from_bytes(frozen[18:26], "little"), 0)
+            with launch() as post:
+                time.sleep(.12)
+            self.assertEqual(target.read_bytes(), frozen)
+            with launch() as post:
+                post(0x100, 13)
+                post(0x101, 13)
+                time.sleep(.15)
+                post(0x100, ord("F"))
+                post(0x101, ord("F"))
+                wait_save(frozen)
+            latest = target.read_bytes()
+            self.assertEqual(latest[251:-4], frozen[251:-4])
+            self.assertEqual(latest[250] & 12, 8)
+            self.assertGreater(int.from_bytes(latest[18:26], "little"), int.from_bytes(frozen[18:26], "little"))
+            target.write_bytes(b"MSWP\xff")
+            with launch() as post:
+                post(0x100, 113)
+                post(0x101, 113)
+            self.assertEqual(target.read_bytes(), b"MSWP\xff")
+            with launch() as post:
+                target.write_bytes(frozen)
+                post(0x100, 13)
+                post(0x101, 13)
+                post(0x100, ord("P"))
+                post(0x101, ord("P"))
+                post(0x100, ord("F"))
+                post(0x101, ord("F"))
+                wait_save(frozen)
+            with launch(abandon=True) as post:
+                # Another instance installs a newer format while we are playing.
+                target.write_bytes(b"MSWP\xff")
+                for key in (113, 113, 9, 13, 13, 9, 13, 9, 13):
+                    post(0x100, key)
+                    post(0x101, key)
+            self.assertEqual(target.read_bytes(), b"MSWP\xff")
+            target.write_bytes(b"broken")
+            with launch() as post:
+                post(0x100, 13)
+                post(0x101, 13)
+            self.assertEqual(target.with_suffix(".bin.damaged").read_bytes(), b"broken")
+            clean = target.read_bytes()
+            self.assertEqual(clean[4:18], bytes([5,0,0,0,10,10,14,0,0,0,1,1,0,1]))
+            self.assertFalse(any(clean[18:-4]))
+            self.assertEqual(other.read_bytes(), b"unrelated")
 
         # Exercise each SDK mouse route on a real private window. Client
         # coordinates are physical pixels at the destination window's DPI.
@@ -181,7 +276,9 @@ class Window(unittest.TestCase):
                     game.kill()
 
         def run(program, *arguments):
-            return subprocess.run([program, *arguments], cwd=folder, timeout=10).returncode
+            with tempfile.TemporaryDirectory() as profile:
+                isolated = dict(os.environ, LOCALAPPDATA=profile, USERPROFILE=profile)
+                return subprocess.run([program, *arguments], cwd=folder, env=isolated, timeout=10).returncode
 
         saved = folder / "game.bin"
         saved.write_bytes(b"untouched")

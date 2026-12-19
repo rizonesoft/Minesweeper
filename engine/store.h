@@ -18,6 +18,7 @@ typedef struct {
     Settings settings;
     Score scores[2][4];
     int level, practice;
+    bool new_best;
     int needs_layout; /* 0 dealt, 1 after undo, 2 before placement */
     uint64_t revision;
     uint16_t entries;

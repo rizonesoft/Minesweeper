@@ -33,7 +33,15 @@ static void restart(View *v) {
 
 static void act(View *v, Control control, int tile, Move move) {
     Game *g = &v->game;
-    if (control == NEW_GAME || control == AGAIN) { restart(v); return; }
+    if (v->notice) {
+        if (control == ACCEPT || control == ALTERNATE || control == CONTINUE_GAME) v->choice = control;
+        return;
+    }
+    if (control == NEW_GAME || control == AGAIN) {
+        if (v->unsaved) v->choice = NEW_GAME;
+        else restart(v);
+        return;
+    }
     if (control == PAUSE || control == RESUME) {
         view_pause(v,control == PAUSE && !g->board.paused);
         return;
@@ -98,13 +106,14 @@ bool play_key(View *v, const im_event *event) {
     bool repeat = event->key_repeat || v->key_down[k];
     v->key_down[k] = true;
     if (event->mods & (IM_MOD_CTRL|IM_MOD_ALT)) return false;
+    if (v->notice && k != SPACE && k != ENTER) return false;
     if (k == 'P') {
         if (repeat || event->mods || !view_pause(v,!v->game.board.paused)) return false;
         v->keyboard = true;
         return true;
     }
     if (k == F2) {
-        if (!repeat) { restart(v); v->keyboard = true; }
+        if (!repeat) { act(v,NEW_GAME,0,OPEN); v->keyboard = true; }
         return true;
     }
     if (v->held || v->action_key) return false;
@@ -119,7 +128,8 @@ bool play_key(View *v, const im_event *event) {
         return true;
     }
     if ((k != SPACE && k != ENTER) || (v->focus != FLAGS && v->focus != GRID && v->focus != NEW_GAME &&
-        v->focus != AGAIN && v->focus != REVERSE && v->focus != PAUSE && v->focus != RESUME)) return false;
+        v->focus != AGAIN && v->focus != REVERSE && v->focus != PAUSE && v->focus != RESUME &&
+        v->focus != ACCEPT && v->focus != ALTERNATE && v->focus != CONTINUE_GAME)) return false;
     if (!repeat) {
         v->action_key = k;
         v->keyboard = true;

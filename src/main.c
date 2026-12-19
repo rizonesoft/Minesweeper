@@ -1,5 +1,6 @@
 #include <impossible/text.h>
 #include "board_view.h"
+#include "session.h"
 
 int im_main(void) {
     int argc = 0;
@@ -7,10 +8,10 @@ int im_main(void) {
     if (!args) return 1;
     im_args_free(args);
     if (argc != 1) return 2;
-    static View view;
+    static Session session;
     im_window window = {0};
-    if (!view_init(&view,&window,EASY,SQUARE,false)) return 1;
-    bool ok = im_window_run(&window,false) && !view.failed;
-    square_release(&view);
+    if (!session_init(&session,&window)) return 1;
+    bool ok = im_window_run(&window,false) && !session.view.failed;
+    square_release(&session.view);
     return ok ? 0 : 1;
 }

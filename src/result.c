@@ -86,7 +86,7 @@ void result_draw_text(View *v, Element *e, im_surface *s, int title) {
 }
 
 Element *view_action(View *v, Control id, const char *text, im_fixed right, im_fixed y) {
-    bool primary = id == AGAIN || id == RESUME;
+    bool primary = id == AGAIN || id == RESUME || id == ACCEPT;
     Element *e = view_text(v,text,0,y,32,14,primary ? 600 : 400,primary ? MS_primaryText : MS_TextFillColorPrimary);
     e->control = id;
     e->radius = 4;

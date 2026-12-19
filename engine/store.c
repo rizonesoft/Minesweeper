@@ -16,6 +16,7 @@ int game_ready(Game *g, Level l, int level, Shape shape, int practice) {
     for (int i = 0; i < count; i++) g->cells[i] = (Cell){0};
     g->board = (Board){.cells=g->cells, .width=l.width, .count=count, .shape=shape,
                        .safe=count-l.mines, .left=l.mines, .hit=-1};
+    g->new_best = false;
     g->level = level;
     g->practice = practice;
     g->needs_layout = 2;
@@ -53,6 +54,8 @@ int game_move(Game *g, int index, Move move, uint64_t now) {
         int won = g->board.state == CLEARED;
         uint32_t seconds = board_seconds(&g->board,now);
         if (shape[ALL_LEVELS].games < UINT32_MAX) {
+            uint32_t best = shape[g->level].best;
+            g->new_best = won && (!best || seconds < best);
             finish(&shape[g->level],won,seconds);
             finish(&shape[ALL_LEVELS],won,seconds);
         }
@@ -197,6 +200,11 @@ int game_undo(Game *g, uint64_t now) {
     return 1;
 }
 
+/* A standard win may carry this final TLV. It is separate from opaque
+   extensions so a restart can clear the record without dropping them. */
+enum { RECORD_BYTES = 7 };
+static const uint64_t record_tag = 0x54534542000442ull;
+
 static int extensions(const uint8_t *p, int n) {
     if (n < 0 || n > EXTRA_LIMIT) return 0;
     while (n) {
@@ -221,6 +229,7 @@ int game_encode(const Game *g, uint64_t now, uint8_t *p, int capacity) {
     if ((g->entries && !g->practice) || ((g->entries || g->needs_layout) && !room(g,0))) return 0;
     int offset = FIXED+((g->entries || g->needs_layout) ? 2+b->count+ENTRY_SIZE*g->entries : 0);
     int n = offset+b->count+g->extra_length+4;
+    if (g->new_best) n += RECORD_BYTES;
     if (capacity < n) return 0;
     p[0]='M'; p[1]='S'; p[2]='W'; p[3]='P'; p[4]=g->needs_layout == 2 ? 5 : g->needs_layout ? 4 : g->entries ? 3 : 2;
     if (g->entries || g->needs_layout) {
@@ -248,6 +257,7 @@ int game_encode(const Game *g, uint64_t now, uint8_t *p, int capacity) {
         put(p+at+16,r->best,4); put(p+at+20,r->seconds,8);
     }
     for (int i = 0; i < g->extra_length; i++) p[offset+b->count+i] = g->extra[i];
+    if (g->new_best) put(p+n-4-RECORD_BYTES,record_tag,RECORD_BYTES);
     put(p+n-4,im_crc32(p,n-4),4);
     return n;
 }
@@ -377,7 +387,12 @@ Decode game_decode(Game *g, const uint8_t *p, int n) {
         if (saved < last || (result.state >= CLEARED && saved != last)) return SAVE_DAMAGED;
     }
     int extra = n-offset-count-4;
-    if (extra < 0 || !extensions(p+offset+count,extra)) return SAVE_DAMAGED;
+    if (extra < 0) return SAVE_DAMAGED;
+    bool record_win = p[12] == CLEARED && !p[7] && p[5] != CUSTOM &&
+        extra >= (int)RECORD_BYTES && get(p+n-4-RECORD_BYTES,RECORD_BYTES) == record_tag &&
+        extensions(p+offset+count,extra-RECORD_BYTES);
+    if (record_win) extra -= RECORD_BYTES;
+    else if (!extensions(p+offset+count,extra)) return SAVE_DAMAGED;
     Score scores[2][4];
     int at = HEADER;
     for (int s = 0; s < 2; s++) {
@@ -405,6 +420,7 @@ Decode game_decode(Game *g, const uint8_t *p, int n) {
     g->revision++;
     g->level=p[5]; g->practice=p[7]; g->settings=settings;
     for (int s = 0; s < 2; s++) for (int k = 0; k < 4; k++) g->scores[s][k] = scores[s][k];
+    g->new_best = record_win && scores[p[6]][p[5]].best == (uint32_t)board_seconds(&g->board,0);
     g->extra_length = (uint16_t)extra;
     for (int i = 0; i < extra; i++) g->extra[i] = p[offset+count+i];
     return SAVE_OK;

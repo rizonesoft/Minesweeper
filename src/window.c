@@ -115,6 +115,31 @@ void view_layout(View *v) {
     Board *b = &v->game.board;
     im_fixed width = PX(v->width);
     v->count = 0;
+    if (v->notice) {
+        int h = v->client_height ? v->client_height : v->height-32;
+        im_fixed y = PX(32+h/2-82);
+        im_fixed span = width < PX(376) ? width-PX(16) : PX(360);
+        im_fixed left = (width-span)/2;
+        Element *panel = box(v,"Recovery",left,y,span,PX(164),PRIMARY);
+        panel->radius = 8;
+        panel->fill = MS_opaqueFlyout;
+        view_symbol(v,IM_ICON_WARNING,left+PX(16),y+PX(19),20,MS_orange);
+        view_text(v,v->notice,left+PX(46),y+PX(14),28,20,600,PRIMARY);
+        view_text(v,v->reason,left+PX(16),y+PX(49),20,14,400,PRIMARY);
+        if (v->explanation) view_text(v,v->explanation,left+PX(16),y+PX(70),20,14,400,MS_TextFillColorSecondary);
+        int n = v->allow_play ? 3 : v->secondary ? 2 : 1;
+        im_fixed button = (span-PX(32+8*(n-1)))/n;
+        Control actions[] = {ACCEPT,ALTERNATE,CONTINUE_GAME};
+        const char *labels[] = {v->primary,v->secondary,"Play on"};
+        for (int i = 0; i < n; i++) {
+            im_fixed right = left+PX(16)+button+i*(button+PX(8));
+            Element *e = view_action(v,actions[i],labels[i],right,y+PX(114));
+            e->inset += (button-e->width)/2;
+            e->width = button;
+            e->x = right-button;
+        }
+        return;
+    }
     navigation(v,width);
     view_counters(v,width);
     Element *wrap = box(v,"wrap",(width-v->board_width)/2,PX(BOARD_TOP),v->board_width,v->board_height,PRIMARY);
@@ -125,12 +150,12 @@ void view_layout(View *v) {
     if (b->state >= CLEARED && *v->headline) result_layout(v);
     v->height = BOARD_TOP+(v->board_height+IM_ONE/2)/IM_ONE+v->message+40;
     im_fixed y = PX(BOARD_TOP+v->message)+v->board_height;
-    const char *mark = v->game.practice ? "Practice: hints and undo, not counted" : "No guessing needed";
+    const char *mark = v->unsaved ? "Not saved" : v->game.practice ? "Practice: hints and undo, not counted" : "No guessing needed";
     Element *foot = view_text(v,mark,0,y,40,12,400,MS_TextFillColorSecondary);
     foot->inset = width-PX(18)-foot->width;
     foot->width = width;
     view_text(v,b->paused ? "Paused" : states[b->state],PX(18),y+PX(10),20,13,600,MS_cyan);
-    view_symbol(v,v->game.practice ? IM_ICON_LIGHTBULB : IM_ICON_STATUS_CIRCLE_CHECKMARK,
+    view_symbol(v,v->unsaved ? IM_ICON_WARNING : v->game.practice ? IM_ICON_LIGHTBULB : IM_ICON_STATUS_CIRCLE_CHECKMARK,
            foot->inset-PX(23),y+PX(25)/2,15,MS_cyan);
 }
 
@@ -158,8 +183,9 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
         }
         im_fixed a = e->radius*scale;
         im_radii radii = {a,a,a,a};
-        if (e->control == AGAIN || e->control == RESUME || e->control == REVERSE) {
-            if (e->control != REVERSE) {
+        if (e->control == AGAIN || e->control == RESUME || e->control == REVERSE ||
+            e->control == ACCEPT || e->control == ALTERNATE || e->control == CONTINUE_GAME) {
+            if (e->control != REVERSE && e->control != ALTERNATE && e->control != CONTINUE_GAME) {
                 if (v->style.palette.theme == IM_CONTRAST) {
                     im_fill_argb(&s,r,radii,v->style.colour[e->fill]);
                     im_stroke_argb(&s,r,radii,e->state == IM_PRESSED ? 2*scale : scale,v->style.colour[e->ink]);
@@ -176,7 +202,7 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
             view_label(v,e,&s,title+1);
         } else if (e->fill == MS_SolidBackgroundFillColorBase) {
             im_fill_argb(&s,r,radii,v->style.colour[e->fill]);
-        } else if (e->fill == MS_CardBackgroundFillColorDefault) {
+        } else if (e->fill == MS_CardBackgroundFillColorDefault || e->fill == MS_opaqueFlyout) {
             im_fill_argb(&s,r,radii,v->style.colour[e->fill]);
             im_stroke_argb(&s,r,radii,scale,v->style.colour[MS_CardStrokeColorDefault]);
         } else if (e->name == v->detail) result_draw_text(v,e,&s,title);
@@ -220,22 +246,41 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
     return !v->failed;
 }
 
+static bool draw_client(View *v, im_surface s, int title, bool active) {
+    if (v->notice) {
+        /* The underlying controls are paint-only. Only the dialog participates
+           in hit testing, traversal and keyboard activation between frames. */
+        if (!v->loading) {
+            const char *notice = v->notice;
+            v->notice = NULL;
+            view_layout(v);
+            bool ok = draw_controls(v,s,title,active);
+            v->notice = notice;
+            view_layout(v);
+            if (!ok) return false;
+        }
+        im_fill_argb(&s,(im_rect){0,0,PX(s.width),PX(s.height)},(im_radii){0},
+                     v->style.colour[MS_SmokeFillColorDefault]);
+    }
+    return draw_controls(v,s,title+v->scroll,active);
+}
+
 static bool render(View *v, im_canvas *canvas, bool active, bool backdrop, int title) {
     int w = canvas->width, h = canvas->height;
     if (!canvas->pixels || w < 1 || h < 1 || w > 32767 || h > 32767 || canvas->scale < 1 || canvas->scale > 6) return false;
     im_fixed scale = (im_fixed)(canvas->scale*IM_ONE);
     v->scale = scale;
     v->width = (int)(((int64_t)w*IM_ONE+scale/2)/scale);
-    view_layout(v);
     int client = (int)(((int64_t)h*IM_ONE+scale/2)/scale);
     if (client != v->client_height) v->growth = 0;
     v->client_height = client;
+    view_layout(v);
     int excess = v->height-title-v->client_height;
-    v->scroll = v->game.board.state >= CLEARED && excess > 0 ? excess : 0;
+    v->scroll = !v->notice && v->game.board.state >= CLEARED && excess > 0 ? excess : 0;
     im_surface s = {.pixels=canvas->pixels,.width=w,.height=h,.stride=w,.scale=scale,.palette=v->style.palette};
     if (!backdrop) {
         surface_draw(canvas->pixels,w,h,&v->style,active,false,(title*scale+IM_ONE/2)/IM_ONE);
-        return draw_controls(v,s,title+v->scroll,active);
+        return draw_client(v,s,title,active);
     }
 
     /* A plain SDK surface is RGB. Compose into the SDK's premultiplied
@@ -246,7 +291,7 @@ static bool render(View *v, im_canvas *canvas, bool active, bool backdrop, int t
     if (ok) {
         uint32_t *argb = layers.frames[0].pixels;
         surface_draw(argb,w,h,&v->style,active,true,(title*scale+IM_ONE/2)/IM_ONE);
-        ok = draw_controls(v,s,title+v->scroll,active);
+        ok = draw_client(v,s,title,active);
         if (ok) for (int i = 0; i < w*h; i++) canvas->pixels[i] = argb[i];
     }
     im_layer_destroy(&layers);

@@ -82,16 +82,19 @@ static FileStatus replace_game(im_file_lock *lock, FileWork *work, int n, bool *
     if (status != FILE_MISSING && status != FILE_LOADED) return status;
     im_result result = im_file_lock_write(lock,work->bytes,n,status == FILE_LOADED);
     if (result != IM_OK) return failure(result,FILE_WRITE_ERROR);
+    work->unverified = true;
     char *saved = NULL;
     size_t length = 0;
     result = im_read(path,SAVE_LIMIT,&saved,&length);
     if (result != IM_OK) return failure(result,FILE_READ_ERROR);
     bool same = length == (size_t)n && !memcmp(saved,work->bytes,length);
     im_free(saved);
+    work->unverified = !same;
     return same ? FILE_SAVED : FILE_WRITE_ERROR;
 }
 
 FileStatus file_save_recovering(const Game *game, uint64_t now, FileWork *work, bool *archived) {
+    if (work) work->unverified = false;
     if (archived) *archived = false;
     if (!game || !work || game == &work->previous) return FILE_WRITE_ERROR;
     int n = game_encode(game,now,work->bytes,SAVE_LIMIT);
