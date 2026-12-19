@@ -30,7 +30,8 @@
     "activation",
     "storage",
     "optics",
-    "pointer-leave"
+    "pointer-leave",
+    "mouse-buttons"
   ],
   "probes": {
     "windows-host": [
@@ -102,6 +103,11 @@
       "python3",
       "tools/sdk_ready.py",
       "pointer-leave"
+    ],
+    "mouse-buttons": [
+      "python3",
+      "tools/sdk_ready.py",
+      "mouse-buttons"
     ]
   }
 }

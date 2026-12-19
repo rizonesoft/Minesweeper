@@ -76,5 +76,11 @@
     "sections": [
       "D07 T01 §26"
     ]
+  },
+  "mouse-buttons": {
+    "what": "mouse button transitions, held mask and system double click",
+    "sections": [
+      "D07 T01 §34"
+    ]
   }
 }
