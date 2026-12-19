@@ -88,7 +88,7 @@ bool play_key(View *v, const im_event *event) {
         if (!(event->mods & (IM_MOD_CTRL|IM_MOD_ALT))) act(v,v->focus,v->tile_focus,v->gesture);
         return true;
     }
-    bool repeat = v->key_down[k];
+    bool repeat = event->key_repeat || v->key_down[k];
     v->key_down[k] = true;
     if (event->mods & (IM_MOD_CTRL|IM_MOD_ALT)) return false;
     if (k == F2) {

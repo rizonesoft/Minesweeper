@@ -161,6 +161,42 @@ static int controls(void) {
     return 0;
 }
 
+static int focus_repeat(void) {
+    const int actions[] = {'F',113,32,13};
+    for (int i = 0; i < 4; i++) {
+        press(113);
+        v.focus = GRID;
+        v.tile_focus = 0;
+        int k = actions[i];
+        CHECK(key(k,true));
+        CHECK(window.event(&window,&(im_event){.kind=IM_WINDOW_FOCUS_LOST}));
+        CHECK(window.event(&window,&(im_event){.kind=IM_WINDOW_ACTIVE_CHANGED,.active=true}));
+        if (k == 113) CHECK(game_move(&v.game,1,MARK,v.now));
+        uint64_t revision = v.game.revision;
+        window.event(&window,&(im_event){.kind=IM_KEY_DOWN,.key=k,.key_repeat=true});
+        CHECK(!v.action_key && !v.pressed);
+        key(k,false);
+        CHECK(v.game.revision == revision);
+        press(k);
+        if (k == 'F') CHECK(v.game.cells[0].mark == QUESTION);
+        else if (k == 113) CHECK(!v.game.cells[1].mark);
+        else CHECK(v.game.cells[0].open);
+
+        CHECK(key(k,true));
+        window.event(&window,&(im_event){.kind=IM_WINDOW_FOCUS_LOST});
+        window.event(&window,&(im_event){.kind=IM_WINDOW_ACTIVE_CHANGED,.active=true});
+        /* The physical key was released while another window had focus. */
+        if (k == 113) CHECK(game_move(&v.game,1,MARK,v.now));
+        v.tile_focus = 1;
+        if (k == 32 || k == 13) CHECK(game_ready(&v.game,board_level(EASY),EASY,v.game.board.shape,0));
+        press(k);
+        if (k == 'F') CHECK(v.game.cells[1].mark == FLAG);
+        else if (k == 113) CHECK(!v.game.cells[1].mark);
+        else CHECK(v.game.cells[1].open);
+    }
+    return 0;
+}
+
 static int transitions(void) {
     press(113);
     CHECK(window.event(&window,&(im_event){.kind=IM_DPI_CHANGED,.scale=2,.dpi=192}));
@@ -465,6 +501,7 @@ int im_main(void) {
         style_update(&v.style,&(im_appearance){0},shape ? FORCE_LIGHT : FORCE_DARK);
         for (int d = 0; d < 5; d++) CHECK(!finish(d));
         CHECK(!controls());
+        CHECK(!focus_repeat());
         CHECK(!transitions());
         CHECK(!cancellation());
         CHECK(!holds());
