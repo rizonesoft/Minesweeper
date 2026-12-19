@@ -44,7 +44,7 @@ title: "TODO-01 -- Minesweeper"
 | 10 | §10 | Windows 11 title bar | §9 | [ ] |
 | 11 | §11 | Square board | §9 | [x] |
 | 12 | §12 | Hexagon board | §11, §3 | [x] |
-| 13 | §13 | Playing by pointer, touch and keyboard | §11, §12 | [ ] |
+| 13 | §13 | Playing by pointer, touch and keyboard | §11, §12 | [x] |
 | 14 | §14 | Result under the board | §13, §6 | [ ] |
 | 15 | §15 | Level and More menus | §11 | [ ] |
 | 16 | §16 | Pause | §13 | [ ] |
@@ -505,9 +505,12 @@ Check full mark cycles with and without questions, counter changes and both mode
 - [x] Switch flag mode with its button and F outside the board in `src/play.c`. Done when: a tap flags and the button shows that it is on. Cheaper substitute: a hidden mode.
 - [x] Move by arrows, Home, End, Page Up and Page Down in `src/play.c`. Done when: a whole board is finished by keyboard alone. Cheaper substitute: Tab through all squares.
 - [x] Start a new game with the button and F2 in `src/play.c`. Done when: the board is Ready at 000 with the same level. Cheaper substitute: a question each time.
-- [ ] Commit: `window: playing`
+- [x] Commit: `window: playing`
 
 **Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
+
+> **Verified:** 2026-12-19 | §13 | 28a3b9516789d8fbcac398268ced3f39134b25b8
+> **Review:** `docs/reviews/d01-t01-s13.json`
 
 ## 14. Result under the board
 
