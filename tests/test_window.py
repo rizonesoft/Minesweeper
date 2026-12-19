@@ -5,10 +5,20 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import threading
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def windows_runner():
+    # The SDK build and Windows proof both supply the pinned tools directory.
+    tools = Path(os.environ["IMPOSSIBLE_SDK_DIR"]) / "tools"
+    sys.path.insert(0, str(tools))
+    try:
+        import private_desktop
+        return private_desktop
+    finally:
+        sys.path.pop(0)
 
 
 class Window(unittest.TestCase):
@@ -21,19 +31,21 @@ class Window(unittest.TestCase):
         self.assertEqual(subprocess.check_output(["node", "-e", script]).decode().splitlines(),
                          ["014", "000", "−01", "−100", "−955"])
 
+    def native(self, name, timeout):
+        exe = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve() / name
+        windows_runner().run([exe], check=True, timeout=timeout)
+
     def test_shell(self):
-        subprocess.run([str(Path(os.environ["IMPOSSIBLE_BUILD"]) / "window-tests.exe")], check=True, timeout=30)
+        self.native("window-tests.exe", 30)
 
     def test_play(self):
-        subprocess.run([str(Path(os.environ["IMPOSSIBLE_BUILD"]) / "play-tests.exe")], check=True, timeout=120)
+        self.native("play-tests.exe", 120)
 
     def test_hex_board(self):
-        subprocess.run([str(Path(os.environ["IMPOSSIBLE_BUILD"]) / "hex-view-tests.exe")],
-                       check=True, timeout=120)
+        self.native("hex-view-tests.exe", 120)
 
     def test_square_board(self):
-        subprocess.run([str(Path(os.environ["IMPOSSIBLE_BUILD"]) / "board-view-tests.exe")],
-                       check=True, timeout=900)
+        self.native("board-view-tests.exe", 900)
 
     @unittest.skipUnless(os.name == "posix", "WSL native comparator")
     def test_square_frames(self):
@@ -52,11 +64,13 @@ class Window(unittest.TestCase):
             python = os.environ.get("WINDOWS_PYTHON") or shutil.which("python.exe")
             launcher = [python] if python else [shutil.which("py.exe") or "/mnt/c/Windows/py.exe", "-3"]
             command = [*launcher, windows(Path(__file__).resolve()), windows(build)]
-        with subprocess.Popen(command, stdin=subprocess.PIPE) as child:
-            try:
-                self.assertEqual(child.wait(timeout=90), 0)
-            finally:
-                child.stdin.close()
+        # Run the observer and the game together so EnumWindows sees the game.
+        runner = windows_runner()
+        tools = Path(runner.__file__).parent
+        command.append(str(tools) if os.name == "nt" else windows(tools))
+        if runner.should_use_private_desktop():
+            command.append("--expect-private")
+        runner.run(command, timeout=90, check=True)
 
     def exercise(self, build, folder):
         import ctypes as ct
@@ -230,9 +244,12 @@ time.sleep(15)
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, str(ROOT / "tools"))
-    from windows_capture import own_job, watch_parent
-    own_job()
-    threading.Thread(target=watch_parent, daemon=True).start()
+    if "--expect-private" in sys.argv or os.environ.get("IMPOSSIBLE_PRIVATE_DESKTOP_ACTIVE") == "1":
+        sys.path.insert(0, sys.argv[2])
+        import private_desktop
+        desktop = private_desktop.current_desktop_name()
+        active = private_desktop.input_desktop_name()
+        if not desktop or not active or desktop.casefold() == active.casefold():
+            raise SystemExit("Window proof did not reach a private desktop")
     with tempfile.TemporaryDirectory() as directory:
         Window().exercise(Path(sys.argv[1]), Path(directory))
