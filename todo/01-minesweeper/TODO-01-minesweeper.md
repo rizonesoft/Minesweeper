@@ -380,8 +380,9 @@ The frame of every state: the row with the level, the counters, the board's plac
 The SDK's title bar, with the program's icon and name, and nothing drawn in its place.
 
 **Phase:** 2
-**Needs:** display-session, caption, third-party
-**Parked 2026-12-21:** SDK request 1797847566516394-d61373 owns native icon menu invocation and a green build containing the caption stamp. Watcher request 1797847566489427-b40e36 records the pin gate. The app returns HTSYSMENU, but the private desktop did not open the menu on a posted icon click. Resume with SDK proof and a green stamped build. Round 1 is recorded, with local fixes in place.
+**Needs:** display-session, caption
+**Requested-by:** impossible/apps 1797860290451413-dc61ae
+**Resumed 2026-12-21:** SDK 0dc2be4 passed Build 50790921161 and contains stamp 2e4c619 and icon-menu fix 5dab8dd. This resolves the SDK dependency 1797847566516394-d61373 and the build requirement reported to Watcher in 1797847566489427-b40e36. Restore the private desktop walk by checking HTSYSMENU at the icon centre, posting WM_NCLBUTTONDOWN in screen coordinates, observing menu ownership and dismissing with Escape.
 **Requested-by:** impossible/apps 1797842831611162-312b35
 **Integration:** Adopt SDK 99e09c4 (Build 50745508268) through a green descendant containing its stamp 2e4c619. Use `im_window_set_caption`, `im_window_caption_metrics` and `ui/controls/title_bar.h` as in `samples/gallery/main.c`. Classify device pixels, preserving client interaction, icon menu, free drag and native button reservations.
 **Corrected 2026-12-21:** The original integration allowed the pre-stamp build. Require the exact green descendant and the pinned probe. The old layout check named an icon absent from the layout manifest. Use the Window specification for its geometry and the SDK compact left inset for the embedded Brand PNG (a left header expands to 48 DIPs). Verify native icon installation and system-menu hit independently. Report any registration, metrics, icon, layout or draw failure explicitly without using stale caption geometry.
