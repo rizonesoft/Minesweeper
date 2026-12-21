@@ -35,7 +35,7 @@ Sections: 19 | Checklist items: 111
 | ------ | ----------- | ------------------------------------------- | ------------------------------- | ----- |
 | [x]    | D01 T01 §8  | Selenium UI and the colours of the contract | display-session                 | 5     |
 | [x]    | D01 T01 §9  | Window, first row and pages                 | display-session                 | 8     |
-| [ ]    | D01 T01 §10 | Windows 11 title bar                        | display-session, caption        | 6     |
+| [x]    | D01 T01 §10 | Windows 11 title bar                        | display-session, caption        | 6     |
 | [x]    | D01 T01 §11 | Square board                                | display-session                 | 5     |
 | [x]    | D01 T01 §12 | Hexagon board                               | display-session                 | 4     |
 | [x]    | D01 T01 §13 | Playing by pointer, touch and keyboard      | display-session                 | 7     |
@@ -69,6 +69,6 @@ Sections: 1 | Checklist items: 3
 | ------ | ----------- | ------------------- | -------- | ----- |
 | [ ]    | D01 T01 §28 | The operator's look | operator | 3     |
 
-Progress: 15/28 verified sections, 2 ready to run now.
+Progress: 16/28 verified sections, 1 ready to run now.
 
-Checklist: 93/165 items completed (includes Commit items).
+Checklist: 94/165 items completed (includes Commit items).

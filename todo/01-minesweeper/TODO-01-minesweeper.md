@@ -41,7 +41,7 @@ title: "TODO-01 -- Minesweeper"
 | 7 | §7 | Native frames and layouts against the design | -- | [x] |
 | 8 | §8 | Selenium UI and the colours of the contract | §7 | [x] |
 | 9 | §9 | Window, first row and pages | §7, §8, §4 | [x] |
-| 10 | §10 | Windows 11 title bar | §9 | [ ] |
+| 10 | §10 | Windows 11 title bar | §9 | [x] |
 | 11 | §11 | Square board | §9 | [x] |
 | 12 | §12 | Hexagon board | §11, §3 | [x] |
 | 13 | §13 | Playing by pointer, touch and keyboard | §11, §12 | [x] |
@@ -408,9 +408,12 @@ The SDK's title bar, with the program's icon and name, and nothing drawn in its 
 - [x] Leave minimise, maximise, restore, close, snap choices, system menu and drag to the host via `im_window_set_caption` (Window). Done when: the walk over each passes by pointer, touch and keyboard. Cheaper substitute: a button of our own.
 - [x] Show the inactive window in `src/window.c` as Window specifies. Done when: an inactive window has the plain surface and the paler title. Cheaper substitute: one look.
 - [x] Compare the states that are built with the title bar in them. Done when: `python3 tools/check_native.py` passes for each of them without `--below-title`. Cheaper substitute: the rest of the window.
-- [ ] Commit: `window: the Windows 11 title bar`
+- [x] Commit: `window: the Windows 11 title bar`
 
 **Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
+
+> **Verified:** 2026-12-21 | §10 | 6ec848314c7b5387ee7b62f8d55cc7862201abde
+> **Review:** `docs/reviews/d01-t01-s10.json`
 
 ## 11. Square board
 > **Started:** 2026-12-18T01:49:33Z
