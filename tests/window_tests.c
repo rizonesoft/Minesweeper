@@ -96,12 +96,66 @@ static void switch_window(im_window *window) {
         im_window_close(window);
 }
 
+/* Exercise the application's side of the non-client boundary on an open
+   window. A captured contact can cross it even though Windows owns hits
+   originating there. Deliver SDK events without global device injection. */
+static int caption_contacts(im_window *window) {
+    im_caption_metrics metrics;
+    CHECK(im_window_caption_metrics(window,&metrics) && metrics.dpi && v.caption_live);
+    int dpi = (int)metrics.dpi;
+    int icon = metrics.left_inset + 24*dpi/96;
+    int drag = metrics.left_inset + 150*dpi/96;
+    int middle = v.caption_height*dpi/192;
+    CHECK(caption_hit(window,icon,middle,dpi) == IM_CAPTION_ICON);
+    CHECK(caption_hit(window,drag,middle,dpi) == IM_CAPTION_DRAG);
+    uint64_t before = v.game.revision;
+    bool mode = v.flag_mode;
+    for (int device = IM_POINTER_KIND_MOUSE; device <= IM_POINTER_KIND_PEN; device++) {
+        for (int route = 0; route < 2; route++) {
+            im_event e = {.kind=device ? IM_TOUCH_DOWN : IM_POINTER_DOWN,
+                .pointer_kind=device,.pointer_id=device+1,.timestamp_ms=100,
+                .x=(v.width-110)*dpi/96,.y=(v.caption_height+20)*dpi/96};
+            CHECK(window->event(window,&e) && v.pressed == FLAGS);
+            e.x = route ? icon : drag;
+            e.y = middle;
+            e.kind = device ? IM_TOUCH_MOVE : IM_POINTER_MOVE;
+            window->event(window,&e);
+            CHECK(!v.pressed && v.held == FLAGS);
+            if (route) {
+                e.kind = device ? IM_TOUCH_CANCEL : IM_POINTER_CANCEL;
+                window->event(window,&e);
+                CHECK(!v.held);
+            }
+            e.kind = device ? IM_TOUCH_UP : IM_POINTER_UP;
+            window->event(window,&e);
+            CHECK(!v.held && !v.pressed && v.flag_mode == mode && v.game.revision == before);
+            /* Even if a contact is forwarded on activation, the caption must
+               never turn a pen, finger or mouse press into a game command. */
+            e.kind = device ? IM_TOUCH_DOWN : IM_POINTER_DOWN;
+            window->event(window,&e);
+            CHECK(!v.held && !v.pressed);
+            e.kind = device ? IM_TOUCH_UP : IM_POINTER_UP;
+            window->event(window,&e);
+            CHECK(v.flag_mode == mode && v.game.revision == before);
+        }
+    }
+    return 0;
+}
+
 static void activation_paint(im_window *window, im_canvas *canvas) {
+    bool installed = v.caption_live;
+    if (!caption_host(window)) {
+        mismatch = true;
+        im_window_close(window);
+        return;
+    }
+    if (!installed) return;
     view_paint(window,canvas);
     if (stage != INITIAL && stage != INACTIVE && stage != RESTORED) return;
     bool active = im_window_is_active(window);
     if (active != (stage != INACTIVE)) return;
     if (stage == INITIAL) first = canvas->pixels[0];
+    if (active && caption_contacts(window)) mismatch = true;
     if (v.style.palette.theme != IM_CONTRAST && (first == canvas->pixels[0]) != active)
         mismatch = true;
     if (!im_equal(v.flags,"013") || v.game.cells[0].mark != FLAG || v.game.board.state != READY)

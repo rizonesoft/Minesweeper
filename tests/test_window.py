@@ -207,7 +207,7 @@ class Window(unittest.TestCase):
                 self.assertEqual(hit(24, 52), 1)  # HTCLIENT
                 self.assertEqual([hit(x) for x in (-115, -69, -23)], [8, 9, 20])
 
-            def native_walk():
+            def native_walk(shape):
                 hwnd = w.HWND(windows[0])
                 caption()
                 thread = user.GetWindowThreadProcessId(hwnd, None)
@@ -242,11 +242,52 @@ class Window(unittest.TestCase):
                             self.assertTrue(user.PostMessageW(hwnd, 0x100, 27, 1))
                             time.sleep(.1)
                     menu(False)
+                def client_mark(shape):
+                    dpi = user.GetDpiForWindow(hwnd)
+                    rect = w.RECT()
+                    self.assertTrue(user.GetClientRect(hwnd, ct.byref(rect)))
+                    width = rect.right*96/dpi
+
+                    def click(x, y):
+                        pt = round(x*dpi/96) | (round(y*dpi/96) << 16)
+                        user.SendMessageW(hwnd, 0x201, 1, pt)
+                        user.SendMessageW(hwnd, 0x202, 0, pt)
+
+                    # Start each pass with flag mode off and an untouched Ready board.
+                    # The first hex centre is 26 DIPs into a centred 415 DIP board.
+                    click(width-110, 52)
+                    x, y = (width/2-181.5, 163) if shape else (width/2-175.5, 158)
+                    click(x, y)
+                    data = target.read_bytes()
+                    self.assertEqual((data[4], data[6], data[12], data[352] & 12), (5, shape, 0, 4),
+                                     (width, dpi, user.IsZoomed(hwnd)))
+                    for mark in (8, 0):
+                        click(x, y)
+                        self.assertEqual(target.read_bytes()[352] & 12, mark)
+                    click(width-110, 52)
+
+                # Operate the actual system menu by keyboard. Select by its
+                # localized accelerator instead of assuming English menu text.
+                user.GetSystemMenu.restype = w.HMENU
+                system_menu = w.HMENU(user.GetSystemMenu(hwnd, False))
+                for command, zoom in ((0xf030, True), (0xf120, False)):
+                    label = ct.create_unicode_buffer(128)
+                    self.assertTrue(user.GetMenuStringW(system_menu, command, label, len(label), 0))
+                    accelerator = label.value.split("&", 1)[1][0]
+                    self.assertTrue(user.PostMessageW(hwnd, 0x106, 32, 0x20000001))
+                    menu(True)
+                    self.assertTrue(user.PostMessageW(hwnd, 0x102, ord(accelerator), 1))
+                    menu(False)
+                    self.assertEqual(bool(user.IsZoomed(hwnd)), zoom)
+                    first_paint(hwnd)
+                    caption()
+                    client_mark(shape)
                 for zoom in (True, False):
                     user.SendMessageW(hwnd, 0xa3, 2, screen(150))
                     self.assertEqual(bool(user.IsZoomed(hwnd)), zoom)
                     first_paint(hwnd)
                     caption()
+                    client_mark(shape)
 
             def visible():
                 hwnd = w.HWND(windows[0])
@@ -363,11 +404,18 @@ class Window(unittest.TestCase):
             self.assertEqual(target.with_suffix(".bin.damaged").read_bytes(), b"broken")
             clean = target.read_bytes()
             self.assertEqual(clean[4:18], bytes([5,0,0,0,10,10,14,0,0,0,1,1,0,1]))
+            for shape in (1, 0):
+                board = bytearray(clean)
+                board[6] = shape
+                struct.pack_into("<I", board, len(board)-4, zlib.crc32(board[:-4]))
+                target.write_bytes(board)
+                with launch():
+                    native_walk(shape)
+                self.assertEqual(target.read_bytes()[:-26], board[:-26])
             for discard in (False, True):
                 with launch(abandon=True) as post:
                     hwnd = w.HWND(windows[0])
                     if not discard:
-                        native_walk()
                         # Use the restored, caption-inclusive client. Toggle
                         # Flag, mark the first tile and verify the actual save.
                         dpi = user.GetDpiForWindow(hwnd)
