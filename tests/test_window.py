@@ -341,13 +341,12 @@ class Window(unittest.TestCase):
             self.assertEqual(target.read_bytes(), b"MSWP\xff")
             with launch() as post:
                 target.write_bytes(frozen)
-                post(0x100, 13)
-                post(0x101, 13)
-                post(0x100, ord("P"))
-                post(0x101, ord("P"))
-                post(0x100, ord("F"))
-                post(0x101, ord("F"))
-                wait_save(frozen)
+                handle = w.HWND(windows[0])
+                for code in (13, ord("P"), ord("F")):
+                    user.SendMessageW(handle, 0x100, code, 1)
+                    user.SendMessageW(handle, 0x101, code, 1)
+                    first_paint(handle)
+                self.assertEqual(wait_save(frozen)[250] & 12, 8)
             with launch(abandon=True) as post:
                 # Another instance installs a newer format while we are playing.
                 target.write_bytes(b"MSWP\xff")
@@ -362,26 +361,63 @@ class Window(unittest.TestCase):
             self.assertEqual(target.with_suffix(".bin.damaged").read_bytes(), b"broken")
             clean = target.read_bytes()
             self.assertEqual(clean[4:18], bytes([5,0,0,0,10,10,14,0,0,0,1,1,0,1]))
-            with launch(abandon=True) as post:
-                native_walk()
-                hwnd = w.HWND(windows[0])
-                kernel = ct.WinDLL("kernel32")
-                kernel.CreateFileW.restype = w.HANDLE
-                lock = kernel.CreateFileW(str(target), 0x80000000, 0, None, 3, 0, None)
-                self.assertNotEqual(lock, w.HANDLE(-1).value)
-                try:
-                    for _ in range(2):
+            for discard in (False, True):
+                with launch(abandon=True) as post:
+                    hwnd = w.HWND(windows[0])
+                    if not discard:
+                        native_walk()
+                        # Use the restored, caption-inclusive client. Toggle
+                        # Flag, mark the first tile and verify the actual save.
+                        dpi = user.GetDpiForWindow(hwnd)
+                        rect = w.RECT()
+                        self.assertTrue(user.GetClientRect(hwnd, ct.byref(rect)))
+                        width = rect.right*96/dpi
+                        for x, y in ((width-110, 52), (width/2-175.5, 158)):
+                            pt = round(x*dpi/96) | (round(y*dpi/96) << 16)
+                            self.assertTrue(user.PostMessageW(hwnd, 0x201, 1, pt))
+                            self.assertTrue(user.PostMessageW(hwnd, 0x202, 0, pt))
+                        for _ in range(100):
+                            data = target.read_bytes()
+                            if data[352] & 12 or data[12]:
+                                break
+                            time.sleep(.02)
+                        self.assertEqual((data[12], data[352] & 12), (0, 4), (width, dpi))
+                    before = target.read_bytes()
+                    kernel = ct.WinDLL("kernel32")
+                    kernel.CreateFileW.restype = w.HANDLE
+                    lock = kernel.CreateFileW(str(target), 0x80000000, 0, None, 3, 0, None)
+                    self.assertNotEqual(lock, w.HANDLE(-1).value)
+                    def key(code):
+                        user.SendMessageW(hwnd, 0x100, code, 1)
+                        user.SendMessageW(hwnd, 0x101, code, 1)
+                    try:
+                        for _ in range(2):
+                            user.SendMessageW(hwnd, 0x112, 0xf060, 0)
+                            first_paint(hwnd)
+                            self.assertTrue(user.IsWindow(hwnd))
+                        key(27)
+                        key(70)
                         user.SendMessageW(hwnd, 0x112, 0xf060, 0)
-                        first_paint(hwnd)
-                        self.assertTrue(user.IsWindow(hwnd))
-                    post(0x100, 27)
-                    post(0x101, 27)
-                finally:
-                    kernel.CloseHandle(w.HANDLE(lock))
-                post(0x112, 0xf060)
-            after = target.read_bytes()
-            self.assertEqual(after[:-26], clean[:-26])
-            clean = after
+                        if discard:
+                            for code in (9, 13, 9, 13):
+                                key(code)
+                    finally:
+                        kernel.CloseHandle(w.HANDLE(lock))
+                    if not discard:
+                        key(13)
+                        self.assertEqual(target.read_bytes()[352] & 12, 8)
+                        post(0x112, 0xf060)
+                if discard:
+                    self.assertEqual(target.read_bytes(), before)
+            # The retried question mark survived the discard. Clear it
+            # through the game before the untouched Ready placement walk.
+            with launch() as post:
+                self.assertEqual(target.read_bytes()[352] & 12, 8)
+                post(0x100, ord("F"))
+                post(0x101, ord("F"))
+            restored = target.read_bytes()
+            self.assertEqual(restored[:-26], clean[:-26])
+            clean = restored
             # Move with no game action or normal close before the kill.
             with launch(crash=True):
                 hwnd = w.HWND(windows[0])

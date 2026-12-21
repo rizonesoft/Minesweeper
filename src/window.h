@@ -35,6 +35,8 @@ typedef struct {
     im_host host;
     Style style;
     bool caption_live;
+    int caption_height;
+    unsigned caption_scale;
     im_caption_metrics insets;
     im_rect title_box;
     Element items[32];
@@ -67,6 +69,7 @@ Element *view_symbol(View *v, im_icon_id id, im_fixed x, im_fixed y, int size, C
 void view_counters(View *v, im_fixed width);
 void counter(char out[8], int value);
 bool view_init(View *v, im_window *window, int level, Shape shape, bool practice);
+int caption_height(const View *v);
 bool caption_host(im_window *window);
 im_caption_hit caption_hit(const im_window *window, int x, int y, unsigned dpi);
 bool caption_draw(View *v, im_canvas *canvas, bool active, bool backdrop, int height);

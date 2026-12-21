@@ -298,7 +298,21 @@ static int endings(Shape shape) {
             memset(g->scores,0,sizeof g->scores);
             CHECK(window.on_close(&window) && !start() && !*v->detail);
         }
-        if (practice) CHECK(!click(REVERSE) && g->board.state == PLAYING);
+        if (test == 1) {
+            static uint32_t short_frame[700*360];
+            v->caption_live = true;
+            v->caption_height = 32;
+            v->insets = (im_caption_metrics){.right_inset=207,.dpi=144};
+            im_canvas c = {.pixels=short_frame,.width=v->width*3/2,.height=360,.scale=1.5f};
+            CHECK(c.width <= 700 && view_draw(v,&c,true,false,0) && v->scroll > 0);
+            Element *again = control(AGAIN);
+            CHECK(again);
+            im_event e = {.kind=IM_POINTER_DOWN,.x=(again->x+again->width/2)*3/(2*IM_ONE),
+                .y=((again->y+again->height/2)/IM_ONE-v->scroll)*3/2};
+            CHECK(e.y >= 48 && e.y < 360 && window.event(&window,&e));
+            e.kind = IM_POINTER_UP;
+            CHECK(window.event(&window,&e) && g->board.state == READY);
+        } else if (practice) CHECK(!click(REVERSE) && g->board.state == PLAYING);
         else { press(13); CHECK(g->board.state == READY && !g->new_best); }
     }
     return 0;

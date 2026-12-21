@@ -240,7 +240,13 @@ static int caption(void) {
     for (int light = 0; light < 2; light++) {
         style_update(&page.style,&(im_appearance){0},light ? FORCE_LIGHT : FORCE_DARK);
         CHECK(view_draw(&page,&c,true,false,0));
-        CHECK(page.title_box.left == PX(48) && page.title_box.top == PX(8));
+        CHECK(page.title_box.left == PX(48) && page.title_box.top >= PX(8) && page.title_box.top < PX(9));
+        /* Compare both activation states over the same plain background.
+           Full-strength text and icons must attenuate independently. */
+        Style style = page.style;
+        for (int i = MS_surfaceTop; i <= MS_surfaceBottom; i++)
+            page.style.colour[i] = page.style.colour[MS_SolidBackgroundFillColorBase];
+        CHECK(view_draw(&page,&c,true,false,0));
         memcpy(original,pixels,sizeof original);
         CHECK(view_draw(&page,&c,false,false,0));
         CHECK(pixels[0] == (page.style.colour[MS_SolidBackgroundFillColorBase] & 0xffffff));
@@ -248,7 +254,17 @@ static int caption(void) {
               == page.style.colour[MS_TextFillColorTertiary]);
         int icon = 0, text = 0;
         for (int y = 0; y < 32; y++) for (int x = 0; x < 120; x++) {
-            if (pixels[y*427+x] == pixels[0]) continue;
+            int at = y*427+x;
+            for (int shift = 0; shift < 24; shift += 8) {
+                int base = (pixels[0]>>shift)&255;
+                int on = (int)((original[at]>>shift)&255)-base;
+                int off = (int)((pixels[at]>>shift)&255)-base;
+                int alpha = x < 48 ? 128 : (int)(page.style.colour[MS_TextFillColorTertiary]>>24);
+                int full = x < 48 ? 255 : (int)(page.style.colour[MS_TextFillColorPrimary]>>24);
+                int difference = off*full-on*alpha;
+                CHECK(difference >= -3*full && difference <= 3*full);
+            }
+            if (pixels[at] == pixels[0]) continue;
             if (x >= 48) text++;
             else {
                 CHECK(x >= 16 && x < 32 && y >= 8 && y < 24);
@@ -257,8 +273,15 @@ static int caption(void) {
         }
         CHECK(icon > 80 && text > 100);
         CHECK(view_draw(&page,&c,true,false,0) && !memcmp(pixels,original,sizeof original));
+        page.style = style;
     }
+    CHECK(caption_hit(&w,42,20,128) == IM_CAPTION_ICON);
+    page.caption_scale = 225;
+    CHECK(caption_height(&page) == 36 && view_draw(&page,&c,true,false,0));
+    CHECK(page.title_box.bottom > PX(32) && page.title_box.bottom <= PX(36));
+    page.caption_scale = 100;
     page.caption_live = true;
+    page.caption_height = caption_height(&page);
     page.insets = (im_caption_metrics){0};
     CHECK(!view_draw(&page,&c,true,false,0));
     for (int shape = 0; shape < 2; shape++) for (int dpi = 96; dpi <= 288; dpi += 24) {

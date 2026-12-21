@@ -1,5 +1,6 @@
 #include "session.h"
 #include "play.h"
+#include <impossible/appearance.h>
 
 static const char *failure_reason(FileStatus status) {
     switch (status) {
@@ -78,7 +79,7 @@ static void load(im_window *w) {
     } else view_layout(v);
     v->growth = v->message;
     s->restoring = true;
-    im_window_set_min_size(w,g->practice ? 400 : 360,v->caption_live ? 214 : 182);
+    im_window_set_min_size(w,g->practice ? 400 : 360,182+v->caption_height);
     if (!w->state) {
         w->width = v->width;
         w->height = v->height-32;
@@ -87,7 +88,7 @@ static void load(im_window *w) {
     im_window_placement placement = {saved.left,saved.top,saved.width,saved.height,saved.dpi,
         saved.maximized ? IM_WINDOW_MAXIMIZED : IM_WINDOW_NORMAL};
     bool restored = saved.width && im_window_set_placement(w,&placement);
-    if (!restored && w->state && im_window_set_client_size(w,v->width,v->height-(v->caption_live ? 0 : 32))) {
+    if (!restored && w->state && im_window_set_client_size(w,v->width,v->height-32+v->caption_height)) {
         v->client_height = v->height-32;
     }
     s->restoring = false;
@@ -196,9 +197,18 @@ static bool event(im_window *w, const im_event *input) {
 static void paint(im_window *w, im_canvas *canvas) {
     Session *s = w->user;
     View *v = &s->view;
-    if (w->state && !caption_host(w)) {
-        v->failed = w->failed = true;
-        return;
+    if (w->state) {
+        im_appearance appearance;
+        im_appearance_read_window(w,&appearance);
+        v->caption_scale = appearance.text_scale_percent;
+        int old = v->caption_height;
+        if (!caption_host(w)) {
+            v->failed = w->failed = true;
+            return;
+        }
+        /* The SDK invalidates the new client. Only its settled paint can
+           sample placement and decide whether the result card was resized. */
+        if (old != v->caption_height) return;
     }
     if (!v->notice) {
         bool was_maximized = v->game.placement.maximized;
