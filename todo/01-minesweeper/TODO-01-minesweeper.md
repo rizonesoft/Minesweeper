@@ -382,7 +382,13 @@ The SDK's title bar, with the program's icon and name, and nothing drawn in its 
 **Phase:** 2
 **Needs:** display-session, caption
 **Requested-by:** impossible/apps 1797842831611162-312b35
-**Integration:** Adopt SDK 99e09c4 (Build 50745508268, stamp 2e4c619) or a green descendant carrying the stamp. Use `im_window_set_caption`, `im_window_caption_metrics` and `ui/controls/title_bar.h` as in `samples/gallery/main.c`. Classify device pixels, preserving client interaction, icon menu, free drag and native button reservations.
+**Integration:** Adopt SDK 99e09c4 (Build 50745508268) through a green descendant containing its stamp 2e4c619. Use `im_window_set_caption`, `im_window_caption_metrics` and `ui/controls/title_bar.h` as in `samples/gallery/main.c`. Classify device pixels, preserving client interaction, icon menu, free drag and native button reservations.
+**Corrected 2026-12-21:** The original integration allowed the pre-stamp build. Require the exact green descendant and the pinned probe. The old layout check named an icon absent from the layout manifest. Use the Window specification for its geometry and the SDK left slot for the embedded Brand PNG. Verify native icon installation and system-menu hit independently. Report any registration, metrics, icon, layout or draw failure explicitly without using stale caption geometry.
+
+**Input proof:** Keep a single page origin for capture, layout, scrolled input and resizing. Check toolbar and cell hits on both shapes across fractional DPI and maximise/restore. In private Windows tests check native button reservations, snap target, icon and keyboard menu, 48 DIP free drag, move, double-click, cancellation, minimise, maximise, restore and close. Check pointer, pen, touch and keyboard routing without firing game actions from the caption. Verify close veto while storage is blocked, repeated close, cancellation, retry and explicit discard. Record any host-only behaviour not exercised.
+
+**Frame proof:** Compare Ready, Playing, Medium, Hexagon tiles, Lost, Cleared and Paused in dark and light through the production caption path. Reject missing or displaced title text and incorrect icon pixels. Verify inactive base surface, tertiary title and half-strength icon and their restoration in both themes.
+
 **Surface:** yes
 **Fidelity:** `design/SPEC.md` "Window" and "Acceptance", `design/frames/`, `design/layout.json`.
 **Job:** know the window, move it and close it.
@@ -396,7 +402,7 @@ The SDK's title bar, with the program's icon and name, and nothing drawn in its 
 2. Host the title bar. Done when: the window behaves as any other.
 
 - [ ] Build with an SDK that has the Windows 11 title bar, by moving `sdk.json` to a green commit in a commit of its own when the pinned one lacks it. Done when: `python3 tools/sdk_ready.py --pinned caption` exits 0 and the build passes. Cheaper substitute: an unpinned copy.
-- [ ] Host the title bar with the icon from `identity/` and the title Minesweeper in `src/window.c`. Done when: icon, title and the first row of the page are where `design/layout.json` has them. Cheaper substitute: a painted strip.
+- [ ] Host the title bar with the icon from `identity/` and the title Minesweeper in `src/window.c`. Done when: the icon is 16 DIPs square at (16,8) per Window, and title and first row agree with `design/layout.json`. Cheaper substitute: a painted strip.
 - [ ] Leave minimise, maximise, restore, close, snap choices, system menu and drag to the host via `im_window_set_caption` (Window). Done when: the walk over each passes by pointer, touch and keyboard. Cheaper substitute: a button of our own.
 - [ ] Show the inactive window in `src/window.c` as Window specifies. Done when: an inactive window has the plain surface and the paler title. Cheaper substitute: one look.
 - [ ] Compare the states that are built with the title bar in them. Done when: `python3 tools/check_native.py` passes for each of them without `--below-title`. Cheaper substitute: the rest of the window.
