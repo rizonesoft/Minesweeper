@@ -12,6 +12,10 @@ static uint32_t canvas_colour(uint32_t rgb, bool backdrop, bool translucent) {
 
 void surface_draw(uint32_t *pixels, int w, int h, const Style *style, bool active, bool backdrop, int title) {
     if (!pixels || title < 0 || title > 32767 || w <= 0 || h <= 0 || w > 32767 || h > 32767) return;
+    surface_rows(pixels,w,h,style,active,backdrop,title,h+title);
+}
+
+void surface_rows(uint32_t *pixels, int w, int h, const Style *style, bool active, bool backdrop, int top, int total) {
     const uint32_t *c = style->colour;
     bool contrast = style->palette.theme == IM_CONTRAST;
     if (!active || contrast) {
@@ -21,7 +25,7 @@ void surface_draw(uint32_t *pixels, int w, int h, const Style *style, bool activ
     }
     im_gradient_stop stops[] = {{0,c[MS_surfaceTop]}, {IM_ONE*55/100,c[MS_surfaceMiddle]}, {IM_ONE,c[MS_surfaceBottom]}};
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-        uint32_t colour = surface_sample(stops,w,h+title,x,y+title);
+        uint32_t colour = surface_sample(stops,w,total,x,y+top);
         pixels[y*w+x] = canvas_colour(colour,backdrop,style->transparency);
     }
 }

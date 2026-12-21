@@ -230,7 +230,72 @@ static int sizes(void) {
     return 0;
 }
 
+static int caption(void) {
+    static uint32_t original[427*32];
+    static View page;
+    im_window w;
+    CHECK(view_init(&page,&w,EASY,SQUARE,false));
+    CHECK(!caption_host(&w) && !page.caption_live);
+    im_canvas c = {.pixels=pixels,.width=427,.height=573,.scale=1};
+    for (int light = 0; light < 2; light++) {
+        style_update(&page.style,&(im_appearance){0},light ? FORCE_LIGHT : FORCE_DARK);
+        CHECK(view_draw(&page,&c,true,false,0));
+        CHECK(page.title_box.left == PX(48) && page.title_box.top == PX(8));
+        memcpy(original,pixels,sizeof original);
+        CHECK(view_draw(&page,&c,false,false,0));
+        CHECK(pixels[0] == (page.style.colour[MS_SolidBackgroundFillColorBase] & 0xffffff));
+        CHECK(im_brush_over(&page.style.palette,IM_BRUSH_TitleBarDeactivatedForegroundBrush,0,IM_ONE,IM_ONE)
+              == page.style.colour[MS_TextFillColorTertiary]);
+        int icon = 0, text = 0;
+        for (int y = 0; y < 32; y++) for (int x = 0; x < 120; x++) {
+            if (pixels[y*427+x] == pixels[0]) continue;
+            if (x >= 48) text++;
+            else {
+                CHECK(x >= 16 && x < 32 && y >= 8 && y < 24);
+                icon++;
+            }
+        }
+        CHECK(icon > 80 && text > 100);
+        CHECK(view_draw(&page,&c,true,false,0) && !memcmp(pixels,original,sizeof original));
+    }
+    page.caption_live = true;
+    page.insets = (im_caption_metrics){0};
+    CHECK(!view_draw(&page,&c,true,false,0));
+    for (int shape = 0; shape < 2; shape++) for (int dpi = 96; dpi <= 288; dpi += 24) {
+        CHECK(game_ready(&page.game,board_level(EASY),EASY,shape,false));
+        view_measure(&page);
+        page.insets = (im_caption_metrics){.dpi=dpi,.right_inset=138*dpi/96};
+        c.scale = dpi/96.f;
+        c.width = page.width*dpi/96;
+        c.height = 232*dpi/96;
+        c.pixels = im_alloc((size_t)c.width*c.height*4);
+        CHECK(view_draw(&page,&c,true,false,0));
+        im_free(c.pixels);
+        CHECK(caption_hit(&w,16*dpi/96,8*dpi/96,dpi) == IM_CAPTION_ICON);
+        CHECK(caption_hit(&w,32*dpi/96,8*dpi/96,dpi) == IM_CAPTION_DRAG);
+        page.flag_mode = false;
+        im_event e = {.kind=IM_POINTER_DOWN,.x=(page.width-110)*dpi/96,.y=52*dpi/96};
+        CHECK(view_event(&w,&e));
+        e.kind = IM_POINTER_UP;
+        CHECK(view_event(&w,&e) && page.flag_mode);
+        for (int device = 0; device < 3; device++) {
+            im_rect r = tile_box(&page,device,page.scale,0);
+            e = (im_event){.kind=device ? IM_TOUCH_DOWN : IM_POINTER_DOWN,
+                .pointer_kind=device,.pointer_id=device,.timestamp_ms=100,
+                .x=(r.left+r.right)/(2*IM_ONE),.y=(r.top+r.bottom)/(2*IM_ONE)};
+            view_event(&w,&e);
+            e.kind = device ? IM_TOUCH_UP : IM_POINTER_UP;
+            e.timestamp_ms += 10;
+            view_event(&w,&e);
+            CHECK(page.game.cells[device].mark == FLAG);
+        }
+    }
+    square_release(&page);
+    return 0;
+}
+
 int im_main(void) {
+    CHECK(!caption());
     im_window window;
     CHECK(view_init(&v,&window,EASY,SQUARE,false));
     CHECK(im_equal(v.flags,"014") && im_equal(v.seconds,"000"));

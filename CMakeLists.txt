@@ -5,7 +5,7 @@ include_directories(engine src)
 set(APPEARANCE src/faces.c src/colours.c src/surface.c)
 set(ENGINE engine/engine.c engine/board.c engine/hex.c engine/make.c engine/practice.c engine/reason.c engine/store.c)
 
-set(WINDOW_SOURCES src/window.c src/play.c src/pause.c src/result.c src/counters.c src/board_view.c ${APPEARANCE} ${ENGINE})
+set(WINDOW_SOURCES src/window.c src/caption.c src/play.c src/pause.c src/result.c src/counters.c src/board_view.c ${APPEARANCE} ${ENGINE})
 impossible_add_program(Minesweeper WINDOW TIER 1 SOURCES src/main.c src/session.c src/store_file.c ${WINDOW_SOURCES})
 impossible_add_program(window-capture CONSOLE TIER 1 SOURCES src/capture.c ${WINDOW_SOURCES})
 impossible_add_program(capture-fault CONSOLE TIER 1 SOURCES tests/capture_fault.c src/capture.c ${WINDOW_SOURCES})

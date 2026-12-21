@@ -82,8 +82,8 @@ class Window(unittest.TestCase):
     @unittest.skipUnless(os.name == "posix", "WSL native comparator")
     def test_square_frames(self):
         exe = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve() / "window-capture.exe"
-        for args in (["Ready", "Playing", "Medium", "--below-title"],
-                     ["Lost", "Cleared", "Paused", "--below-title"]):
+        for args in (["Ready", "Playing", "Medium", "Hexagon tiles"],
+                     ["Lost", "Cleared", "Paused"]):
             subprocess.run([sys.executable, ROOT / "tools/check_native.py", "--program", exe, *args], check=True)
 
     def test_launch_and_capture(self):
@@ -147,6 +147,9 @@ class Window(unittest.TestCase):
                     self.assertEqual(user.WaitForInputIdle(w.HANDLE(app._handle), 5000), 0)
                     handle = w.HWND(windows[0])
                     first_paint(handle)
+                    # Extending the frame changes client geometry. The SDK
+                    # discards the superseded paint and presents the next one.
+                    first_paint(handle)
 
                     def post(message, key=0):
                         self.assertTrue(user.PostMessageW(handle, message, key, 0))
@@ -181,6 +184,68 @@ class Window(unittest.TestCase):
                 self.assertTrue(user.GetWindowRect(w.HWND(windows[0]), ct.byref(r)))
                 return r.left, r.top, r.right-r.left, r.bottom-r.top
 
+            def caption():
+                hwnd = w.HWND(windows[0])
+                scale = user.GetDpiForWindow(hwnd)/96
+                origin = w.POINT()
+                client = w.RECT()
+                self.assertTrue(user.ClientToScreen(hwnd, ct.byref(origin)))
+                self.assertTrue(user.GetClientRect(hwnd, ct.byref(client)))
+                title = ct.create_unicode_buffer(64)
+                self.assertTrue(user.GetWindowTextW(hwnd, title, len(title)))
+                self.assertEqual(title.value, "Minesweeper")
+                self.assertTrue(user.GetSystemMenu(hwnd, False))
+                self.assertTrue(user.SendMessageW(hwnd, 0x7f, 0, 0))  # WM_GETICON
+
+                def hit(x, y=16):
+                    sx = origin.x + (client.right if x < 0 else 0) + round(x*scale)
+                    sy = origin.y + round(y*scale)
+                    return user.SendMessageW(hwnd, 0x84, 0, (sx & 65535) | ((sy & 65535) << 16))
+
+                self.assertEqual(hit(24), 3)  # HTSYSMENU
+                self.assertEqual([hit(x) for x in range(125, 174)], [2]*49)
+                self.assertEqual(hit(24, 52), 1)  # HTCLIENT
+                self.assertEqual([hit(x) for x in (-115, -69, -23)], [8, 9, 20])
+
+            def native_walk():
+                hwnd = w.HWND(windows[0])
+                caption()
+                thread = user.GetWindowThreadProcessId(hwnd, None)
+                class Gui(ct.Structure):
+                    _fields_ = [("size", w.DWORD), ("flags", w.DWORD), ("handles", w.HWND*6), ("rect", w.RECT)]
+                gui = Gui(ct.sizeof(Gui))
+
+                def menu(opened):
+                    for _ in range(100):
+                        self.assertTrue(user.GetGUIThreadInfo(thread, ct.byref(gui)))
+                        if bool(gui.flags & 4 and gui.handles[3] == hwnd.value) == opened:
+                            return
+                        time.sleep(.02)
+                    self.fail(f"system menu after {message:#x} did not reach open={opened}")
+
+                point = w.POINT()
+                self.assertTrue(user.ClientToScreen(hwnd, ct.byref(point)))
+                scale = user.GetDpiForWindow(hwnd)/96
+                def screen(x):
+                    return ((point.x+round(x*scale)) & 65535) | (((point.y+round(16*scale)) & 65535) << 16)
+
+                # Native caption and Alt+Space system-menu routes. Cancel each
+                # without sending input to the operator's foreground window.
+                for message, key, data in ((0xa5, 2, screen(150)), (0x106, 32, 0x20000001)):
+                    self.assertTrue(user.PostMessageW(hwnd, message, key, data))
+                    menu(True)
+                    for _ in range(2):
+                        self.assertTrue(user.GetGUIThreadInfo(thread, ct.byref(gui)))
+                        if gui.flags & 4:
+                            self.assertTrue(user.PostMessageW(hwnd, 0x100, 27, 1))
+                            time.sleep(.1)
+                    menu(False)
+                for zoom in (True, False):
+                    user.SendMessageW(hwnd, 0xa3, 2, screen(150))
+                    self.assertEqual(bool(user.IsZoomed(hwnd)), zoom)
+                    first_paint(hwnd)
+                    caption()
+
             def visible():
                 hwnd = w.HWND(windows[0])
                 first_paint(hwnd)
@@ -192,7 +257,7 @@ class Window(unittest.TestCase):
                 gdi.GetPixel.restype = w.DWORD
                 def sample(x, y, width, height, step):
                     return tuple(gdi.GetPixel(dc, round(i*scale), round(j*scale))
-                                 for i in range(x, x+width, step) for j in range(y, y+height, step))
+                                 for i in range(x, x+width, step) for j in range(y+32, y+32+height, step))
                 try:
                     left = sample(46, 54, 47, 24, 2)
                     time = sample(361, 54, 48, 24, 2)
@@ -209,6 +274,7 @@ class Window(unittest.TestCase):
             self.assertTrue(original_dpi)
 
             with launch(crash=True) as post:
+                caption()
                 post(0x100, ord("F"))
                 post(0x101, ord("F"))
                 ready = wait_save()
@@ -296,6 +362,26 @@ class Window(unittest.TestCase):
             self.assertEqual(target.with_suffix(".bin.damaged").read_bytes(), b"broken")
             clean = target.read_bytes()
             self.assertEqual(clean[4:18], bytes([5,0,0,0,10,10,14,0,0,0,1,1,0,1]))
+            with launch(abandon=True) as post:
+                native_walk()
+                hwnd = w.HWND(windows[0])
+                kernel = ct.WinDLL("kernel32")
+                kernel.CreateFileW.restype = w.HANDLE
+                lock = kernel.CreateFileW(str(target), 0x80000000, 0, None, 3, 0, None)
+                self.assertNotEqual(lock, w.HANDLE(-1).value)
+                try:
+                    for _ in range(2):
+                        user.SendMessageW(hwnd, 0x112, 0xf060, 0)
+                        first_paint(hwnd)
+                        self.assertTrue(user.IsWindow(hwnd))
+                    post(0x100, 27)
+                    post(0x101, 27)
+                finally:
+                    kernel.CloseHandle(w.HANDLE(lock))
+                post(0x112, 0xf060)
+            after = target.read_bytes()
+            self.assertEqual(after[:-26], clean[:-26])
+            clean = after
             # Move with no game action or normal close before the kill.
             with launch(crash=True):
                 hwnd = w.HWND(windows[0])
@@ -315,6 +401,7 @@ class Window(unittest.TestCase):
                 self.assertEqual(maximized[-5], 1)
             with launch():
                 self.assertTrue(user.IsZoomed(w.HWND(windows[0])))
+                caption()
             # Model a removed display and a different source DPI using
             # the actual saved format. The SDK must clamp and rescale.
             synthetic = bytearray(moved)

@@ -55,7 +55,11 @@ static void properties(im_text *s, const Style *style, im_rect r, int radius, Co
     im_add(s,"],\"radius\":"); number(s,radius);
     im_add(s,",\"ink\":\""); colour(s,style,ink);
     im_add(s,"\",\"fill\":\"");
-    if (fill == MS_t1 || fill == MS_primaryTop) {
+    if (fill == MS_surfaceTop) {
+        im_add(s,"linear-gradient(160deg, "); colour(s,style,fill);
+        im_add(s,", "); colour(s,style,MS_surfaceMiddle);
+        im_add(s," 55%, "); colour(s,style,MS_surfaceBottom); im_add(s,")");
+    } else if (fill == MS_t1 || fill == MS_primaryTop) {
         im_add(s,"linear-gradient("); colour(s,style,fill);
         im_add(s,", "); colour(s,style,fill == MS_t1 ? MS_t2 : MS_primaryBottom); im_add(s,")");
     } else colour(s,style,fill);
@@ -96,9 +100,14 @@ static void board_layout(im_text *s, const View *v, im_rect board) {
 static void layout(im_text *s, const View *v, const Scene *scene) {
     im_add(s,"{\""); im_add(s,scene->name); im_add(s,"\":{\"size\":[");
     number(s,v->width); im_add(s,","); number(s,v->height); im_add(s,"],\"items\":[");
+    im_add(s,"{\"name\":\"win");
+    properties(s,&v->style,(im_rect){0,0,PX(v->width),PX(v->height)},0,MS_TextFillColorPrimary,MS_surfaceTop);
+    im_add(s,"},{\"name\":\"Minesweeper");
+    properties(s,&v->style,v->title_box,0,MS_TextFillColorPrimary,MS_COUNT);
+    im_add(s,",\"text\":\"Minesweeper\",\"type\":[12,400]}");
     for (int i = 0; i < v->count; i++) {
         const Element *e = &v->items[i];
-        if (i) im_add(s,",");
+        im_add(s,",");
         im_add(s,"{\"name\":\""); im_add(s,e->name);
         im_rect r = {e->x,e->y,e->x+e->width,e->y+e->height};
         properties(s,&v->style,r,e->radius,e->ink,e->fill);

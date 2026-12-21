@@ -277,6 +277,20 @@ static bool render(View *v, im_canvas *canvas, bool active, bool backdrop, int t
     im_fixed scale = (im_fixed)(canvas->scale*IM_ONE);
     v->scale = scale;
     v->width = (int)(((int64_t)w*IM_ONE+scale/2)/scale);
+    if (!title) {
+        /* The page has its own canvas so scrolling, a recovery veil or a
+           cached board can never overwrite the non-client strip. */
+        int top = (32*scale+IM_ONE/2)/IM_ONE;
+        if (h <= top) return false;
+        surface_rows(canvas->pixels,w,top,&v->style,active,backdrop,0,h);
+        if (!v->caption_live) v->insets = (im_caption_metrics){.right_inset=(138*scale+IM_ONE/2)/IM_ONE,
+            .dpi=(unsigned)((96*scale+IM_ONE/2)/IM_ONE)};
+        if (!caption_draw(v,canvas,active,backdrop,top)) return false;
+        im_canvas page = *canvas;
+        page.height -= top;
+        page.pixels += top*w;
+        return render(v,&page,active,backdrop,32);
+    }
     int client = (int)(((int64_t)h*IM_ONE+scale/2)/scale);
     if (v->client_height && client != v->client_height) v->growth = 0;
     v->client_height = client;
@@ -449,6 +463,8 @@ bool view_event(im_window *window, const im_event *event) {
     bool over = g->board.state >= CLEARED;
     unsigned best = g->level == CUSTOM ? 0 : g->scores[g->board.shape][g->level].best;
     im_event input = *event;
+    if (v->caption_live && input.y >= 0 && input.y < 32767)
+        input.y -= (32*v->scale+IM_ONE/2)/IM_ONE;
     if (v->scroll && input.y >= 0 && input.y < 32767)
         input.y += (v->scroll*v->scale+IM_ONE/2)/IM_ONE;
     bool handled = dispatch(window,&input);
@@ -464,7 +480,7 @@ bool view_event(im_window *window, const im_event *event) {
         int delta = over ? -v->growth : v->message;
         int height = v->client_height ? v->client_height : window->height;
         v->growth = 0;
-        if (delta && im_window_set_client_size(window,v->width,height+delta)) {
+        if (delta && im_window_set_client_size(window,v->width,height+delta+(v->caption_live ? 32 : 0))) {
             /* A second input can arrive before the first resized paint. */
             v->client_height = height+delta;
             if (!over) v->growth = delta;
@@ -499,7 +515,7 @@ void view_paint(im_window *window, im_canvas *canvas) {
         uint32_t resize = v->resize_due > v->now ? (uint32_t)(v->resize_due-v->now) : 1;
         if (!delay || resize < delay) delay = resize;
     }
-    if (!view_draw(v,canvas,window->active,window->backdrop_active,32) ||
+    if (!view_draw(v,canvas,window->active,window->backdrop_active,v->caption_live ? 0 : 32) ||
         (delay && !im_window_request_frame(window,delay))) {
         v->failed = window->failed = true;
     }
