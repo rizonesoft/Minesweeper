@@ -375,10 +375,14 @@ The frame of every state: the row with the level, the counters, the board's plac
 
 ## 10. Windows 11 title bar
 
+> **Started:** 2026-12-21T08:56:33Z
+
 The SDK's title bar, with the program's icon and name, and nothing drawn in its place.
 
 **Phase:** 2
 **Needs:** display-session, caption
+**Requested-by:** impossible/apps 1797842831611162-312b35
+**Integration:** Adopt SDK 99e09c4 (Build 50745508268, stamp 2e4c619) or a green descendant carrying the stamp. Use `im_window_set_caption`, `im_window_caption_metrics` and `ui/controls/title_bar.h` as in `samples/gallery/main.c`. Classify device pixels, preserving client interaction, icon menu, free drag and native button reservations.
 **Surface:** yes
 **Fidelity:** `design/SPEC.md` "Window" and "Acceptance", `design/frames/`, `design/layout.json`.
 **Job:** know the window, move it and close it.
@@ -393,8 +397,8 @@ The SDK's title bar, with the program's icon and name, and nothing drawn in its 
 
 - [ ] Build with an SDK that has the Windows 11 title bar, by moving `sdk.json` to a green commit in a commit of its own when the pinned one lacks it. Done when: `python3 tools/sdk_ready.py --pinned caption` exits 0 and the build passes. Cheaper substitute: an unpinned copy.
 - [ ] Host the title bar with the icon from `identity/` and the title Minesweeper in `src/window.c`. Done when: icon, title and the first row of the page are where `design/layout.json` has them. Cheaper substitute: a painted strip.
-- [ ] Leave minimise, maximise, restore, close, snap choices, system menu and drag to the host. Done when: the walk over each passes by pointer, touch and keyboard. Cheaper substitute: a button of our own.
-- [ ] Show the inactive window as the contract does. Done when: an inactive window has the plain surface and the paler title. Cheaper substitute: one look.
+- [ ] Leave minimise, maximise, restore, close, snap choices, system menu and drag to the host via `im_window_set_caption` (Window). Done when: the walk over each passes by pointer, touch and keyboard. Cheaper substitute: a button of our own.
+- [ ] Show the inactive window in `src/window.c` as Window specifies. Done when: an inactive window has the plain surface and the paler title. Cheaper substitute: one look.
 - [ ] Compare the states that are built with the title bar in them. Done when: `python3 tools/check_native.py` passes for each of them without `--below-title`. Cheaper substitute: the rest of the window.
 - [ ] Commit: `window: the Windows 11 title bar`
 
