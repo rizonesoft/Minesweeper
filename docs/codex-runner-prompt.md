@@ -68,6 +68,7 @@ Follow `.codex/skills/process-todo-section/SKILL.md` step by step: plan, build, 
 
 ## Pushing
 
+- Start full suites, full builds and proofs with `bosun run --` and at most 2 parallel workers, as `AGENTS.md` says under "Heavy work waits its turn".
 - Push promptly, as `AGENTS.md` says under "Push promptly": also between reviews, once the oldest unpushed commit is 4 hours old or 15 are waiting.
 - Push when the skill says: the completion candidate before its completion review starts, a reconciliation's repair before its reconciliation, and the stamp commit.
 - Never rebase a commit a review has seen: its SHA is the review's evidence. Bring `main` in with a merge instead, and rerun the section's gates on the merge before it is pushed: `git fetch -q origin && git merge -q --no-edit --no-overwrite-ignore origin/main`, the gates, then `git push origin HEAD:main`. Never force-push.

@@ -133,6 +133,11 @@
       "python3",
       "tools/sdk_ready.py",
       "limits"
+    ],
+    "site-kit": [
+      "python3",
+      "tools/sdk_ready.py",
+      "site-kit"
     ]
   }
 }
