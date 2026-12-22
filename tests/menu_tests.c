@@ -661,11 +661,12 @@ static int solve(void) {
 }
 
 static int replaced(void) {
+    int proofs = 0;
     static const int chosen[] = {0,1,2,4,5};
-    for (int start = 0; start < 4; start++) for (int i = 0; i < 5; i++) for (int shape = 0; shape < 2; shape++) {
-        int level = start == 3 ? CUSTOM : start;
+    for (int start = 0; start < 4; start++) for (int i = 0; i < 5; i++) for (int from = 0; from < 2; from++) {
+        int level = start == 3 ? CUSTOM : start, shape = from;
         Level size = level == CUSTOM ? board_custom(12,9,20) : board_level((Difficulty)level);
-        bool practice = shape && start != 3;
+        bool practice = from && start != 3;
         CHECK(!deal(size,level,(Shape)shape,practice,(start+i)%2 ? AT_PLAYING : i%4 ? AT_CLEARED : AT_LOST));
         v->flag_mode = true;
         Settings settings = g->settings;
@@ -696,18 +697,20 @@ static int replaced(void) {
         CHECK(game_decode(&twin,disk,length) == SAVE_OK && twin.level == level && twin.board.shape == (Shape)shape);
         CHECK(twin.board.width == size.width && twin.board.count == b->count && twin.board.state == READY);
         v->flag_mode = false;
+        v->seed = (uint32_t)(1+start*10+i*2+from);
         int first = b->count/2+size.width/2;
         im_rect r = tile_box(v,first,IM_ONE,0);
         tap(MOUSE,(r.left+r.right)/2,(r.top+r.bottom)/2);
-        if (v->offer.owner) continue; /* a custom size that needs its offer, §17 */
-        CHECK(b->state == PLAYING || b->state == CLEARED);
+        /* Every size here can be proved, so none may end in the offer of §17. */
+        CASE(!v->offer.owner && (b->state == PLAYING || b->state == CLEARED),start,i,from,v->offer.owner != NULL);
         int mines = 0, near[8], n = neighbours((Shape)shape,size.width,b->count,first,near);
         for (int j = 0; j < b->count; j++) mines += g->cells[j].mine;
         CHECK(mines == size.mines && g->cells[first].open && !g->cells[first].mine);
         for (int j = 0; j < n; j++) CHECK(!g->cells[near[j]].mine);
         CHECK(!solve());
-        if (chosen[i] >= CUSTOM) break; /* the shape was the choice, not a start */
+        proofs++;
     }
+    CHECK(proofs == 4*5*2);
     return 0;
 }
 
