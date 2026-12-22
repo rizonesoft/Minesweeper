@@ -1,4 +1,5 @@
 #include "board_view.h"
+#include "motion.h"
 #include "play.h"
 #include "layer.h"
 #include "path.h"
@@ -44,19 +45,17 @@ int tile_hit(const View *v, int x, int y) {
     return cx < tile.right && cy < tile.bottom ? i : -1;
 }
 
-Tile board_tile(const View *v, int i) {
+Tile tile_look(Face face, int number) {
     static const Colour colours[] = {MS_TextFillColorPrimary,MS_one,MS_two,MS_three,MS_four,
                                      MS_flag,MS_cyan,MS_TextFillColorPrimary,MS_TextFillColorSecondary};
     static const char *const digits[] = {"Empty","1","2","3","4","5","6","7","8"};
-    const Board *b = &v->game.board;
-    if (b->paused) return (Tile){0};
-    Tile t = {.face=board_face(b,i),.ink=colours[0],.fill=MS_t1,.name="Covered"};
-    switch (t.face) {
+    Tile t = {.face=face,.ink=colours[0],.fill=MS_t1,.name="Covered",.share=MOVED};
+    switch (face) {
     case DIGIT:
-        t.number = b->cells[i].number;
-        t.name = digits[t.number];
-        if (t.number) t.text = t.name;
-        t.ink = colours[t.number];
+        t.number = number;
+        t.name = digits[number];
+        if (number) t.text = t.name;
+        t.ink = colours[number];
         t.fill = MS_open;
         break;
     case FLAGGED: t.name = "Flag"; t.ink = MS_boardFlag; break;
@@ -66,16 +65,29 @@ Tile board_tile(const View *v, int i) {
     case WRONG: t.name = "Wrong flag"; t.ink = MS_three; break;
     case COVERED: break;
     }
-    t.hint = v->tile_hint[i];
-    t.focused = v->keyboard && v->focus == GRID && i == v->tile_focus;
-    t.hover = t.fill == MS_t1 && i == v->tile_hover && !b->paused && b->state <= PLAYING;
-    t.pressed = t.fill == MS_t1 && !b->paused && b->state <= PLAYING && play_pressed(v,i);
+    return t;
+}
+
+Tile tile_state(const View *v, Tile t) {
+    t.hover = t.hover && t.fill == MS_t1;
+    t.pressed = t.pressed && t.fill == MS_t1;
     if (t.pressed) {
         t.fill = MS_open;
         t.hint = TILE_NONE;
     }
-    if (t.hint == TILE_TARGET && b->shape == HEXAGON && v->style.palette.theme == IM_CONTRAST) t.ink = MS_hitText;
+    if (t.hint == TILE_TARGET && v->game.board.shape == HEXAGON && v->style.palette.theme == IM_CONTRAST) t.ink = MS_hitText;
     return t;
+}
+
+Tile board_tile(const View *v, int i) {
+    const Board *b = &v->game.board;
+    if (b->paused) return (Tile){0};
+    Tile t = tile_look(board_face(b,i),b->cells[i].number);
+    t.hint = v->tile_hint[i];
+    t.focused = v->keyboard && v->focus == GRID && i == v->tile_focus;
+    t.hover = i == v->tile_hover && b->state <= PLAYING;
+    t.pressed = b->state <= PLAYING && play_pressed(v,i);
+    return tile_state(v,t);
 }
 
 static im_radii rounded(im_fixed radius) {
@@ -257,6 +269,7 @@ static bool paint_tile(View *v, im_surface *s, Tile t, im_rect r) {
 struct BoardCache {
     int width, height, title, columns, rows;
     bool active, backdrop, transparency;
+    bool faded; /* pairs were laid on it, edges that touch can be off */
     Shape shape;
     im_fixed scale;
     uint32_t colours[MS_COUNT];
@@ -264,9 +277,24 @@ struct BoardCache {
     uint32_t pixels[];
 };
 
+/* Both pictures of a square that is on its way, painted once on the bare
+   ground, and which pixels are the square's own. */
+struct Fade {
+    Tile now;
+    int left, top, width, height;
+    uint8_t *own;
+    uint32_t pixels[]; /* the one before, then the new one */
+};
+
+static void fade_free(View *v, int index) {
+    im_free(v->motion.fading[index]);
+    v->motion.fading[index] = NULL;
+}
+
 void square_release(View *v) {
     im_free(v->cache);
     v->cache = NULL;
+    for (int i = 0; i < CAPACITY; i++) fade_free(v,i);
 }
 
 static bool matches(const View *v, const im_surface *s, int title, bool active) {
@@ -280,18 +308,120 @@ static bool matches(const View *v, const im_surface *s, int title, bool active) 
     return true;
 }
 
-static bool same(Tile a, Tile b) {
+static bool look_same(Tile a, Tile b) {
     return a.hint == b.hint && a.face == b.face && a.number == b.number && a.hover == b.hover &&
-           a.pressed == b.pressed && a.focused == b.focused;
+           a.pressed == b.pressed && a.focused == b.focused && a.from == b.from;
+}
+static bool same(Tile a, Tile b) { return look_same(a,b) && a.share == b.share; }
+
+/* What a square shows now. Until its turn that is all of the one before. */
+static Tile shown(const View *v, int index) {
+    int share = motion_share(v,index);
+    if (!share) return motion_before(v,index);
+    Tile t = board_tile(v,index);
+    t.share = share;
+    if (share < MOVED) t.from = 2*v->motion.was[index]+motion_before(v,index).hover+1;
+    return t;
+}
+
+static void copy(uint32_t *to, int to_stride, const uint32_t *from, int from_stride, int width, int height) {
+    for (int y = 0; y < height; y++) memcpy(to+y*to_stride,from+y*from_stride,(size_t)width*sizeof *to);
+}
+
+typedef enum { FADES, NO_ROOM, NOT_PAINTED } Fading;
+
+static Fading fade_make(View *v, im_surface *s, int index, Tile now, im_rect r, uint32_t *out) {
+    /* An edge can lie half outside of the box. */
+    int left = (r.left-s->scale)/IM_ONE, top = (r.top-s->scale)/IM_ONE;
+    int right = (r.right+s->scale+IM_ONE-1)/IM_ONE, bottom = (r.bottom+s->scale+IM_ONE-1)/IM_ONE;
+    if (left < 0) left = 0;
+    if (top < 0) top = 0;
+    if (right > s->width) right = s->width;
+    if (bottom > s->height) bottom = s->height;
+    if (left >= right || top >= bottom) return FADES;
+    int width = right-left, height = bottom-top, size = width*height;
+    struct Fade *f = im_alloc(sizeof *f+(size_t)size*(3*sizeof(uint32_t)+1));
+    if (!f) return NO_ROOM;
+    uint32_t *before = f->pixels, *after = before+size, *ground = after+size, *live = out+top*s->stride+left;
+    f->now = now;
+    f->left = left;
+    f->top = top;
+    f->width = width;
+    f->height = height;
+    f->own = (uint8_t *)(ground+size);
+    v->motion.fading[index] = f;
+    copy(ground,width,live,s->stride,width,height);
+    bool ok = paint_tile(v,s,motion_before(v,index),r);
+    copy(before,width,live,s->stride,width,height);
+    copy(live,s->stride,ground,width,width,height);
+    ok = ok && paint_tile(v,s,now,r);
+    copy(after,width,live,s->stride,width,height);
+    copy(live,s->stride,ground,width,width,height);
+    for (int i = 0; i < size; i++) f->own[i] = before[i] != ground[i] || after[i] != ground[i];
+    return ok ? FADES : NOT_PAINTED;
+}
+
+/* All of it but the lines from `start` to `end`. */
+static void fade_draw(const struct Fade *f, int share, uint32_t *to, int stride, int start, int end) {
+    int size = f->width*f->height;
+    uint32_t part = (uint32_t)share, rest = MOVED-part;
+    for (int i = 0; i < size; i++) {
+        int y = f->top+i/f->width;
+        if (!f->own[i] || (y >= start && y < end)) continue;
+        uint32_t a = f->pixels[i], b = f->pixels[size+i];
+        /* Two channels at a time, each with eight bits to spare. */
+        const uint32_t two = UINT32_MAX/257, half = 1u<<23 | 1u<<7;
+        uint32_t low = ((a & two)*rest+(b & two)*part+half)>>8 & two;
+        uint32_t high = (a>>8 & two)*rest+(b>>8 & two)*part+half;
+        to[y*stride+f->left+i%f->width] = low | (high & ~two);
+    }
+}
+
+/* A pair stays good to the last frame, which shows nothing of the one before. */
+static bool pair_fits(const View *v, int index, Tile now) {
+    const struct Fade *f = v->motion.fading[index];
+    if (now.share == MOVED && f) now.from = f->now.from;
+    return f && look_same(f->now,now);
+}
+
+/* The turn has come, and what lies there is the square as it was before. */
+static bool begins(const View *v, int index) {
+    return motion_moves(v,index) && motion_share(v,index) && same(v->cache->tiles[index],motion_before(v,index));
+}
+
+/* The pixels that the hexagon has now are all among those of its pair. */
+static bool goes_on(const View *v, int index, Tile now) {
+    Tile last = v->cache->tiles[index];
+    if (!v->motion.fading[index]) return false;
+    if (now.share == MOVED) now.from = last.from;
+    return (last.from && look_same(last,now)) || begins(v,index);
+}
+
+/* Paint the pairs that this frame needs, while nothing lies on the ground. */
+static Fading fades_make(View *v, im_surface *s, int title, bool reuse, uint32_t *out) {
+    for (int i = 0; i < v->game.board.count; i++) {
+        Tile t = shown(v,i);
+        if (reuse && pair_fits(v,i,t)) continue;
+        fade_free(v,i);
+        if (t.share == MOVED && !(v->game.board.shape == HEXAGON && reuse && begins(v,i))) continue;
+        Fading result = fade_make(v,s,i,t,tile_box(v,i,s->scale,title),out);
+        if (result != FADES) return result;
+    }
+    return FADES;
 }
 
 /* Staggered tiles share scanlines. Paint every path touching a changed
    band on fresh background, then restore the other lines from the prior
-   frame. Include the outer half of the two-DIP keyboard stroke. */
+   frame. Include the outer half of the two-DIP keyboard stroke. A fade
+   changes only the pixels of its own hexagon, so it needs no band. */
 static bool draw_hexagons(View *v, im_surface *s, int title, bool reuse, uint32_t *out) {
     int count = v->game.board.count;
     struct BoardCache *cache = v->retain ? v->cache : NULL;
     int first = s->height, last = 0, start = s->height, end = 0;
+    /* Edges stand out half their width, so those of two neighbours can share
+       a pixel. After the motion both are painted again. */
+    bool mend = cache && cache->faded && !v->motion.length;
+    bool edges = v->style.palette.theme == IM_CONTRAST;
     for (int i = 0; i < count; i++) {
         im_rect r = tile_box(v,i,s->scale,title);
         int top = (r.top-s->scale)/IM_ONE;
@@ -301,31 +431,47 @@ static bool draw_hexagons(View *v, im_surface *s, int title, bool reuse, uint32_
         if (top >= bottom) continue;
         if (top < first) first = top;
         if (bottom > last) last = bottom;
-        Tile t = board_tile(v,i);
-        if (reuse && same(cache->tiles[i],t)) continue;
+        Tile t = shown(v,i);
+        bool touching = mend && (edges || t.focused);
+        if (reuse && !touching && same(cache->tiles[i],t)) continue;
+        bool on = reuse && !touching && goes_on(v,i,t);
         if (cache) cache->tiles[i] = t;
+        if (on) continue;
         if (top < start) start = top;
         if (bottom > end) end = bottom;
     }
     for (int i = 0; start < end && i < count; i++) {
         im_rect r = tile_box(v,i,s->scale,title);
         if (r.bottom+s->scale <= PX(start) || r.top-s->scale >= PX(end) ||
-            r.right+s->scale <= 0 || r.left-s->scale >= PX(s->width)) continue;
-        if (!paint_tile(v,s,board_tile(v,i),r)) { square_release(v); return false; }
+            r.right+s->scale <= 0 || r.left-s->scale >= PX(s->width) || (v->motion.fading[i] && !mend)) continue;
+        if (!paint_tile(v,s,shown(v,i),r)) return false;
         v->tile_draws++;
     }
+    if (mend) cache->faded = false;
     if (cache) for (int y = first; y < last; y++) {
         uint32_t *saved = cache->pixels+y*s->width;
         uint32_t *live = out+y*s->stride;
         if (y >= start && y < end) memcpy(saved,live,s->width*sizeof *live);
         else memcpy(live,saved,s->width*sizeof *live);
     }
+    for (int i = 0; i < count; i++) {
+        struct Fade *f = v->motion.fading[i];
+        if (!f) continue;
+        int share = shown(v,i).share;
+        fade_draw(f,share,out,s->stride,mend ? start : 0,mend ? end : 0);
+        if (cache) {
+            fade_draw(f,share,cache->pixels,s->width,mend ? start : 0,mend ? end : 0);
+            cache->faded = !mend;
+        }
+        if (share == MOVED) fade_free(v,i);
+        v->tile_draws++;
+    }
     return true;
 }
 
-bool board_draw(View *v, im_surface *s, int title, bool active) {
+static Fading draw_board(View *v, im_surface *s, int title, bool active) {
     const Board *b = &v->game.board;
-    if (b->count < 1 || b->count > CAPACITY || b->width < 1 || b->count%b->width) return false;
+    if (b->count < 1 || b->count > CAPACITY || b->width < 1 || b->count%b->width) return NOT_PAINTED;
     v->tile_draws = 0;
     bool reuse = v->retain && matches(v,s,title,active);
     if (v->retain && !reuse) {
@@ -342,13 +488,16 @@ bool board_draw(View *v, im_surface *s, int title, bool active) {
             c->shape = b->shape;
             c->width = s->width; c->height = s->height; c->scale = s->scale;
             c->title = title; c->columns = b->width; c->rows = b->count/b->width;
+            c->faded = false;
             c->active = active; c->backdrop = !!s->layers; c->transparency = v->style.transparency;
             for (int i = 0; i < MS_COUNT; i++) c->colours[i] = v->style.colour[i];
         }
     }
     size_t offset = 0;
     uint32_t *out = s->layers ? s->layers->frames[0].pixels : s->pixels;
-    if (b->shape == HEXAGON) return draw_hexagons(v,s,title,reuse,out);
+    Fading fades = fades_make(v,s,title,reuse,out);
+    if (fades != FADES) return fades;
+    if (b->shape == HEXAGON) return draw_hexagons(v,s,title,reuse,out) ? FADES : NOT_PAINTED;
     for (int i = 0; i < b->count; i++) {
         im_rect r = tile_box(v,i,s->scale,title);
         int left = r.left/IM_ONE, top = r.top/IM_ONE;
@@ -358,10 +507,13 @@ bool board_draw(View *v, im_surface *s, int title, bool active) {
         if (right > s->width) right = s->width;
         if (bottom > s->height) bottom = s->height;
         if (top >= bottom || left >= right) continue;
-        Tile tile = board_tile(v,i);
+        Tile tile = shown(v,i);
         bool unchanged = reuse && same(v->cache->tiles[i],tile);
         if (!unchanged) {
-            if (!paint_tile(v,s,tile,r)) { square_release(v); return false; }
+            struct Fade *f = v->motion.fading[i];
+            if (f) fade_draw(f,tile.share,out,s->stride,0,0);
+            else if (!paint_tile(v,s,tile,r)) return NOT_PAINTED;
+            if (tile.share == MOVED) fade_free(v,i);
             v->tile_draws++;
         }
         if (!v->retain || !v->cache) continue;
@@ -375,5 +527,17 @@ bool board_draw(View *v, im_surface *s, int title, bool active) {
             else memcpy(saved,live,bytes);
         }
     }
-    return true;
+    return FADES;
+}
+
+bool board_draw(View *v, im_surface *s, int title, bool active) {
+    Fading result = draw_board(v,s,title,active);
+    if (result == NO_ROOM) {
+        /* The ground is still bare, and the board as it is needs no more. */
+        square_release(v);
+        motion_end(v);
+        result = draw_board(v,s,title,active);
+    }
+    if (result != FADES) square_release(v);
+    return result == FADES;
 }

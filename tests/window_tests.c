@@ -1,4 +1,7 @@
 #include "board_view.h"
+#include "play.h"
+#include "fixture.h"
+#include <impossible/appearance.h>
 #include <impossible/text.h>
 #include <impossible/thread.h>
 
@@ -371,6 +374,86 @@ static int caption(void) {
     return 0;
 }
 
+/* A game that is lost in a real window, with its frames and its clock. */
+static struct { bool played, still, bad; uint64_t at; int between; uint32_t last, rest; } wave;
+
+static void wave_tick(im_window *window) {
+    if (!wave.played) {
+        /* Between two frames, as input comes. */
+        wave.played = true;
+        im_rect r = tile_box(&v,0,v.scale,v.caption_live ? 0 : 32);
+        im_event e = {.kind=IM_POINTER_DOWN,.mouse_button=IM_MOUSE_BUTTON_PRIMARY,.mouse_buttons=IM_MOUSE_BUTTON_MASK_PRIMARY,
+                      .x=(r.left+r.right)/2/IM_ONE,.y=(r.top+r.bottom)/2/IM_ONE};
+        window->event(window,&e);
+        e.kind = IM_POINTER_UP;
+        e.mouse_buttons = 0;
+        window->event(window,&e);
+        window->event(window,&(im_event){.kind=IM_POINTER_LEAVE});
+        wave.at = v.now;
+        wave.bad = v.game.board.state != LOST;
+        if (wave.bad) {
+            im_window_close(window);
+            return;
+        }
+    }
+    view_tick(window);
+}
+
+static void wave_paint(im_window *window, im_canvas *canvas) {
+    view_paint(window,canvas);
+    if (!wave.played) {
+        if (!im_window_request_frame(window,40)) im_window_close(window);
+        return;
+    }
+    im_rect top = tile_box(&v,0,v.scale,v.caption_live ? 0 : 32);
+    im_rect end = tile_box(&v,v.game.board.count-1,v.scale,v.caption_live ? 0 : 32);
+    uint32_t sum = 2166136261u;
+    for (int y = top.top/IM_ONE; y < end.bottom/IM_ONE && y < canvas->height; y++)
+        for (int x = top.left/IM_ONE; x < end.right/IM_ONE; x++) sum = (sum^canvas->pixels[y*canvas->width+x])*16777619u;
+    if (v.motion.length) {
+        /* A frame of the way, asked for by the program alone. */
+        if (v.now > wave.at && sum != wave.last) wave.between++;
+        wave.last = sum;
+    } else if (v.now-wave.at < 1000) {
+        if (wave.still && wave.rest && wave.rest != sum) wave.bad = true;
+        wave.rest = sum;
+        if (!im_window_request_frame(window,1000)) wave.bad = true;
+    } else {
+        if (wave.rest != sum) wave.bad = true;
+        im_window_close(window);
+    }
+}
+
+static int moving(void) {
+    im_window window;
+    uint32_t rest[2];
+    for (int still = 0; still < 2; still++) {
+        memset(&wave,0,sizeof wave);
+        memset(&v,0,sizeof v);
+        CHECK(view_init(&v,&window,EASY,SQUARE,false));
+        im_appearance system;
+        im_appearance_read_window(&window,&system);
+        if (system.reduced_animation) im_print("Windows' own animations are off: no motion is right\n");
+        uint8_t map[100] = {0};
+        for (int i = 0; i < 14; i++) map[i*7] = 1;
+        CHECK(v.game.board.count == 100 && fixture_start(&v.game,board_level(EASY),EASY,SQUARE,false,map,100));
+        v.now = (uint64_t)v.clock_ns()/1000000;
+        CHECK(game_move(&v.game,1,OPEN,v.now));
+        v.game.settings.animations = !still;
+        wave.still = still;
+        view_layout(&v);
+        window.paint = wave_paint;
+        window.tick = wave_tick;
+        CHECK(im_window_run(&window,false));
+        CHECK(!wave.bad && wave.rest && !v.failed);
+        CHECK(still || system.reduced_animation ? !wave.between : wave.between >= 2);
+        rest[still] = wave.rest;
+        square_release(&v);
+    }
+    CHECK(rest[0] == rest[1]);
+    return 0;
+}
+
 int im_main(void) {
     CHECK(!caption());
     im_window window;
@@ -456,5 +539,6 @@ int im_main(void) {
     square_release(&v);
     CHECK(!activation());
     square_release(&v);
+    CHECK(!moving());
     return 0;
 }

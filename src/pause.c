@@ -1,4 +1,5 @@
 #include "board_view.h"
+#include "motion.h"
 #include "play.h"
 
 bool pause_event(View *v, const im_event *event) {
@@ -10,6 +11,7 @@ bool pause_event(View *v, const im_event *event) {
         overlay_close(v);
         v->tap = 0;
         play_cancel(v);
+        motion_end(v);
         v->held = v->hover = NO_CONTROL;
         v->tile_held = v->tile_hover = -1;
         memset(v->key_down,0,sizeof v->key_down);
@@ -22,6 +24,7 @@ bool view_pause(View *v, bool pause) {
     if (!board_pause(&v->game.board,pause,v->now)) return false;
     overlay_close(v); /* first, since it gives the focus back */
     play_cancel(v);
+    motion_end(v);
     v->hover = v->held = NO_CONTROL;
     v->tile_hover = v->tile_held = -1;
     v->focus = pause ? RESUME : GRID;

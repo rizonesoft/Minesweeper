@@ -1,4 +1,5 @@
 #include "board_view.h"
+#include "motion.h"
 #include "play.h"
 #include <impossible/thread.h>
 
@@ -37,6 +38,7 @@ static void begin(View *v, Setup s) {
     game_decline(&v->offer);
     play_cancel(v);
     square_release(v);
+    motion_end(v);
     v->held = v->hover = NO_CONTROL;
     v->tile_held = v->tile_hover = -1;
     hint_close(v);
@@ -117,6 +119,7 @@ static void act(View *v, Control control, int tile, Move move) {
         v->now = (uint64_t)v->clock_ns()/1000000;
         if (g->board.state == PLAYING) g->board.resumed = v->now;
     } else if (!game_move(g,tile,move,v->now)) return;
+    motion_play(v,&(int16_t){(int16_t)tile},1);
     game_decline(&v->offer);
     hint_close(v);
 }

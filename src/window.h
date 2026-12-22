@@ -41,6 +41,15 @@ typedef struct {
 /* What the open dialog is. */
 typedef enum { ASKING, STATISTICS, RULES, FORGETTING, SETTINGS } DialogKind;
 
+/* Squares on their way from one picture to the next. */
+typedef struct {
+    uint64_t start;
+    uint32_t length, fade; /* milliseconds, no length without a motion */
+    uint16_t turn[960]; /* when each begins */
+    uint8_t seen[960], was[960];
+    struct Fade *fading[960]; /* the painted pair of a square on its way */
+} Motion;
+
 /* The input on the cards of the settings. Without a focus of their own the
    dialog's button has it. */
 typedef struct {
@@ -84,6 +93,7 @@ typedef struct {
     im_fixed board_width, board_height;
     struct BoardCache *cache;
     uint8_t tile_hint[960];
+    Motion motion;
     int tile_hover, tile_held, tile_focus, tile_draws;
     bool retain;
     Control focus, hover, held, pressed, last_down;

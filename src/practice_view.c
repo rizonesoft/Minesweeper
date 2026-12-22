@@ -1,4 +1,5 @@
 #include "board_view.h"
+#include "motion.h"
 #include "play.h"
 
 static void mark(View *v) {
@@ -81,6 +82,15 @@ void hint_act(View *v, Control control) {
         view_layout(v);
         return;
     }
-    if (control == DO_HINT && !practice_apply(&v->game,&v->practice,&v->hint,v->now)) hint_full(v);
-    else hint_close(v);
+    if (control == DO_HINT) {
+        int16_t target[LIMIT]; /* the hint forgets them */
+        int targets = v->hint.targets;
+        memcpy(target,v->hint.target,(size_t)targets*sizeof *target);
+        if (!practice_apply(&v->game,&v->practice,&v->hint,v->now)) {
+            hint_full(v);
+            return;
+        }
+        motion_play(v,target,targets);
+    }
+    hint_close(v);
 }

@@ -24,8 +24,14 @@ typedef struct {
     Colour ink, fill;
     const char *name, *text;
     bool focused, hover, pressed;
+    int share; /* of this picture, the rest is the one before */
+    int from; /* tells the one before from others, 0 when none shows */
 } Tile;
 
+/* A face alone, and what its marks and the pointer make of it. */
+Tile tile_look(Face face, int number);
+Tile tile_state(const View *v, Tile t);
+Tile motion_before(const View *v, int index);
 Tile board_tile(const View *v, int index);
 im_rect tile_box(const View *v, int index, im_fixed scale, int title);
 int tile_hit(const View *v, int x, int y);

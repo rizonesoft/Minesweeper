@@ -1,3 +1,4 @@
+#include "motion.h"
 #include "board_view.h"
 #include "play.h"
 #include <impossible/thread.h>
@@ -605,6 +606,9 @@ bool view_event(im_window *window, const im_event *event) {
         input.y -= (v->caption_height*v->scale+IM_ONE/2)/IM_ONE;
     if (v->scroll && !v->menu.open && !v->dialog.owner && input.y >= 0 && input.y < 32767)
         input.y += (v->scroll*v->scale+IM_ONE/2)/IM_ONE;
+    if (input.kind == IM_KEY_DOWN || input.kind == IM_POINTER_DOWN || input.kind == IM_TOUCH_DOWN || input.kind == IM_POINTER_WHEEL)
+        motion_end(v);
+    motion_watch(v);
     bool handled = dispatch(window,&input);
     theme_apply(window,v);
     int least = g->practice ? 400 : 360;
@@ -654,6 +658,8 @@ void view_paint(im_window *window, im_canvas *canvas) {
         uint32_t hold = v->hold_due > v->now ? (uint32_t)(v->hold_due-v->now) : 1;
         if (!delay || hold < delay) delay = hold;
     }
+    uint32_t motion = motion_next(v,v->game.settings.animations && !system.reduced_animation);
+    if (motion && (!delay || motion < delay)) delay = motion;
     if (v->resize_due) {
         uint32_t resize = v->resize_due > v->now ? (uint32_t)(v->resize_due-v->now) : 1;
         if (!delay || resize < delay) delay = resize;

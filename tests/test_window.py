@@ -65,7 +65,7 @@ class Window(unittest.TestCase):
         windows_runner().run([exe], check=True, timeout=timeout)
 
     def test_shell(self):
-        self.native("window-tests.exe", 30)
+        self.native("window-tests.exe", 60)
 
     def test_session(self):
         self.native("session-tests.exe", 60)
@@ -81,6 +81,9 @@ class Window(unittest.TestCase):
 
     def test_settings(self):
         self.native("settings-tests.exe", 600)
+
+    def test_motion(self):
+        self.native("motion-tests.exe", 900)
 
     def test_play(self):
         self.native("play-tests.exe", 120)
@@ -339,6 +342,7 @@ class Window(unittest.TestCase):
         self.practise(launch, measure, target, user)
         self.read(launch, target)
         self.turn(launch, target, user)
+        self.move(launch, target, user)
 
     def practise(self, launch, measure, target, user):
         """Practice on the narrowest board: its width, its message and what a relaunch keeps."""
@@ -562,6 +566,57 @@ class Window(unittest.TestCase):
         with launch() as game:
             self.assertEqual(look(game), (False, True))
             self.assertEqual((settings(), kept()), ((2, 1, 1, 0, 1), playing))
+
+    def move(self, launch, target, user):
+        """The same move with Animations on and off: the same game, and the same board at rest."""
+        import ctypes as ct
+        from ctypes import wintypes as w
+        import struct
+        import time
+        import zlib
+
+        gdi = ct.WinDLL("gdi32")
+        gdi.GetPixel.restype = w.DWORD
+        user.GetDC.restype = w.HDC
+
+        def board(game):
+            game.paint()
+            scale = user.GetDpiForWindow(game.window)/96
+            wide, high = game.size()
+            dc = w.HDC(user.GetDC(game.window))
+            try:
+                found = [gdi.GetPixel(dc, round(x*scale), round(y*scale))
+                         for y in range(134, min(134 + 396, int(high)), 6) for x in range(8, int(wide) - 8, 6)]
+            finally:
+                user.ReleaseDC(game.window, dc)
+            self.assertNotIn(0xffffffff, found)
+            return found
+
+        def game_of(data):
+            """The board, the number of moves and the squares: all that has no time in it."""
+            count, moves = data[8]*data[9], struct.unpack_from("<H", data, 250)[0]
+            cells = 252 + count + 10*moves
+            return bytes(data[4:13] + data[250:252] + data[cells:cells + count])
+
+        start = bytearray(target.read_bytes())
+        self.assertEqual((start[12], start[17]), (1, 1))
+        seen = []
+        for on in (1, 0):
+            start[17] = on
+            struct.pack_into("<I", start, len(start) - 4, zlib.crc32(start[:-4]))
+            target.write_bytes(start)
+            with launch() as game:
+                game.key(13)  # Resume has the focus
+                before = board(game)
+                game.key(35)
+                game.key(13)
+                time.sleep(1)
+                after = board(game)
+                self.assertNotEqual(game_of(target.read_bytes()), game_of(start))
+                self.assertNotEqual(before, after)
+                seen.append((after, game_of(target.read_bytes())))
+        self.assertEqual(seen[0][1], seen[1][1])
+        self.assertEqual(seen[0][0], seen[1][0])
 
     def exercise(self, build, folder):
         import ctypes as ct
