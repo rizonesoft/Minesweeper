@@ -980,7 +980,17 @@ Short, quiet and our own. Off until they are wanted.
 
 ## 23. Motion
 
+**Integration:** The board changes at once and only its picture follows, so rules, clock, save, result message and a later screen reader never wait for a motion.
+
 The wave of opening squares, and nothing that makes one wait.
+
+**Corrected 2026-12-22:** The section left open what a fade shows, where a wave begins, how fast it goes, which input ends it, and what happens on a pause, a new board, a resize or a change of theme. "Any input" in the contract is a key, a button, a finger or the wheel going down. A pointer that only moves, and the release of a press, end nothing, or the hand that opened a square would end each wave.
+
+**What moves:** After a move that opens squares, whether by a press, a key, a number with its flags set or a hint in practice, each square that changed fades from its picture before to its picture after. The wave starts at the square that was played and reaches a square by the distance between the middles, 18 ms for the width of a square, or faster where the farthest would come later than 150 ms. A fade lasts 100 ms, so the last ends within 250 ms after the board changed. A move that ends the game has one motion for all that changed, squares, mines, wrong flags and the flags of a win: 60 ms for the width of a square, the farthest at 400 ms, a fade of 200 ms, within 600 ms. Before its turn a square looks as it did before the move, and after its fade as it does without motion.
+
+**What does not move:** A mark set by the player, Undo, a new board, a start of the program, a pause and its end, menus and dialogs. Message, counters and the size of the window change at once.
+
+**What ends it:** A press of a key, a button or a finger and the wheel, before they act; a pause, a minimised window, a locked session, a new board and Undo; Animations turned off, or Windows' own turned off. The next frame then is the last one. Resize, scale, theme and a lost focus change the picture and leave the time as it is.
 
 **Phase:** 2
 **Needs:** display-session
@@ -989,20 +999,26 @@ The wave of opening squares, and nothing that makes one wait.
 **Job:** see what a move did.
 **Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
 **Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
-**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+**Threat model:** Windows 11 on x64 through the pinned SDK, built on Windows and WSL; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order and between any two frames; frames that come late, twice or not at all, and a clock that stands or jumps ahead; theme, contrast, scale, size, focus and Windows' animation setting change at any moment. Nothing is written or read from outside by this section.
 
 **Build order:**
 
-1. Write `src/motion.c`. Done when: a wave runs outward.
-2. Turn it off. Done when: the last frame is the same.
+1. Write `src/motion.c`: what each square looked like, when its turn comes, and how far its fade is at a time. Done when: a wave runs outward.
+2. Draw it in `src/board_view.c`. Done when: the last frame is the one without motion.
+3. End it by input, pause and the two settings. Done when: no frame lies between two states with either off.
 
-- [ ] Open squares in a wave from the first one in `src/motion.c`. Done when: it ends within 250 ms for any number and the last frame equals the one without motion. Cheaper substitute: one after another.
-- [ ] Show mines in a wave after a loss and flags after a win. Done when: each ends within 600 ms and any input ends it at once. Cheaper substitute: a pause.
-- [ ] Never hold back input. Done when: a move during the wave counts at once. Cheaper substitute: waiting.
-- [ ] Follow the setting and Windows' own. Done when: with either off no frame lies between two states. Cheaper substitute: the setting only.
+- [ ] Open squares in a wave from the played one in `src/motion.c`, begun by `act` in `src/play.c` and by the move of a hint in `src/practice_view.c`. Done when: a test opens 1, some and most squares of Easy and Hard with both shapes by press, key, chord and hint, finds that a square's turn never comes before that of a nearer one, that the first comes at 0 and every fade has ended at 250 ms, and that no frame is asked for after that. Cheaper substitute: one after another.
+- [ ] Draw a square between two states in `src/board_view.c`. Done when: a test reads the pixels in light, dark and a contrast theme at 100, 150 and 300 percent on both shapes: before its turn a square equals the frame before the move, half way its middle lies between both, and from the end every pixel of the window equals the frame of a twin without motion, also with the focus ring on it. Cheaper substitute: comparing the last frame only.
+- [ ] Repaint only what moves. Done when: a test finds that a frame of a motion paints no square that neither changed nor, with hexagons, shares lines with one that did, and the time of a frame on Hard at 100 and 300 percent is measured with and without motion and written in the commit. Cheaper substitute: the whole board each time.
+- [ ] Show mines and wrong flags in a wave after a loss and the flags after a win. Done when: a test loses by a mine and by a wrong chord and wins by an opening, finds the hit mine first, every fade ended at 600 ms, and message, counters and window size of the first frame equal to those of the last. Cheaper substitute: a pause before the message.
+- [ ] Never hold back input. Done when: a test plays the next move at each 25 ms of a wave by mouse, touch, pen and key and finds the game equal to that of a twin that had no motion, the first wave ended in the next frame and the second begun; the wheel and a key without a meaning end it too; a pointer that moves and the release of the press that opened do not. Cheaper substitute: waiting.
+- [ ] End it with the board that it belongs to. Done when: a test pauses, minimises, locks, starts a new board, changes the size of the board and takes the move back at each 50 ms of a wave and finds the next frame equal to that of a twin without motion, and a save notice, a resize, a change of scale and of theme in between end in the same last frame. Cheaper substitute: letting it run on.
+- [ ] Follow the setting and Windows' own in `view_paint` of `src/window.c`. Done when: a test with each off, and with each turned off in the middle, finds no frame between two states and none asked for, and with both on a frame at least every 34 ms until the end. Cheaper substitute: the setting only.
+- [ ] Keep time by the clock. Done when: a test with one frame at the end, with two frames at one time, with a clock that jumps ahead by a minute and with frames of 100 ms finds the right last frame and no motion left. Cheaper substitute: counting frames.
+- [ ] Register `src/motion.c` and a test program `motion-tests` in `CMakeLists.txt` and `tests/test_window.py`, and see a wave in the built program. Done when: the suite runs the program's parts, and the native walk opens squares with Animations on and off and finds the same pixels of the board at rest. Cheaper substitute: the fakes alone.
 - [ ] Commit: `window: motion`
 
-**Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
+**Test checkpoint:** `python3 -m unittest tests.test_window` passes with `motion-tests.exe` and the native walk, `python3 tools/check_native.py --below-title "Playing" "Lost" "Cleared" "Hexagon tiles"` exits 0, and each part of `motion-tests` fails on a planted fault of what it checks.
 
 ## 24. Large boards, zoom and maximise
 
