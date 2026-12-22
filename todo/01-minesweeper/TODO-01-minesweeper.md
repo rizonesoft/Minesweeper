@@ -46,7 +46,7 @@ title: "TODO-01 -- Minesweeper"
 | 12 | §12 | Hexagon board | §11, §3 | [x] |
 | 13 | §13 | Playing by pointer, touch and keyboard | §11, §12 | [x] |
 | 14 | §14 | Result under the board | §13, §6 | [x] |
-| 15 | §15 | Level and More menus | §11 | [ ] |
+| 15 | §15 | Level and More menus | §11 | [x] |
 | 16 | §16 | Pause | §13 | [x] |
 | 17 | §17 | Custom board | §15, §4 | [ ] |
 | 18 | §18 | Practice in the window | §5, §15, §14 | [ ] |
@@ -625,9 +625,12 @@ Two menus hold all that is not the game itself.
 - [x] Replace the game only through `game_replace` in `src/play.c`. Done when: after each entry a test finds everything that "New game" above lists, and with a failed save each level, each shape and an open question's Start show the notice and keep the game until it is saved or given up. After each replacement, a new shape on a custom board included, a first opening by pointer gives the board the asked number of mines, none in or beside the opened square by that shape's neighbours, and a proof by the solver. Cheaper substitute: the menu's own reset, or a check of the empty board.
 - [x] Keep the chosen game through a failure in `src/session.c`. Done when: a full disk, an interrupted write and an end of the program during the first save after a choice each leave a file that opens as the whole old or the whole new game; after a save that succeeded, a program ended without a close opens the chosen game; and of two running copies that choose different games the file holds one of them whole while a busy one is told so and can retry. Cheaper substitute: only a normal close.
 - [x] Fit the window to the new board in `src/window.c`. Done when: a native test compares the client in DIPs with sizes worked out in the test from the contract's measures after Medium, Hard, Hexagon tiles and Easy, finds a maximised window still maximised after a change and at the new size once restored, and finds the first square in focus and the same size after a relaunch; and with a refused size every square inside the client is hit where it is drawn and the next restore asks for the size again. Cheaper substitute: comparing the program with itself.
-- [ ] Commit: `window: level and More menus`
+- [x] Commit: `window: level and More menus`
 
 **Test checkpoint:** `python3 tools/check_native.py "Difficulty menu" "More menu" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel. `menu-tests.exe` and the native window test pass through `tests/test_window.py`.
+
+> **Verified:** 2026-12-22 | §15 | 545ef163aeb070e0eba7452e09477907f537cf86
+> **Review:** `docs/reviews/d01-t01-s15.json`
 
 ## 16. Pause
 
