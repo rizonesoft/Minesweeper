@@ -703,28 +703,64 @@ static int again(bool closed) {
     return 0;
 }
 
+/* A copy of the running game that no file and no restart touches. */
+static void copy(Game *to) {
+    *to = *g;
+    to->board.cells = to->cells;
+}
+/* After a restart the game equals the copy, scores included, and so does
+   every Undo that is left, down to the first move. */
+static int unbroken(const Game *kept) {
+    twin = *kept;
+    twin.board.cells = twin.cells;
+    if (twin.board.paused) CHECK(board_pause(&twin.board,false,(uint64_t)ms)); /* a notice pauses, again() resumed */
+    CHECK(!memcmp(twin.scores,g->scores,sizeof twin.scores) && twin.entries == g->entries && !same());
+    CHECK(g->entries > 0);
+    while (g->entries) {
+        undo_key();
+        CHECK(game_undo(&twin,(uint64_t)ms) && twin.entries == g->entries);
+        CHECK(!memcmp(twin.scores,g->scores,sizeof twin.scores) && !same());
+    }
+    return 0;
+}
+
+/* A practice game of someone who has numbers to lose. */
+static int played_before(Shape shape) {
+    CHECK(!lesson(shape));
+    for (int k = 0; k < 2; k++) g->scores[k][ALL_LEVELS] = g->scores[k][MEDIUM] = (Score){5+k,3,2,2,71,300};
+    return 0;
+}
+
 static int restarted(void) {
+    static Game kept;
     for (int shape = 0; shape < 2; shape++) for (int closed = 0; closed < 2; closed++) for (int end = 0; end < 3; end++) {
-        CHECK(!lesson((Shape)shape));
+        CHECK(!played_before((Shape)shape));
         ms += 3000;
-        if (end == 0) {
-            snap(&shots[0]);
-            CHECK(!step(MOUSE));
-        } else if (end == 1) while (g->board.state == PLAYING) {
-            snap(&shots[0]);
-            CHECK(!step(MOUSE));
-        } else {
-            snap(&shots[0]);
+        if (end == 0) CHECK(!step(MOUSE));
+        else if (end == 1) while (g->board.state == PLAYING) CHECK(!step(MOUSE));
+        else {
             int mine = 0;
             while (!g->cells[mine].mine) mine++;
             touch_tile(MOUSE,mine);
         }
         snap(&shots[1]);
         if (!end) ask(MOUSE);
-        CHECK(!again(closed) && !back_at(&shots[1]));
+        copy(&kept);
+        CHECK(!again(closed) && !back_at(&shots[1]) && !unbroken(&kept));
+        /* Once more from the same moves, stopped after one Undo as well. */
+        CHECK(!played_before((Shape)shape));
+        CHECK(!step(MOUSE) && !step(MOUSE));
+        if (end == 1) while (g->board.state == PLAYING) CHECK(!step(MOUSE));
+        if (end == 2) {
+            int mine = 0;
+            while (!g->cells[mine].mine || g->cells[mine].mark == FLAG) mine++;
+            touch_tile(MOUSE,mine);
+        }
+        CHECK(!again(closed));
         undo_key();
-        CHECK(!back_at(&shots[0]));
-        CHECK(!again(closed) && !back_at(&shots[0]));
+        copy(&kept);
+        CHECK(!again(closed) && !unbroken(&kept));
+        CHECK(!played_before((Shape)shape));
         /* A move that could not be saved is in the file after a retry. */
         write_status = FILE_WRITE_ERROR;
         ask(MOUSE);
@@ -734,8 +770,8 @@ static int restarted(void) {
         write_status = FILE_SAVED;
         push(MOUSE,ACCEPT);
         CHECK(!v->notice && !v->unsaved);
-        snap(&shots[1]);
-        CHECK(!again(false) && !back_at(&shots[1]));
+        copy(&kept);
+        CHECK(!again(false) && !unbroken(&kept));
     }
     return 0;
 }
