@@ -216,6 +216,7 @@ bool dialog_event(View *v, const im_event *event) {
     }
     else im_content_dialog_input(d,&input,false);
     if (chosen) settings_choose(v,chosen);
+    if (v->dialog_kind == SETTINGS) settings_hover(v);
     int answer = v->dialog_answer;
     v->dialog_answer = 0;
     if (!answer) {
@@ -223,6 +224,7 @@ bool dialog_event(View *v, const im_event *event) {
         if ((event->kind == IM_POINTER_MOVE || event->kind == IM_TOUCH_MOVE) && hover == d->hover && offset == d->offset &&
             captured == d->captured && in.hover == v->inside.hover && in.held == v->inside.held && in.over == v->inside.over) return false;
         view_layout(v);
+        if (v->dialog_kind == SETTINGS && settings_hover(v)) view_layout(v);
         return true;
     }
     if (event->kind == IM_POINTER_UP || event->kind == IM_TOUCH_UP) v->chosen = *event;

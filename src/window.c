@@ -145,10 +145,12 @@ void view_layout(View *v) {
             im_fixed right = left+PX(16)+button+i*(button+PX(8));
             view_action_wide(v,actions[i],labels[i],right-button,y+PX(114),button);
         }
+        v->menu_first = v->count;
         return;
     }
     if (v->dialog.owner) {
         dialog_layout(v);
+        v->menu_first = v->count;
         if (v->menu.open) menu_layout(v);
         return;
     }
@@ -176,6 +178,7 @@ void view_layout(View *v) {
     view_text(v,b->paused ? "Paused" : states[b->state],PX(18),y+PX(10),20,13,600,MS_cyan);
     view_symbol(v,v->unsaved ? IM_ICON_WARNING : v->game.practice ? IM_ICON_LIGHTBULB : IM_ICON_STATUS_CIRCLE_CHECKMARK,
            foot->inset-PX(23),y+PX(25)/2,15,MS_cyan);
+    v->menu_first = v->count;
     if (v->menu.open && v->menu_button != THEME) menu_layout(v); /* that button is in the dialog above */
 }
 
@@ -210,8 +213,7 @@ void view_button_draw(const View *v, im_surface *s, im_rect r, im_radii radii, i
 
 static bool draw_controls(View *v, im_surface s, int title, bool active) {
     im_fixed scale = s.scale;
-    int count = v->menu.open ? v->menu_first : v->count;
-    for (int i = 0; i < count; i++) {
+    for (int i = 0; i < v->menu_first; i++) {
         Element *e = &v->items[i];
         if (v->dialog.owner && i == v->text_first) {
             if (!reading_draw(v,&s,title)) return false;
@@ -644,7 +646,7 @@ void view_paint(im_window *window, im_canvas *canvas) {
     im_appearance_read_window(window,&system);
     style_update(&v->style,&system,(ThemeChoice)v->game.settings.theme);
     Board *b = &v->game.board;
-    bool timing = b->state == PLAYING && !b->paused && board_seconds(b,v->now) < 999;
+    bool timing = v->game.settings.timer && b->state == PLAYING && !b->paused && board_seconds(b,v->now) < 999;
     uint32_t delay = timing ? 1000-(uint32_t)(board_elapsed(b,v->now)%1000) : 0;
     /* A synchronous paint can precede queued input. Only a positive-delay
        SDK timer runs after that input, including an earlier short release. */

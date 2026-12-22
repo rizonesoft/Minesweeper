@@ -49,6 +49,8 @@ typedef struct {
     int key;
     uint32_t pointer;
     im_fixed from;
+    bool rests; /* a pointer that can hover is there, as `mouse` says */
+    im_input_event mouse;
 } Inside;
 
 typedef enum { FITTED, FIT_NOW, FIT_ON_RESTORE } Fit;
@@ -106,7 +108,8 @@ typedef struct {
     im_menu_row menu_rows[6];
     im_rect menu_box;
     Control menu_button, menu_back;
-    int menu_first, menu_choice;
+    int menu_first; /* where the elements of the open menu begin, or how many there are */
+    int menu_choice;
     const char *entry; /* label of the last entry that another part opens */
     im_dialog_window dialog_owner;
     im_content_dialog dialog;
@@ -182,6 +185,7 @@ extern const char *const theme_names[];
 im_fixed settings_layout(View *v, im_fixed x, im_fixed width);
 void settings_draw(View *v, im_surface *s, int title);
 bool settings_input(View *v, const im_input_event *event, Control *chosen);
+bool settings_hover(View *v);
 void settings_choose(View *v, Control id);
 void settings_theme(View *v, int choice);
 void theme_apply(im_window *window, const View *v);

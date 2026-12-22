@@ -167,6 +167,15 @@ static int clock_shown(void) {
             }
         }
     }
+    /* The window wakes each second for a clock that is seen, and for none else. */
+    for (int on = 0; on < 2; on++) {
+        CHECK(!easy(AT_PLAYING));
+        g->settings.timer = (uint8_t)on;
+        im_canvas c = {.pixels=pixels,.scale=1,.width=v->width,.height=v->height-32};
+        next_frame = 0;
+        view_paint(&window,&c);
+        CASE(!v->failed && (on ? next_frame > 0 && next_frame <= 1000 : !next_frame),on,(int)next_frame,0,0);
+    }
     /* A win without a clock on the page still says and keeps its time. */
     CHECK(!easy(AT_PLAYING));
     memset(g->scores,0,sizeof g->scores);
@@ -465,13 +474,47 @@ static int listed(void) {
             CASE(close_to(pixel(fly->x+fly->width-PX(12),label->y+PX(10)),ground),z,low,theme,i);
             CASE(inked(label,over(ground,c[lit ? MS_hitText : MS_TextFillColorPrimary]),IM_ONE/2) > 20,z,low,theme,i);
             CHECK(checked(i) == (i == theme));
+            Element mark = *label;
+            mark.x = fly->x+PX(11);
+            mark.width = PX(16);
+            int plain = inked(&mark,ground,IM_ONE/2), all = (int)(4*mark.width/IM_ONE*(mark.height/IM_ONE));
+            CASE(i == theme ? plain < all-40 : plain == all,z,low,plain,all);
         }
     }
     scale = 1;
     return 0;
 }
 
+/* The game behind the dialog is the same with and without the list, and only it is painted. */
+static int behind(void) {
+    static uint32_t before[WIDE*TALL];
+    for (int low = 0; low < 2; low++) {
+        CHECK(!easy(AT_PLAYING));
+        int w = low ? 360 : v->width, h = low ? 182 : v->height-32;
+        CHECK(!reach(KEYS) && !draw_size(w,h));
+        memcpy(before,pixels,sizeof before);
+        int shown = v->count;
+        CHECK(v->menu_first == shown && !list(BY_ALT) && !draw_size(w,h) && v->menu_first == shown && v->count > shown);
+        const Element *panel = named("dlg");
+        im_rect fly = v->menu_box;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            bool dialog = PX(x) >= panel->x && PX(x) < panel->x+panel->width && PX(y+32) >= panel->y && PX(y+32) < panel->y+panel->height;
+            bool list = PX(x) >= fly.left-PX(24) && PX(x) < fly.right+PX(24) && PX(y+32) >= fly.top-PX(24) && PX(y+32) < fly.bottom+PX(32);
+            if (!dialog && !list) CASE(pixels[y*w+x] == before[y*w+x],low,x,y,0);
+        }
+        /* The page behind it as it is laid out for its paint. */
+        im_dialog_window *owner = v->dialog.owner;
+        v->dialog.owner = NULL;
+        view_layout(v);
+        CHECK(v->menu_first == v->count);
+        v->dialog.owner = owner;
+        view_layout(v);
+    }
+    return 0;
+}
+
 static int opened(void) {
+    CHECK(!behind());
     static const int keys[] = {F2,'P','F','H','Z','1',LEFT,RIGHT,UP,DOWN,HOME,END,33,34};
     static const Control order[] = {ALTERNATE,THEME,QUESTIONS,TIMER,SOUNDS,ANIMATIONS};
     for (int s = 0; s < SITUATIONS; s++) for (int device = 0; device < 4; device++) for (int way = 0; way < 4; way++) {
@@ -546,6 +589,34 @@ static int opened(void) {
         press(ESCAPE);
         CHECK(!v->dialog.owner && v->flag_mode == flags && !same());
     }
+    /* The list does not open over a contact, whose release would be lost in it. */
+    for (int device = 0; device < KEYS; device++) for (int blank = 0; blank < 2; blank++) {
+        CHECK(!easy(AT_PLAYING) && !reach(device));
+        im_fixed x, y;
+        middle(control(THEME),&x,&y);
+        push(device,THEME);
+        press(ESCAPE);
+        CHECK(is_open() && !v->menu.open && v->focus == THEME);
+        if (blank) x = named("card")->x+PX(4);
+        send(device,true,x,y);
+        combined(DOWN,IM_MOD_ALT,true);
+        combined(DOWN,IM_MOD_ALT,false);
+        if (blank) press(ENTER);
+        CASE(!v->menu.open && is_open(),device,blank,v->pressed,0);
+        send(device,false,x,y);
+        CASE(v->menu.open == !blank && !v->pressed,device,blank,v->pressed,0);
+        if (v->menu.open) press(ESCAPE);
+        for (int i = 0; i < 2; i++) {
+            press(i ? SPACE : ENTER);
+            CASE(v->menu.open && !v->pressed,device,blank,i,0);
+            press(ESCAPE);
+        }
+    }
+    key(SPACE,true); /* a key too */
+    combined(DOWN,IM_MOD_ALT,true);
+    CHECK(!v->menu.open);
+    key(SPACE,false);
+    CHECK(v->menu.open);
     enum { UNFOCUS, INACTIVE, SCALE, CHANGED, MINIMISE, LOCK, SAVE_NOTICE, KINDS };
     for (int kind = 0; kind < KINDS; kind++) for (int shown = 0; shown < 2; shown++) for (int way = 0; way < WAYS; way++) {
         CHECK(!easy(AT_PLAYING) && !reach(MOUSE));
@@ -841,6 +912,60 @@ static int low(void) {
         CHECK(!v->pressed);
         send(TOUCH,false,x,y);
         CHECK(!writes && g->settings.timer && !v->pressed);
+        /* A finger turns the page or the switch, never both, however short its way. */
+        for (int way_ = -14; way_ <= 14; way_++) {
+            while (v->focus != TIMER) press(TAB);
+            v->dialog.offset += control(TIMER)->y+PX(10-32)-(l->content.top+l->content.bottom)/2;
+            view_layout(v);
+            at = v->dialog.offset;
+            bool was = g->settings.timer;
+            middle(control(TIMER),&x,&y);
+            send(TOUCH,true,x,y);
+            for (int part = 1; part <= 2; part++) {
+                drag = contact(TOUCH,true,x,y+PX(way_)*part/2);
+                drag.kind = IM_TOUCH_MOVE;
+                window.event(&window,&drag);
+            }
+            send(TOUCH,false,x,y+PX(way_));
+            bool turned_it = g->settings.timer != was, moved = v->dialog.offset != at;
+            CASE(turned_it != moved && moved == (way_ < -8 || way_ > 8),z,width,way_,(v->dialog.offset-at)/IM_ONE);
+            if (turned_it) push(TOUCH,TIMER);
+            CHECK(g->settings.timer == was);
+        }
+        writes = 0;
+        /* The pointer that rests is over what the page brings below it. */
+        for (int by = 0; by < 4; by++) if (by != 1) for (int down = 0; down < 2; down++) {
+            v->dialog.offset = down ? 0 : l->limit;
+            view_layout(v);
+            const Element *e = control(THEME);
+            x = e->x+e->width-PX(20);
+            y = (l->content.top+l->content.bottom)/2+PX(32);
+            hover(x,y);
+            int seen = 0;
+            for (int i = 0; i < 30; i++) {
+                if (by) roll(by,down,NO_CONTROL);
+                else {
+                    im_event wheel = contact(MOUSE,false,x,y);
+                    wheel.kind = IM_POINTER_WHEEL;
+                    wheel.mouse_button = 0;
+                    wheel.dy = down ? -30 : 30;
+                    window.event(&window,&wheel);
+                }
+                Control below = NO_CONTROL;
+                for (int j = 0; j < 5; j++) {
+                    e = control(order[j]);
+                    if (x >= e->x && x < e->x+e->width && y >= e->y && y < e->y+e->height) below = e->control;
+                }
+                CASE(v->hover == below,z,10*by+down,below,v->hover);
+                CHECK(!below || control(below)->state == IM_HOVER);
+                seen |= 1<<(below ? below-THEME+1 : 0);
+            }
+            if (!by) CHECK(seen & 1 && seen & ~1);
+            window.event(&window,&(im_event){.kind=IM_POINTER_LEAVE});
+            roll(3,!down,NO_CONTROL);
+            CHECK(!v->hover);
+        }
+        writes = 0;
         for (int i = 0; i < 40; i++) roll(3,1,NO_CONTROL);
         im_fixed limit = l->limit;
         CHECK(v->dialog.offset == limit && !draw_size(width,240) && v->dialog.offset == l->limit && l->limit < limit);

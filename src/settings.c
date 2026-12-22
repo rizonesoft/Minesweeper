@@ -1,6 +1,13 @@
 #include "window.h"
+#include "controls/toggle.h"
 
-enum { TAB = 9, ENTER = 13, ESCAPE = 27, SPACE = 32, DOWN = 40, COUNT = 5, GAP = 12, SIDE = 14, REACH = 44, SLIDE = 8 };
+enum { TAB = 9, ENTER = 13, ESCAPE = 27, SPACE = 32, DOWN = 40, COUNT = 5, GAP = 12, SIDE = 14, REACH = 44, SLIDE = 8,
+       TRACK = IM_TOGGLE_TRACK_WIDTH_DIP, HIGH = IM_TOGGLE_TRACK_HEIGHT_DIP };
+
+/* The switches have the measures of the SDK's and are drawn and pressed here.
+   The page has them in cyan with a knob of its own, which the SDK draws in the
+   accent of Windows. In a dialog that scrolls, Enter turns them too, a finger
+   has more room than the track, and one that slides away turns none. */
 
 static const struct { const char *title, *caption; } cards[COUNT] = {
     {"App theme","Follows Windows unless you choose one"},
@@ -21,9 +28,9 @@ static uint8_t *switched(View *v, Control id) {
 static void knob_layout(View *v, const Element *e) {
     bool on = e->fill == MS_cyan;
     int high = e->state == IM_REST ? 12 : 14, wide = e->state == IM_PRESSED ? 17 : high;
-    int left = e->state == IM_PRESSED ? 3 : 10-wide/2;
-    if (on) left = 40-left-wide;
-    Element *knob = view_box(v,"knob",e->x+PX(left),e->y+PX(10-high/2),PX(wide),PX(high),MS_TextFillColorPrimary);
+    int left = e->state == IM_PRESSED ? 3 : (HIGH-wide)/2;
+    if (on) left = TRACK-left-wide;
+    Element *knob = view_box(v,"knob",e->x+PX(left),e->y+PX((HIGH-high)/2),PX(wide),PX(high),MS_TextFillColorPrimary);
     knob->radius = high/2;
     knob->fill = on ? MS_toggleKnob : MS_TextFillColorSecondary;
 }
@@ -40,9 +47,9 @@ im_fixed settings_layout(View *v, im_fixed x, im_fixed width) {
         card->fill = MS_CardBackgroundFillColorDefault;
         Element *title = view_text(v,cards[i].title,x+PX(SIDE),0,19,14,400,MS_TextFillColorPrimary);
         Element *caption = view_text(v,cards[i].caption,x+PX(SIDE),0,16,12,400,MS_TextFillColorSecondary);
-        Element *e = view_box(v,i ? cards[i].title : "btn",0,0,PX(40),PX(i ? 20 : 32),MS_TextFillColorPrimary);
+        Element *e = view_box(v,i ? cards[i].title : "btn",0,0,PX(TRACK),PX(i ? HIGH : 32),MS_TextFillColorPrimary);
         e->control = id;
-        e->radius = i ? 10 : 4;
+        e->radius = i ? HIGH/2 : 4;
         e->state = v->pressed == id ? IM_PRESSED : v->hover == id ? IM_HOVER : IM_REST;
         e->fill = !i ? MS_ControlFillColorDefault : *switched(v,id) ? MS_cyan : MS_ControlAltFillColorSecondary;
         Element *label = i ? NULL : view_text(v,choice,0,0,20,14,400,MS_TextFillColorPrimary);
@@ -133,6 +140,21 @@ static void reveal(View *v) {
     else if (bottom > part->bottom) d->offset += bottom-part->bottom;
 }
 
+/* Cards that move under a pointer at rest bring another control below it. */
+bool settings_hover(View *v) {
+    Inside *in = &v->inside;
+    Control over = in->rests && !in->held && !v->dialog.captured ? at(v,&in->mouse) : NO_CONTROL;
+    bool changed = over != in->hover;
+    in->hover = over;
+    return changed;
+}
+
+/* Where the pointer rests. A finger that is not down is nowhere. */
+static void rests(View *v, const im_input_event *event) {
+    v->inside.rests = event && event->device != IM_DEVICE_TOUCH;
+    if (v->inside.rests) v->inside.mouse = *event;
+}
+
 static void let_go(View *v) {
     v->inside.held = NO_CONTROL;
     v->inside.over = false;
@@ -146,7 +168,7 @@ bool settings_input(View *v, const im_input_event *event, Control *chosen) {
     int key = event->key;
     switch (event->kind) {
     case IM_INPUT_FOCUS_LOST:
-        in->hover = NO_CONTROL;
+        rests(v,NULL);
         let_go(v);
         return false;
     case IM_INPUT_KEY_DOWN:
@@ -173,11 +195,11 @@ bool settings_input(View *v, const im_input_event *event, Control *chosen) {
         *chosen = in->focus;
         return true;
     case IM_INPUT_POINTER_LEAVE:
-        in->hover = NO_CONTROL;
+        rests(v,NULL);
         return false;
     case IM_INPUT_POINTER_CANCEL:
         if (in->held && event->pointer_id == in->pointer) let_go(v);
-        in->hover = NO_CONTROL;
+        rests(v,NULL);
         return false;
     case IM_INPUT_POINTER_DOWN: case IM_INPUT_POINTER_MOVE: case IM_INPUT_POINTER_UP: break;
     default: return false;
@@ -185,15 +207,15 @@ bool settings_input(View *v, const im_input_event *event, Control *chosen) {
     if (in->held && event->pointer_id != in->pointer) return true;
     if (event->device == IM_DEVICE_PEN && event->pointer_valid_mask & IM_POINTER_HAS_PEN_FLAGS &&
         event->pen_flags & (IM_PEN_FLAG_BARREL|IM_PEN_FLAG_ERASER)) {
-        in->hover = NO_CONTROL;
+        rests(v,NULL);
         let_go(v);
         return false;
     }
+    rests(v,event);
     Control over = at(v,event);
     if (event->kind == IM_INPUT_POINTER_DOWN) {
         if (v->dialog.captured) return false;
         let_go(v);
-        in->hover = NO_CONTROL;
         if (!over) return false;
         in->held = in->focus = over;
         in->over = true;
@@ -201,27 +223,25 @@ bool settings_input(View *v, const im_input_event *event, Control *chosen) {
         in->from = event->dev_y;
         return false;
     }
-    if (!in->held) {
-        /* A finger that is not down is nowhere. */
-        in->hover = event->device == IM_DEVICE_TOUCH || v->dialog.captured ? NO_CONTROL : over;
-        return false;
-    }
+    if (!in->held) return false;
     in->over = over == in->held;
     int64_t moved = ((int64_t)event->dev_y-in->from)*IM_ONE/v->scale;
     if (event->device == IM_DEVICE_TOUCH && v->dialog.layout.limit > 0 && (moved > PX(SLIDE) || moved < -PX(SLIDE))) {
         let_go(v); /* it turns the page */
         return false;
     }
-    if (event->kind == IM_INPUT_POINTER_MOVE) return false;
+    /* Until then it may still be a tap, and the page stays under it. */
+    if (event->kind == IM_INPUT_POINTER_MOVE) return event->device == IM_DEVICE_TOUCH;
     if (in->over) *chosen = in->held;
     let_go(v);
-    in->hover = event->device == IM_DEVICE_TOUCH ? NO_CONTROL : over;
     return false;
 }
 
 /* The setting is there at once and is kept by the session. */
 void settings_choose(View *v, Control id) {
     if (id == THEME) {
+        /* The list would take the release of what is still down. */
+        if (v->inside.held || v->inside.key || v->dialog.captured) return;
         if (!menu_open(v,THEME)) v->failed = true;
         return;
     }
