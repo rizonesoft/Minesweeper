@@ -706,34 +706,67 @@ Any board between the limits.
 
 ## 18. Practice in the window
 
+> **Started:** 2026-12-22T04:47Z
+
 Hints are shown on the board itself.
 
 **Corrected 2026-12-22:** No section switched practice mode on. §15 hands on the entry by name and this section acts on it.
 
+**Corrected 2026-12-22:** The section said what a hint shows and left open how it behaves. Undo and Hint are already drawn by `navigation` in `src/window.c` since §9 and act on nothing, so the item that named them for `src/practice_view.c` now covers their actions. Only hexagons draw a hint today: `board_tile` in `src/board_view.c` leaves squares without one. The window grows only for a result, the message's lines hold 95 letters while a reason has up to 255, and `src/capture.c` reserves the message's height with a constant instead of asking for a hint.
+
+**Practice mode:** The entry turns practice on or off and starts a new game with the same board, as "New game" of §15 lists it, with practice changed. It goes through `game_replace` in `src/play.c`, so it asks exactly when a level does. The question is "Start with practice mode?" or "Start without practice mode?". The window's own minimum width is 400 in practice and 360 without, from the start of that game on.
+
+**Hint:** The button or H asks `practice_ask`. The first answer rings the numbers to look at and says "Look at the marked number." with Close and Why?. Why? adds the reason and the ring of the squares it is about, with Close and Open it, Open them, Flag it or Flag them. That button does the move through `practice_apply` as one step of undo. Asking again starts again at the first answer. Before the first square, and when the flags contradict the numbers, the contract's sentence stands there with Close alone and no square is marked. A refusal of the solver for any other cause shows the sentence about the flags too, as the page does; no board that was proved gets there.
+
+**End of a hint:** Close, Escape, an accepted move, Undo, a new game and the end of the game take the message and every mark away. A press that changes nothing, flag mode, a menu, a cancelled question, a resize, a theme or scale change, a save notice and the loss of focus leave it as it is. In pause it stays, its marks are hidden with the board and its buttons, Undo and Hint are disabled until play goes on. It is never saved: a program that is started again shows no hint.
+
+**Undo:** The button, Ctrl+Z and the Undo of a result take back one step, a lost or won game included. The button is disabled with nothing to take back. Ctrl+Z repeats while it is held, as in every Windows program, and H does not.
+
+**Counted games:** H and Ctrl+Z do nothing, and neither button is there. No practice game changes a statistic, whatever is undone or finished in it.
+
+**Focus:** Opening a message in keyboard use gives the focus to its button at the right, so Enter leads from the hint to the reason to the move. When the message goes, the focus goes back to where it was before the message, or to the board if that control is gone or disabled. Tab reaches Close and the other button after the board. The second press of a double click or tap that opened the reason never does the move.
+
+**Message:** It is the card of §14 with the same measures, at most three lines in the narrowest window. It makes the window taller by its height, and by the difference when its lines change, and gives back exactly what it took. A window that the player has sized since is left alone. Where the window cannot grow, the page scrolls to the message as it does to a result. The saved window has the height without a hint.
+
+**Time:** The solver runs in the window's own thread. Its budget is a constant in `src/practice_view.c` that every position of the walks below stays under.
+
 **Phase:** 2
 **Needs:** display-session
 **Surface:** yes
-**Fidelity:** `design/SPEC.md` "Messages" and "Acceptance", `design/frames/`, `design/layout.json`.
+**Fidelity:** `design/SPEC.md` "Board", "Messages", "Keyboard, touch and screen reader" and "Acceptance", `design/frames/`, `design/layout.json`.
 **Job:** learn the reasoning on the board in play.
 **Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
 **Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
-**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program or copy holds the files, the disk is full or the program ends at any moment; a saved practice game may be any that `game_decode` accepts, one that cannot be solved included.
+
+**Not here:** Telling a hint to a screen reader is §25, motion §23, larger text of Windows §26, scrolling a board that does not fit §24.
 
 **Build order:**
 
-1. Write `src/practice_view.c`. Done when: the state passes.
-2. Finish a board by hints. Done when: the walk passes.
+1. Register `src/practice_view.c`, `tests/hint_tests.c` and the frames of Practice hint, and ring squares. Done when: the state passes.
+2. Ask, explain, act and undo by buttons and keys. Done when: the walks pass.
+3. Size the window, switch practice and keep it all through interruptions and a restart. Done when: the matrix and the native walk pass.
 
-- [ ] Switch practice on and off from the entry that §15 hands on in `View.entry`, with the same question before a running game ends, its title naming practice, handed to `game_replace` in `src/play.c` as `choose` of `src/menus.c` hands a level or a shape, and the minimum window width of 400 in practice. Done when: a test turns it on and off by the menu, the question says which of the two starts, Cancel keeps the game, and the check stands in the menu while it is on. Cheaper substitute: a start option.
-- [ ] Show the two practice buttons only in practice in `src/practice_view.c`. Done when: the row equals the states with and without practice. Cheaper substitute: grey buttons.
-- [ ] Mark the numbers to look at, then the squares, with the reason under the board. Done when: the state Practice hint passes and all three steps are read back. Cheaper substitute: the answer.
-- [ ] Do the move from the message. Done when: Open them and Flag them do what they say and can be undone. Cheaper substitute: leaving it to the player.
-- [ ] Answer H and Ctrl+Z in practice and leave them alone otherwise. Done when: each equals its button, and neither does anything in a counted game. Cheaper substitute: the buttons only.
-- [ ] Say what to do before the first square and when the flags contradict the numbers. Done when: both of the contract's messages are shown and neither marks a square. Cheaper substitute: silence.
-- [ ] Say in the foot that practice is not counted. Done when: statistics are unchanged after ten practice wins. Cheaper substitute: silence.
+- [ ] Register `src/practice_view.c` in `WINDOW_SOURCES`, `hint-tests` in `CMakeLists.txt` and `tests/test_window.py`, and the state Practice hint in the frames that `test_square_frames` compares. Done when: the suite runs both and fails when one element of the message is moved by a pixel. Cheaper substitute: a check by hand.
+- [ ] Ring squares in `board_tile` and `paint_tile` of `src/board_view.c`: cyan of 2 for a number, orange of 3 for a target, in place of the edge and the shade, inside the ring of the keyboard focus when both are there, and none on a pressed square. Done when: a test reads both rings from the pixels in both themes and in contrast at 100, 150 and 300 percent, alone, under the pointer and with the focus, and a hint that comes and goes leaves the pixels of a board painted afresh. Cheaper substitute: a tint, or the hexagon's fill.
+- [ ] Ask the real solver for the scene practice-hint in `src/capture.c` and drop the constant height. Done when: `python3 tools/check_native.py "Practice hint" --below-title` exits 0 in both themes. Cheaper substitute: fixed marks and text.
+- [ ] Show the three steps of "Hint" above in `src/practice_view.c`. Done when: a test reads marks, text and buttons back after each step for the single, overlap and exact rules, for opening and flagging, one square and several, on both shapes, and finds no target marked before Why?. Cheaper substitute: the answer at once.
+- [ ] Do the move from the message in `src/practice_view.c`. Done when: each of the four buttons changes exactly the squares that were ringed, one Undo gives back the encoded game, and a full history leaves the game as it is. Cheaper substitute: leaving it to the player.
+- [ ] Undo by button and Ctrl+Z in `src/play.c`. Done when: a test takes back an opening, a flag, a chord, a move of a hint, a loss and a win by each of the three ways and finds board, counters, clock, message and buttons of before. Cheaper substitute: undo in the result only.
+- [ ] Answer H and Ctrl+Z in practice in `src/play.c` and leave them alone otherwise. Done when: each gives the encoded game and marks that its button gives, and in a counted game, in pause, with a press held, behind a menu, a question and a save notice, and with Alt or Shift added neither changes anything. Cheaper substitute: the buttons only.
+- [ ] Say what to do before the first square and when the flags contradict the numbers. Done when: both sentences are shown with Close alone, on both shapes, and no square is marked; a saved board that cannot be solved shows the second and stays playable. Cheaper substitute: silence.
+- [ ] End a hint as "End of a hint" above says in `src/play.c` and `src/practice_view.c`. Done when: a table of every line there passes with the message, the marks and the window's height read back. Cheaper substitute: Close only.
+- [ ] Disable Undo, Hint and the message's buttons in pause in `src/window.c` and `src/practice_view.c`. Done when: a test finds them disabled, skipped by Tab and dead to pointer and keys in pause and usable after Resume, with the same hint. Cheaper substitute: buttons that do nothing.
+- [ ] Hold a reason of any length in `src/result.c`. Done when: every sentence that `practice_why` can make, with the largest numbers, wraps inside the card at 400 and at the widest board on one to three lines, and a longer one fails the frame instead of writing past a line. Cheaper substitute: the longest one seen.
+- [ ] Give the message its height for every change in `view_event` of `src/window.c`. Done when: a test follows the client through hint, reason, move, close, loss, undo and new game back to the height it began with, also when Windows refuses to grow, when the player sizes the window between, and maximised, where the page scrolls until the buttons are inside; the tile under the pointer is hit where it is drawn at each step. Cheaper substitute: a fixed space for it.
+- [ ] Save the window's height without a hint in `sample_placement` of `src/session.c`. Done when: a program ended with a hint open, by close and by termination, comes back at the height of before the hint, with the same game and no hint. Cheaper substitute: closing the hint first on a normal close only.
+- [ ] Move the focus as "Focus" above in `src/practice_view.c`. Done when: a walk with keys alone finishes a board with H and Enter, Escape returns to the square or control of before, a pointer shows no ring, and a second press of a double click or tap on Why? opens nothing. Cheaper substitute: Tab each time.
+- [ ] Switch practice from the entry in `choose` of `src/menus.c`, with the minimum width in `src/window.c`. Done when: a test turns it on and off by pointer and by keys from Ready, Playing, paused, Cleared and Game over, reads both questions, finds Cancel to leave the encoded game byte for byte, the check to stand in the menu exactly while it is on, both buttons to come and go, and board, level, shape, settings and scores kept, a custom board included; a failed save shows its notice instead; and a native test finds a client of 400 and of 360 for a narrow board, a refused smaller size in practice, and the mode kept after a relaunch. Cheaper substitute: a start option.
+- [ ] Finish boards by hints through the window in `tests/hint_tests.c`. Done when: 20 boards of each level and both custom extremes, on both shapes, are won by H and the buttons alone, no answer but a move is ever given, and the slowest answer and the largest share of the budget are printed and stay under 250 ms and half. Cheaper substitute: the engine's own walk.
+- [ ] Leave practice out of the statistics. Done when: scores are unchanged byte for byte after ten practice wins, three losses and an undo out of each, and the foot says "Practice: hints and undo, not counted". Cheaper substitute: the words only.
 - [ ] Commit: `window: practice`
 
-**Test checkpoint:** `python3 tools/check_native.py "Practice hint" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
+**Test checkpoint:** `python3 tools/check_native.py "Practice hint" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel. `hint-tests.exe` and the native window test pass through `tests/test_window.py`.
 
 ## 19. Statistics and help
 
