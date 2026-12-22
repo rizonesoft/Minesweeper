@@ -68,6 +68,7 @@ Follow `.codex/skills/process-todo-section/SKILL.md` step by step: plan, build, 
 
 ## Pushing
 
+- Push promptly, as `AGENTS.md` says under "Push promptly": also between reviews, once the oldest unpushed commit is 4 hours old or 15 are waiting.
 - Push when the skill says: the completion candidate before its completion review starts, a reconciliation's repair before its reconciliation, and the stamp commit.
 - Never rebase a commit a review has seen: its SHA is the review's evidence. Bring `main` in with a merge instead, and rerun the section's gates on the merge before it is pushed: `git fetch -q origin && git merge -q --no-edit --no-overwrite-ignore origin/main`, the gates, then `git push origin HEAD:main`. Never force-push.
 - The last completion or reconciliation review must review the exact commit the stamp stamps (the one exception: a `capped` section's fix for the last pass's findings, committed after that pass as `review-todo-section` says). So merge only before a candidate's pass starts: when the candidate's push is rejected because `main` moved, merge, rerun the gates, push, and review the merge commit as the candidate. Never merge between a pass and the stamp. After the stamp commit is made, a merge is safe: it only follows the stamp.
