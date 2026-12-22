@@ -103,6 +103,8 @@ static bool sample_placement(Session *s) {
     im_window_placement p;
     if (s->restoring || !im_window_get_placement(s->window,&p)) return false;
     SavedWindow *saved = &s->view.game.placement;
+    /* The next start shows no hint, so the height that it took is left out. */
+    if (s->view.hint_open) p.height -= s->view.growth*(int)p.dpi/96;
     bool zoom = p.state == IM_WINDOW_MINIMIZED ? saved->maximized : p.state == IM_WINDOW_MAXIMIZED;
     /* The program can end before the restore that takes the new size. */
     bool unfitted = s->view.fit != FITTED;

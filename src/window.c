@@ -111,7 +111,7 @@ static void navigation(View *v, im_fixed width) {
     view_symbol(v,IM_ICON_CHEVRON_DOWN_SMALL,PX(24)+title->width,PX(43),18,PRIMARY);
     for (int i = v->game.practice ? 0 : 2; i < 5; i++) {
         im_fixed x = width-PX(49+(4-i)*42);
-        bool disabled = (!i && !v->game.entries) || (i == 1 && v->game.board.state >= CLEARED) ||
+        bool disabled = (i < 2 && v->game.board.paused) || (!i && !v->game.entries) || (i == 1 && v->game.board.state >= CLEARED) ||
                         (i == 3 && v->game.board.state != PLAYING);
         Element *e = view_button(v,(Control)(BACK+i),names[i],x,PX(40),disabled);
         bool selected = e->control == FLAGS && v->flag_mode;
@@ -165,6 +165,7 @@ void view_layout(View *v) {
     if (b->paused) pause_layout(v,wrap);
     else wrap->control = GRID;
     if (b->state >= CLEARED && *v->headline) result_layout(v);
+    else if (v->hint_open) hint_layout(v);
     v->height = BOARD_TOP+(v->board_height+IM_ONE/2)/IM_ONE+v->message+40;
     im_fixed y = PX(BOARD_TOP+v->message)+v->board_height;
     const char *mark = v->unsaved ? "Not saved" : v->game.practice ? "Practice: hints and undo, not counted" : "No guessing needed";
@@ -206,9 +207,10 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
         }
         im_fixed a = e->radius*scale;
         im_radii radii = {a,a,a,a};
-        if (e->control == AGAIN || e->control == RESUME || e->control == REVERSE ||
-            e->control == ACCEPT || e->control == ALTERNATE || e->control == CONTINUE_GAME) {
-            if (e->control != REVERSE && e->control != ALTERNATE && e->control != CONTINUE_GAME) {
+        bool primary = view_primary(e->control);
+        if (primary || e->control == REVERSE || e->control == ALTERNATE ||
+            e->control == CONTINUE_GAME || e->control == CLOSE_HINT) {
+            if (primary && e->state != IM_DISABLED) {
                 if (v->style.palette.theme == IM_CONTRAST) {
                     im_fill_argb(&s,r,radii,v->style.colour[e->fill]);
                     im_stroke_argb(&s,r,radii,e->state == IM_PRESSED ? 2*scale : scale,v->style.colour[e->ink]);
@@ -228,7 +230,7 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
         } else if (e->fill == MS_CardBackgroundFillColorDefault || e->fill == MS_opaqueFlyout) {
             im_fill_argb(&s,r,radii,v->style.colour[e->fill]);
             im_stroke_argb(&s,r,radii,scale,v->style.colour[MS_CardStrokeColorDefault]);
-        } else if (e->name == v->detail) result_draw_text(v,e,&s,title);
+        } else if (e->name == v->body) result_draw_text(v,e,&s,title);
         else if (e->size) view_label(v,e,&s,title);
         else if (e->icon) {
             /* Snap the edges of the symbol viewport once at the target DPI. */
@@ -322,7 +324,7 @@ static bool render(View *v, im_canvas *canvas, bool active, bool backdrop, int t
     v->client_height = client;
     view_layout(v);
     int excess = v->height-title-v->client_height;
-    int scroll = !v->notice && v->game.board.state >= CLEARED && excess > 0 ? excess : 0;
+    int scroll = !v->notice && v->message && excess > 0 ? excess : 0;
     if (scroll != v->scroll) {
         v->scroll = scroll;
         if (v->menu.open) view_layout(v); /* it hangs below a button that scrolls */
@@ -466,6 +468,7 @@ static bool dispatch(im_window *window, const im_event *event) {
         v->pointer_id = event->pointer_id;
         v->pointer_kind = event->pointer_kind;
         v->hover = NO_CONTROL;
+        if (hit(v,event->x,event->y) == DO_HINT && second_press(v,event)) return true;
         v->held = v->pressed = hit(v,event->x,event->y);
         if (v->held == LEVEL || v->held == MORE) v->menu_back = v->focus;
         v->focus = v->held;
@@ -529,6 +532,7 @@ bool view_event(im_window *window, const im_event *event) {
     View *v = window->user;
     Game *g = &v->game;
     bool over = g->board.state >= CLEARED;
+    int message = v->message;
     unsigned best = g->level == CUSTOM ? 0 : g->scores[g->board.shape][g->level].best;
     im_event input = *event;
     if (v->caption_live && input.y >= 0 && input.y < 32767)
@@ -536,26 +540,30 @@ bool view_event(im_window *window, const im_event *event) {
     if (v->scroll && !v->menu.open && !v->dialog.owner && input.y >= 0 && input.y < 32767)
         input.y += (v->scroll*v->scale+IM_ONE/2)/IM_ONE;
     bool handled = dispatch(window,&input);
+    int least = g->practice ? 400 : 360;
+    if (window->min_width != least) im_window_set_min_size(window,least,182+v->caption_height);
     if (v->fit == FIT_NOW) {
         fit(window,v);
         return true;
     }
-    if (over == (g->board.state >= CLEARED)) return handled;
-    if (!over) result_show(v,best,!best || (unsigned)board_seconds(&g->board,v->now) < best);
-    else {
+    if (!over && g->board.state >= CLEARED)
+        result_show(v,best,!best || (unsigned)board_seconds(&g->board,v->now) < best);
+    else if (over && g->board.state < CLEARED) {
         v->headline[0] = v->detail[0] = 0;
         v->message = v->scroll = 0;
         view_layout(v);
-    }
-    if (window->state) {
-        /* When sizing is refused, render scrolls the result into view. */
-        int delta = over ? -v->growth : v->message;
+    } else if (message == v->message) return handled;
+    /* The window grows by the message and gives back no more than it took.
+       When sizing is refused, render scrolls the message into view. */
+    int delta = v->message-message;
+    if (delta < -v->growth) delta = -v->growth;
+    if (window->state && delta) {
         int height = v->client_height ? v->client_height : window->height-v->caption_height;
-        v->growth = 0;
-        if (delta && im_window_set_client_size(window,v->width,height+delta+v->caption_height)) {
+        int growth = v->growth;
+        if (im_window_set_client_size(window,v->width,height+delta+v->caption_height)) {
             /* A second input can arrive before the first resized paint. */
             v->client_height = height+delta;
-            if (!over) v->growth = delta;
+            v->growth = growth+delta;
         }
     }
     return true;
@@ -609,6 +617,7 @@ bool view_init(View *v, im_window *window, int level, Shape shape, bool practice
     if (!faces_init(&v->faces) || !game_ready(&v->game,board_level((Difficulty)level),level,shape,practice)) return false;
     v->clock_ns = im_clock_monotonic_ns;
     v->scale = IM_ONE;
+    v->hint_budget = 2000000;
     v->game.settings = (Settings){.questions=1,.timer=1,.animations=1};
     v->tile_hover = v->tile_held = -1;
     v->retain = true;

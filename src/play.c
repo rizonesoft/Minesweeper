@@ -39,9 +39,9 @@ static void begin(View *v, Setup s) {
     square_release(v);
     v->held = v->hover = NO_CONTROL;
     v->tile_held = v->tile_hover = -1;
+    hint_close(v);
     if (v->focus == AGAIN || v->focus == REVERSE || v->focus == RESUME) v->focus = GRID;
     v->tile_focus = 0;
-    memset(v->tile_hint,0,sizeof v->tile_hint);
     view_measure(v);
     if (v->width != old_width || v->height != old_height) {
         v->headline[0] = v->detail[0] = 0;
@@ -90,10 +90,22 @@ static void act(View *v, Control control, int tile, Move move) {
         return;
     }
     if (g->board.paused) return;
-    if (control == REVERSE && game_undo(g,v->now)) { v->focus = GRID; return; }
+    if (control == BACK || control == REVERSE) {
+        if (!game_undo(g,v->now)) return;
+        hint_close(v);
+        if (control == REVERSE || v->focus == REVERSE || v->focus == AGAIN ||
+            (v->focus == BACK && !g->entries)) v->focus = GRID;
+        return;
+    }
+    if (control == HINT) { hint_ask(v); return; }
+    if (control == CLOSE_HINT || control == WHY || control == DO_HINT) { hint_act(v,control); return; }
     if (control == FLAGS) { v->flag_mode = !v->flag_mode; return; }
     if (control != GRID || tile < 0 || tile >= g->board.count || g->board.paused ||
-        g->board.state > PLAYING || game_full(g)) return;
+        g->board.state > PLAYING) return;
+    if (game_full(g)) {
+        if (move == CHORD || !g->cells[tile].open) hint_full(v);
+        return;
+    }
     if (move == OPEN && g->needs_layout) {
         if (g->cells[tile].mark == FLAG) return;
         if (!v->seed) v->seed = (uint32_t)im_clock_monotonic_ns();
@@ -106,7 +118,7 @@ static void act(View *v, Control control, int tile, Move move) {
         if (g->board.state == PLAYING) g->board.resumed = v->now;
     } else if (!game_move(g,tile,move,v->now)) return;
     game_decline(&v->offer);
-    memset(v->tile_hint,0,sizeof v->tile_hint);
+    hint_close(v);
 }
 
 static int destination(const Board *b, int i, int key, bool shift) {
@@ -176,6 +188,11 @@ bool play_key(View *v, const im_event *event) {
         if (!repeat) v->tap = k;
         return true;
     }
+    if (k == 'Z' && event->mods == IM_MOD_CTRL) {
+        if (!v->game.practice || v->notice || v->held || v->action_key) return false;
+        act(v,BACK,0,OPEN);
+        return true;
+    }
     if (event->mods & (IM_MOD_CTRL|IM_MOD_ALT)) return false;
     if (v->notice && k != SPACE && k != ENTER) return false;
     if (k == 'P') {
@@ -204,6 +221,18 @@ bool play_key(View *v, const im_event *event) {
             return true;
         }
     }
+    if (k == 'H' && !event->mods && v->game.practice && !v->game.board.paused && v->game.board.state < CLEARED) {
+        if (!repeat) {
+            v->keyboard = true;
+            act(v,HINT,0,OPEN);
+        }
+        return true;
+    }
+    if (k == ESCAPE && v->hint_open && !v->game.board.paused) {
+        v->keyboard = true;
+        if (!repeat) hint_close(v);
+        return true;
+    }
     if (v->focus == GRID && k >= PAGE_UP && k <= DOWN) {
         v->tile_focus = destination(&v->game.board,v->tile_focus,k,event->mods & IM_MOD_SHIFT);
         v->keyboard = true;
@@ -214,9 +243,7 @@ bool play_key(View *v, const im_event *event) {
         v->keyboard = true;
         return true;
     }
-    if ((k != SPACE && k != ENTER) || (v->focus != LEVEL && v->focus != MORE && v->focus != FLAGS && v->focus != GRID && v->focus != NEW_GAME &&
-        v->focus != AGAIN && v->focus != REVERSE && v->focus != PAUSE && v->focus != RESUME &&
-        v->focus != ACCEPT && v->focus != ALTERNATE && v->focus != CONTINUE_GAME)) return false;
+    if ((k != SPACE && k != ENTER) || !v->focus) return false;
     if (!repeat) {
         v->action_key = k;
         v->keyboard = true;
@@ -269,6 +296,7 @@ void play_up(View *v, const im_event *event, Control over, int tile) {
         bool held = v->hold_due && (v->contact_time && event->timestamp_ms ?
                     elapsed >= HOLD_MS && elapsed <= INT32_MAX : v->now >= v->hold_due);
         act(v,over,tile,held ? MARK : v->gesture);
+        if (over == WHY) v->chosen = *event;
     }
     play_cancel(v);
 }

@@ -49,7 +49,7 @@ void result_show(View *v, unsigned previous, bool record) {
    Preserve the whole phrase as one accessible layout item. */
 static void wrap(View *v, Element *body) {
     v->line_count = 1;
-    const char *p = v->detail;
+    const char *p = v->body;
     im_fixed indent = v->indent;
     while (*p) {
         char *line = v->lines[v->line_count-1];
@@ -86,7 +86,7 @@ void result_draw_text(View *v, Element *e, im_surface *s, int title) {
 }
 
 Element *view_action(View *v, Control id, const char *text, im_fixed right, im_fixed y) {
-    bool primary = id == AGAIN || id == RESUME || id == ACCEPT;
+    bool primary = view_primary(id);
     Element *e = view_text(v,text,0,y,32,14,primary ? 600 : 400,primary ? MS_primaryText : MS_TextFillColorPrimary);
     e->control = id;
     e->radius = 4;
@@ -110,25 +110,34 @@ Element *view_action_wide(View *v, Control id, const char *text, im_fixed x, im_
     return e;
 }
 
-void result_layout(View *v) {
+/* The card under the board, as tall as its lines. Returns where its buttons stand. */
+im_fixed message_layout(View *v, const char *text, const char *headline) {
     im_fixed y = PX(BOARD_TOP+10)+v->board_height;
     Element *card = view_button(v,NO_CONTROL,"msg",PX(14),PX(v->width-28),false);
     card->y = y;
     card->fill = MS_CardBackgroundFillColorDefault;
-    Element *body = *v->detail ? view_text(v,v->detail,PX(28),y+PX(12),20,14,400,MS_TextFillColorPrimary) : NULL;
-    Element *head = view_text(v,v->headline,PX(28),y+PX(12),19,14,600,MS_TextFillColorPrimary);
+    v->body = text;
+    v->indent = 0;
     v->line_count = 1;
+    Element *body = *text ? view_text(v,text,PX(28),y+PX(12),20,14,400,MS_TextFillColorPrimary) : NULL;
+    Element *head = headline ? view_text(v,headline,PX(28),y+PX(12),19,14,600,MS_TextFillColorPrimary) : NULL;
     if (body) {
-        Element space = *body;
-        space.name = " ";
-        v->indent = head->width+view_label(v,&space,NULL,0);
+        if (head) {
+            Element space = *body;
+            space.name = " ";
+            v->indent = head->width+view_label(v,&space,NULL,0);
+        }
         body->width = PX(v->width-56);
         wrap(v,body);
         body->height = PX(20*v->line_count);
     }
     v->message = 74+20*v->line_count;
     card->height = PX(v->message-10);
-    im_fixed button_y = y+card->height-PX(44);
-    Element *next = view_action(v,AGAIN,"New game",PX(v->width-28),button_y);
-    if (v->game.practice && v->game.entries) view_action(v,REVERSE,"Undo",next->x-PX(8),button_y);
+    return y+card->height-PX(44);
+}
+
+void result_layout(View *v) {
+    im_fixed y = message_layout(v,v->detail,v->headline);
+    Element *next = view_action(v,AGAIN,"New game",PX(v->width-28),y);
+    if (v->game.practice && v->game.entries) view_action(v,REVERSE,"Undo",next->x-PX(8),y);
 }

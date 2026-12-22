@@ -5,12 +5,13 @@
 #include "host.h"
 #include "icon.h"
 #include "make.h"
+#include "practice.h"
 #include "controls/content_dialog.h"
 #include "controls/menu.h"
 
 #define PX(x) ((x)*IM_ONE)
 
-typedef enum { NO_CONTROL, LEVEL, BACK, HINT, FLAGS, PAUSE, MORE, NEW_GAME, GRID, AGAIN, REVERSE, RESUME, ACCEPT, ALTERNATE, CONTINUE_GAME } Control;
+typedef enum { NO_CONTROL, LEVEL, BACK, HINT, FLAGS, PAUSE, MORE, NEW_GAME, GRID, AGAIN, REVERSE, RESUME, ACCEPT, ALTERNATE, CONTINUE_GAME, CLOSE_HINT, WHY, DO_HINT } Control;
 typedef struct {
     const char *name;
     im_fixed x, y, width, height;
@@ -22,6 +23,11 @@ typedef struct {
     im_button_state state;
     im_fixed inset;
 } Element;
+
+/* The button that goes on. */
+static inline bool view_primary(Control id) {
+    return id == AGAIN || id == RESUME || id == ACCEPT || id == WHY || id == DO_HINT;
+}
 
 /* What a new game is made of. */
 typedef struct {
@@ -39,6 +45,11 @@ typedef struct {
     uint32_t seed, contact_time;
     uint32_t mouse_mask;
     uint64_t hold_due, resize_due;
+    Practice practice;
+    Hint hint;
+    bool hint_open;
+    uint32_t hint_budget; /* tentative assignments for one answer */
+    Control hint_back; /* what had the focus before the message */
     bool flag_mode, cancelled, key_down[256];
     int action_key, preview[8], preview_count;
     Move gesture;
@@ -65,7 +76,8 @@ typedef struct {
     int64_t (*clock_ns)(void);
     uint64_t now;
     char flags[8], seconds[8];
-    char headline[32], detail[96], lines[3][96];
+    char headline[32], detail[96], lines[3][sizeof ((Hint *)0)->text];
+    const char *body; /* the message that lines holds */
     const char *notice, *reason, *primary, *secondary;
     Control choice;
     bool unsaved, allow_play, loading;
@@ -83,7 +95,7 @@ typedef struct {
     im_content_dialog dialog;
     Control dialog_back;
     int dialog_answer;
-    im_event chosen; /* what chose the menu entry that brought the question up */
+    im_event chosen; /* what brought up the question or the reason of a hint */
     Setup next;
     Fit fit;
     bool away, bar, bar_keyboard;
@@ -113,6 +125,13 @@ void view_tick(im_window *window);
 im_fixed view_label(View *v, const Element *e, im_surface *s, int title);
 void result_show(View *v, unsigned previous, bool record);
 void result_layout(View *v);
+im_fixed message_layout(View *v, const char *text, const char *headline);
+void hint_ask(View *v);
+void hint_act(View *v, Control control);
+void hint_close(View *v);
+void hint_full(View *v);
+void hint_layout(View *v);
+bool second_press(const View *v, const im_event *event);
 void result_draw_text(View *v, Element *e, im_surface *s, int title);
 Element *view_action(View *v, Control id, const char *text, im_fixed right, im_fixed y);
 Element *view_action_wide(View *v, Control id, const char *text, im_fixed x, im_fixed y, im_fixed width);

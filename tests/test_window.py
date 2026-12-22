@@ -73,6 +73,9 @@ class Window(unittest.TestCase):
     def test_menus(self):
         self.native("menu-tests.exe", 300)
 
+    def test_hints(self):
+        self.native("hint-tests.exe", 300)
+
     def test_play(self):
         self.native("play-tests.exe", 120)
 
@@ -87,7 +90,7 @@ class Window(unittest.TestCase):
         exe = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve() / "window-capture.exe"
         for args in (["Ready", "Playing", "Medium", "Hexagon tiles"],
                      ["Lost", "Cleared", "Paused"],
-                     ["Difficulty menu", "More menu", "--below-title"]):
+                     ["Difficulty menu", "More menu", "Practice hint", "--below-title"]):
             subprocess.run([sys.executable, ROOT / "tools/check_native.py", "--program", exe, *args], check=True)
 
     def test_launch_and_capture(self):
@@ -174,8 +177,10 @@ class Window(unittest.TestCase):
                 time.sleep(.1)
                 self.paint()
 
-            def choose(self, entry, tap=18):
+            def choose(self, entry, tap=18, more=False):
                 self.key(tap, system=True)
+                if more:
+                    self.key(39)
                 self.key(13)
                 self.key(36)
                 for _ in range(entry):
@@ -324,6 +329,78 @@ class Window(unittest.TestCase):
             self.assertEqual(saved(), (1, 1, 15, 13, 0))
             second.choose(4)
             self.assertEqual(saved(), (0, 0, 10, 10, 0))
+        self.practise(launch, measure, target, user)
+
+    def practise(self, launch, measure, target, user):
+        """Practice on the narrowest board: its width, its message and what a relaunch keeps."""
+        import struct
+        import zlib
+
+        def practice():
+            data = target.read_bytes()
+            return data[7], data[12], struct.unpack_from("<H", data, 250)[0]
+
+        # A Ready custom board of 8 by 8 with 14 mines in the file of an Easy one.
+        with launch() as game:
+            game.choose(4)
+            game.choose(0)
+        data = bytearray(target.read_bytes())
+        self.assertEqual(data[4:13], bytes((5, 0, 0, 0, 10, 10, 14, 0, 0)))
+        self.assertEqual(data[250:452], bytes(202))
+        data[5], data[8:12] = 3, bytes((8, 8, 14, 0))
+        del data[252:324]
+        struct.pack_into("<I", data, len(data) - 4, zlib.crc32(data[:-4]))
+        target.write_bytes(data)
+        tall = 134 + 39*8 - 3 + 12 + 40
+        with launch() as game:
+            game.choose(0, more=True)
+            self.assertEqual(practice(), (1, 0, 0))
+            measure(game, (400, tall))
+            # Windows holds the least width, which follows the mode.
+            user.SetWindowPos(game.window, None, 0, 0, 100, 900, 0x16)
+            game.paint()
+            self.assertAlmostEqual(game.size()[0], 400, delta=1.01)
+            game.choose(0, more=True)
+            self.assertEqual(practice(), (0, 0, 0))
+            measure(game, (360, tall))
+            game.choose(0, more=True)
+            measure(game, (400, tall))
+        with launch(crash=True) as game:
+            measure(game, (400, tall))
+            self.assertEqual(practice(), (1, 0, 0))
+            game.key(39)
+            game.key(13)
+            self.assertEqual(practice(), (1, 1, 1))
+            playing = target.read_bytes()
+            game.key(ord("H"))
+            game.paint()
+            height = game.size()[1] - tall
+            self.assertIn(round(height), (94, 114, 134))
+            self.assertEqual(target.read_bytes(), playing)
+        # It ended with a hint open: the same game, at the height of before.
+        with launch() as game:
+            self.assertEqual(practice(), (1, 1, 1))
+            measure(game, (400, tall))
+            game.key(13)  # Resume has the focus
+            game.key(ord("H"))
+            game.key(13)
+            game.key(13)
+            self.assertGreater(practice()[2], 1)
+            game.click(game.size()[0] - 197, 52)  # Undo
+            self.assertEqual(practice(), (1, 1, 1))
+            # Maximised, a hint changes no size, and the window comes back at that of before.
+            game.command(0xf030)
+            full = game.size()
+            game.key(ord("H"))
+            game.paint()
+            self.assertTrue(game.zoomed())
+            self.assertEqual(game.size(), full)
+            game.key(27)
+            game.command(0xf120)
+            measure(game, (400, tall))
+        with launch() as game:
+            game.paint()
+            measure(game, (400, tall))
 
     def exercise(self, build, folder):
         import ctypes as ct

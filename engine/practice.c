@@ -28,6 +28,10 @@ static int clear(Practice *w, Hint *h, int status) {
     return status;
 }
 
+void practice_refuse(Hint *h) {
+    clear(NULL,h,CONFLICT);
+}
+
 int practice_ask(const Game *g, Practice *w, uint32_t budget, Hint *h) {
     if (!h || !g) return clear(w,h,INVALID);
     if (!w) return clear(w,h,NO_SPACE);

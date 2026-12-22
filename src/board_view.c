@@ -66,9 +66,7 @@ Tile board_tile(const View *v, int i) {
     case WRONG: t.name = "Wrong flag"; t.ink = MS_three; break;
     case COVERED: break;
     }
-    if (b->shape == HEXAGON) {
-        t.hint = v->tile_hint[i];
-    }
+    t.hint = v->tile_hint[i];
     t.focused = v->keyboard && v->focus == GRID && i == v->tile_focus;
     t.hover = t.fill == MS_t1 && i == v->tile_hover && !b->paused && b->state <= PLAYING;
     t.pressed = t.fill == MS_t1 && !b->paused && b->state <= PLAYING && play_pressed(v,i);
@@ -76,7 +74,7 @@ Tile board_tile(const View *v, int i) {
         t.fill = MS_open;
         t.hint = TILE_NONE;
     }
-    if (t.hint == TILE_TARGET && v->style.palette.theme == IM_CONTRAST) t.ink = MS_hitText;
+    if (t.hint == TILE_TARGET && b->shape == HEXAGON && v->style.palette.theme == IM_CONTRAST) t.ink = MS_hitText;
     return t;
 }
 
@@ -198,13 +196,14 @@ static bool paint_tile(View *v, im_surface *s, Tile t, im_rect r) {
         if (!hex_background(v,s,t,r)) return false;
     } else if (t.fill == MS_t1 && s->palette.theme == IM_CONTRAST) {
         im_fill_argb(s,r,radii,c[MS_t1]);
-        im_stroke_argb(s,r,radii,scale,c[t.hover ? MS_cyan : MS_tileEdge]);
+        if (!t.hint) im_stroke_argb(s,r,radii,scale,c[t.hover ? MS_cyan : MS_tileEdge]);
     } else if (t.fill == MS_t1) {
         bool brighten = t.hover;
         im_gradient_stop stops[] = {{0,brighten ? brighter(c[MS_t1]) : c[MS_t1]},
                                     {IM_ONE,brighten ? brighter(c[MS_t2]) : c[MS_t2]}};
         im_linear_gradient gradient = {.end_y=IM_ONE,.stops=stops,.stop_count=2};
-        if (t.hover) {
+        if (t.hint) im_gradient_fill_rect_linear(s,r,radii,&gradient);
+        else if (t.hover) {
             im_gradient_fill_rect_linear(s,r,radii,&gradient);
             im_stroke_argb(s,r,radii,scale,c[MS_cyan]);
         } else {
@@ -220,6 +219,13 @@ static bool paint_tile(View *v, im_surface *s, Tile t, im_rect r) {
             im_stroke_edges_argb(s,r,radii,0,scale,0,0,c[MS_tileEdge]);
         }
     } else im_fill_argb(s,r,radii,c[t.fill]);
+    if (!hex && t.hint) {
+        /* It takes the place of the edge and the shade, inside the focus. */
+        int inset = t.focused ? 2 : 0, width = t.hint == TILE_TARGET ? 3 : 2;
+        /* A stroke's radius is that of its middle, the page's that of its edge. */
+        im_stroke_argb(s,im_inset(r,inset*scale),rounded((TILE_RADIUS-inset)*scale-width*scale/2),width*scale,
+                       c[t.hint == TILE_TARGET ? MS_flag : MS_cyan]);
+    }
     if (!hex && t.focused) im_stroke_argb(s,r,radii,2*scale,c[MS_TextFillColorPrimary]);
     im_allocator memory = im_host_allocator(&v->host);
     uint32_t ink = c[t.ink];

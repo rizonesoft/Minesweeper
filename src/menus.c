@@ -272,6 +272,11 @@ static void choose(View *v, int i) {
     static const char *const questions[] = {"Start an Easy game?","Start a Medium game?","Start a Hard game?",NULL,
                                             "Start with square tiles?","Start with hexagon tiles?"};
     Setup next = game_setup(v);
+    if (v->menu_button == MORE && !i) {
+        next.practice = !next.practice;
+        game_replace(v,next,next.practice ? "Start with practice mode?" : "Start without practice mode?");
+        return;
+    }
     if (v->menu_button == MORE || i == CUSTOM) {
         v->entry = v->menu_items[i].label;
         return;

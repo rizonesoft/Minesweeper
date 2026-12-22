@@ -106,8 +106,9 @@ bool dialog_draw(View *v, im_surface *s, int index, int title) {
 }
 
 /* Whether this press is the second of a double click or tap whose first
-   chose the menu entry. Windows marks the clicks. A tap elsewhere is a new one. */
-static bool second_press(const View *v, const im_event *event) {
+   chose the menu entry or asked for the reason of a hint. Windows marks
+   the clicks. A tap elsewhere is a new one. */
+bool second_press(const View *v, const im_event *event) {
     const im_event *first = &v->chosen;
     if (!first->kind) return false;
     if (event->is_double_click) return true;

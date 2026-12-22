@@ -24,5 +24,7 @@ typedef struct {
 } Practice;
 
 int practice_ask(const Game *game, Practice *work, uint32_t budget, Hint *hint);
+/* The contract's one sentence for a board that gives no answer. */
+void practice_refuse(Hint *hint);
 int practice_why(const Game *game, Practice *work, Hint *hint);
 int practice_apply(Game *game, Practice *work, Hint *hint, uint64_t now);

@@ -9,15 +9,15 @@
 typedef struct {
     const char *name;
     State state;
-    int seconds, marked, message;
+    int seconds, marked;
 } Scene;
 static const Scene scenes[] = {
-    {"ready",READY,0,0,0}, {"playing",PLAYING,42,4,0}, {"lost",LOST,42,4,0},
-    {"cleared",CLEARED,42,14,0}, {"practice-hint",PLAYING,42,4,114},
-    {"medium",PLAYING,64,0,0}, {"hexagon-tiles",PLAYING,27,0,0}, {"paused",PLAYING,42,4,0},
-    {"difficulty-menu",PLAYING,42,4,0}, {"more-menu",PLAYING,42,4,0}, {"custom-board",PLAYING,42,4,0},
-    {"statistics",PLAYING,42,4,0}, {"how-to-play",PLAYING,42,4,0}, {"settings",PLAYING,42,4,0},
-    {"end-game",PLAYING,42,4,0} /* the question, which has no frame in the design */
+    {"ready",READY,0,0}, {"playing",PLAYING,42,4}, {"lost",LOST,42,4},
+    {"cleared",CLEARED,42,14}, {"practice-hint",PLAYING,42,4},
+    {"medium",PLAYING,64,0}, {"hexagon-tiles",PLAYING,27,0}, {"paused",PLAYING,42,4},
+    {"difficulty-menu",PLAYING,42,4}, {"more-menu",PLAYING,42,4}, {"custom-board",PLAYING,42,4},
+    {"statistics",PLAYING,42,4}, {"how-to-play",PLAYING,42,4}, {"settings",PLAYING,42,4},
+    {"end-game",PLAYING,42,4} /* the question, which has no frame in the design */
 };
 
 static void number(im_text *s, int n) { im_add_number(s,n,1); }
@@ -198,6 +198,11 @@ static bool capture(const Scene *scene, const char *theme, const char *folder) {
     }
     if (im_equal(name,"difficulty-menu") && !menu_open(&v,LEVEL)) return false;
     if (im_equal(name,"more-menu") && !menu_open(&v,MORE)) return false;
+    if (im_equal(name,"practice-hint")) {
+        hint_ask(&v);
+        hint_act(&v,WHY);
+        if (v.hint.stage != HINT_ACTION) return false;
+    }
     if (im_equal(name,"end-game")) {
         Setup next = game_setup(&v);
         next.size = board_level(MEDIUM);
@@ -206,7 +211,6 @@ static bool capture(const Scene *scene, const char *theme, const char *folder) {
     }
     /* The engine counts the first running second as 001. */
     b->elapsed = scene->seconds ? (scene->seconds-1)*1000 : 0;
-    v.message = scene->message;
     if (b->state >= CLEARED) result_show(&v,38,false);
     view_measure(&v);
     im_appearance system;
