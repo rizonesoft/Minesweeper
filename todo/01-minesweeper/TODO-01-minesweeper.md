@@ -50,7 +50,7 @@ title: "TODO-01 -- Minesweeper"
 | 16 | §16 | Pause | §13 | [x] |
 | 17 | §17 | Custom board | §15, §4 | [ ] |
 | 18 | §18 | Practice in the window | §5, §15, §14 | [x] |
-| 19 | §19 | Statistics and help | §6, §15 | [ ] |
+| 19 | §19 | Statistics and help | §6, §15 | [x] |
 | 20 | §20 | Settings | §6, §15, §8 | [ ] |
 | 21 | §21 | The game that waits | §6, §14 | [x] |
 | 22 | §22 | Sounds | §20 | [ ] |
@@ -834,9 +834,12 @@ Two dialogs to read.
 - [x] Scroll what does not fit in `src/dialog.c`. Done when: a test at 360 by 182 brings every line of the two dialogs and of the question for both shapes whole into view, in their order, by wheel, finger, page keys and arrows, finds the offset inside its limits after the window grew, shrank and changed its scale, reads title and buttons inside the window all the time, and finds no pixel of the text outside its part at 100, 150 and 300 percent. Cheaper substitute: cutting it off.
 - [x] Walk the built program in `tests/test_window.py`. Done when: Statistics, How to play, Reset with Cancel and with Reset are chosen by keys, the file shows the numbers of before and then none for that shape, and a relaunch keeps that. Cheaper substitute: the fakes alone.
 - [x] Register `src/reading.c`, a test program `reading-tests` in `CMakeLists.txt` and `tests/test_window.py`, and both states in the frames that `test_square_frames` compares. Done when: the suite runs them and fails when one element of either dialog is moved by a pixel. Cheaper substitute: a check by hand.
-- [ ] Commit: `window: statistics and help`
+- [x] Commit: `window: statistics and help`
 
 **Test checkpoint:** `python3 -m unittest tests.test_window tests.test_store tests.test_engine` passes with `reading-tests.exe`, `menu-tests.exe`, `engine-tests.exe` and the native walk of Statistics, and `python3 tools/check_native.py "Statistics" "How to play" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
+
+> **Verified:** 2026-12-22 | §19 | 05756fceb7c5838aca2ed89b138e0cb6adc7cb3e
+> **Review:** `docs/reviews/d01-t01-s19.json`
 
 ## 20. Settings
 
