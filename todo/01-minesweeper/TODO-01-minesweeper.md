@@ -563,6 +563,10 @@ The end of a game is told without covering the board.
 
 ## 15. Level and More menus
 
+> **Started:** 2026-12-22T02:03Z
+
+**Corrected 2026-12-22:** re-planned with `todo-graph.py replan`; the build first began at 2026-12-22T02:03:17Z; its review chain is kept as `docs/reviews/01-minesweeper/D01-T01-s15-chain1.md`.
+
 Two menus hold all that is not the game itself.
 
 **Corrected 2026-12-22:** The section named one file and five summary items. It now names what the build needs. The SDK's `im_menu` measures WinUI's own rows (a 12 px check, a circle for a radio item) and WinUI's shadow, which are not those of `design/layout.json` and the frames. So `im_menu` supplies the behaviour (items, focus, pointer, touch, keys, scrolling) on the contract's rectangles and `src/menus.c` paints them. The question uses `im_content_dialog` in the same way with the measures of the contract's own dialogs, in `src/dialog.c`, which §17, §19 and §20 reuse. The section did not say that a new size also resizes the window, what a running clock does behind the question, or what happens to an open menu when the window loses focus, is paused, is resized or shows a save problem.
@@ -571,13 +575,21 @@ Two menus hold all that is not the game itself.
 
 **Clock:** `design/SPEC.md` "Rules" lets the clock stop only at the end and in pause, so it runs on behind a menu and the question. Cancel changes nothing: board, marks, elapsed time and pause state are those of a game in which the menu was never opened.
 
-**Keyboard:** Alt or F10 pressed and released alone moves the focus to the level button and shows its ring; pressed again, or Escape, puts the focus back where it was. Alt with another key, a pointer press, or a loss of focus before the release is no tap, and Alt+Space still opens the system menu. On either button Left and Right change between the two, and Enter, Space or Down opens. In an open menu Up and Down go round, Home and End go to the ends, a first letter finds its entry, Left and Right open the other menu, Enter or Space chooses once on release, and Escape or Alt closes it with the focus on its button. Tab stays in the menu. In the question Tab and the arrows go between the buttons, Enter and Space press, and Escape cancels.
+**Question:** `game_replace` in `src/play.c` is the one way a level, a shape or §17's custom board replaces a game. It asks while a game is Playing or paused, whichever entry was chosen, and never in Ready, Cleared or Game over. It checks for a failed save when an entry is chosen and again when Start is pressed, and then shows the notice of §21 instead of replacing anything. The question says "End this game?" and "This board and its time will be lost." with Start and Cancel.
+
+**Modal input:** An open menu or question owns all keys, text, wheel and pointer input. F2, P, F, H, Ctrl+Z, arrows, and a press or release that began before it opened never reach the game. Opening one cancels a held square, a long press and a held key.
+
+**Focus:** A menu closed by Escape, Alt, a press beside, its own button or an interruption, and a question that is cancelled, give the focus back to the control or square that had it before the menu opened. In keyboard use the menu's own button counts as that control when the menu was opened from it.
+
+**New game:** It has the chosen level's width, height and mines, or the same ones when only the shape changes (a custom board keeps its own), the Ready state, a clock of 000, no marks, undo, hint, result or open custom offer, and keeps settings, statistics, scores, flag mode and practice.
+
+**Keyboard:** Alt or F10 pressed and released alone moves the focus to the level button and shows its ring; pressed again, or Escape, puts the focus back where it was. Alt with another key, a pointer press, or a loss of focus before the release is no tap, and Alt+Space still opens the system menu. On either button Left and Right change between the two, and Enter, Space or Down opens. In an open menu Up and Down go round, Home and End go to the ends, a first letter finds its entry, Left and Right open the other menu, Enter or Space chooses once on release, and Escape or Alt closes it. Tab stays in the menu. In the question Tab and the arrows go between the buttons, Enter and Space press, and Escape cancels.
 
 **Pointer:** A press beside a menu closes it and does nothing else: no square opens and no other button acts, on the press or its release. A press on the menu's own button closes it. A second press of a double click never reaches the question that the first one opened.
 
 **Interruptions:** Losing focus, minimising, locking, a save notice and a scale change close the menu. Minimising, locking and a save notice also cancel the question. A resize or a theme change keeps either open, inside the window, with the same entry in focus. While the last save failed, choosing a level shows the save notice of §21 instead of starting a game.
 
-**Window:** A new size sets the client size of the window and never changes theme, scores, settings or practice. A maximised window stays maximised and takes the new size when it is restored. The focus goes to the first square.
+**Window:** A new size sets the client size of the window and never changes theme, scores, settings or practice. A maximised window stays maximised and takes the new size when it is restored. Where Windows refuses a size or allows less, the new game is laid out and hit in the size that the window really has, as a result is in §14, and the next restore tries again. The focus goes to the first square.
 
 **Phase:** 2
 **Needs:** display-session, menus, dialog
@@ -587,26 +599,32 @@ Two menus hold all that is not the game itself.
 **Job:** find the rest when it is wanted.
 **Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
 **Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
-**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files; the disk is full, a write is interrupted or the program ends while a newly chosen game is saved.
+
+**Text size and disabled entries:** No entry of either menu is ever disabled, so none is drawn so. Rows that grow with Windows' larger text are §26, for every control at once.
 
 **Build order:**
 
 1. Pin the SDK. Done when: both readiness commands and the build pass.
-2. Write `src/menus.c` and open both in `src/capture.c`. Done when: both states pass.
-3. Write `src/dialog.c` and the change of level. Done when: `tests/menu_tests.c` passes for both answers.
-4. Walk them by keyboard and pointer. Done when: the walks pass.
+2. Register `src/menus.c`, `src/dialog.c`, `tests/menu_tests.c` and both frame states, and draw both menus. Done when: `menu-tests` builds and both states pass.
+3. Route keys and pointer into the menus, then the question. Done when: the keyboard and pointer walks pass.
+4. Replace the game and fit the window. Done when: the matrix of the question, the native sizes and the relaunch pass.
 
 - [ ] Build with an SDK that has flyouts and menus and the content dialog, by moving `sdk.json` to a green commit in a commit of its own when the pinned one lacks it. Done when: `python3 tools/sdk_ready.py --pinned menus` and `python3 tools/sdk_ready.py --pinned dialog` exit 0 and the build passes. Cheaper substitute: an unpinned copy.
+- [ ] Register `menu-tests` in `CMakeLists.txt` and `tests/test_window.py`, and both states in the frames that `test_square_frames` compares. Done when: the suite runs both and fails when one flyout element is moved by a pixel. Cheaper substitute: a check by hand.
 - [ ] Draw `×`, `·` and `…` in `view_label` of `src/window.c` by decoding UTF-8. Done when: the hint "10 × 10 · 14 mines" has the design's width of 97.47 and a missing glyph still fails the frame. Cheaper substitute: ASCII look-alikes.
 - [ ] Open the level menu with sizes, mines and both shapes in `src/menus.c`. Done when: the state Difficulty menu passes and a test finds the check on exactly the level and the shape in play for all levels and both shapes. Cheaper substitute: a list in the window.
 - [ ] Open More with practice, statistics, help and settings in `src/menus.c`. Done when: the state More menu passes and a test receives in `View.entry` the name of each entry, and of Custom…, once by pointer and once by keyboard; what it opens is proved where that is built. Cheaper substitute: buttons in the row.
-- [ ] Paint rest, pointer over, pressed, keyboard focus and a contrast theme in `menu_draw` of `src/menus.c`. Done when: a test finds a different row for each state, the ring for the keyboard only, and in contrast only system colours with the chosen row in highlight. Cheaper substitute: rest only.
+- [ ] Paint rest, pointer over, pressed, keyboard focus and a contrast theme in `menu_draw` of `src/menus.c`. Done when: a test reads from the pixels `SubtleFillColorSecondary` under the pointer, `SubtleFillColorTertiary` when pressed, a ring 2 px wide for the keyboard only, and in contrast the system's highlight pair on the row in focus and window colours on the others. Cheaper substitute: any change of colour.
 - [ ] Keep an open menu inside the window in `menu_layout` of `src/menus.c`. Done when: at 360 x 182, at 100, 150 and 300 percent, every entry can be brought into view and chosen by keys, wheel and touch. Cheaper substitute: cutting it off.
-- [ ] Ask in `src/dialog.c` before a level or shape ends a running or paused game, the chosen one again included, and never in Ready, Cleared or Game over. Done when: Cancel, Escape and an interruption leave the encoded game byte for byte as in a twin game that never opened the menu, at the same clock, and Start begins the new one. Cheaper substitute: losing the game.
-- [ ] Start the chosen game and fit the window in `src/play.c` and `src/window.c`. Done when: a native test reads the client size after Medium, Hard, Hexagon tiles and Easy, and after restoring a window that was maximised during the change, and a relaunch finds the chosen level and shape. Cheaper substitute: the old window.
 - [ ] Reach and close both by keyboard in `src/play.c`. Done when: the walk of "Keyboard" above passes in `tests/menu_tests.c`, and posted Alt, F10 and Alt+Space keys act on the built program. Cheaper substitute: pointer only.
-- [ ] Close on a press beside and on each interruption in `src/window.c`, `src/pause.c` and `src/session.c`. Done when: each line of "Pointer" and "Interruptions" above has a test that fails without it. Cheaper substitute: Escape only.
-- [ ] Add both states to the frames that `tests/test_window.py` compares and `menu-tests` to its programs. Done when: the suite fails when one flyout element is moved by a pixel. Cheaper substitute: a check by hand.
+- [ ] Give an open menu or question all input in `src/window.c`. Done when: a test sends each key and held press of "Modal input" above and the encoded game stays the same. Cheaper substitute: blocking the pointer only.
+- [ ] Close on a press beside and on each interruption in `src/window.c`, `src/pause.c` and `src/session.c`, and put the focus back. Done when: each line of "Pointer", "Interruptions" and "Focus" above has a test that fails without it, and the next arrow or Space acts on the control or square of before. Cheaper substitute: Escape only.
+- [ ] Ask in `src/dialog.c` before a level or shape ends a game. Done when: a table of Ready, Playing, paused, Cleared and Game over by each of the five entries asks exactly in Playing and paused, before anything changes, and Cancel, Escape and an interruption leave the encoded game byte for byte as in a twin game that never opened the menu, at the same clock. Cheaper substitute: losing the game.
+- [ ] Draw the question with the measures of the contract's dialogs in `src/dialog.c`. Done when: a test reads its boxes (at most 360 wide, title 20/28, buttons of equal width, inside the window at 360 x 182), smoke, text, focus ring and contrast colours at 100, 150 and 300 percent, and presses Start and Cancel by mouse, touch and keys at each. Cheaper substitute: the SDK's default look.
+- [ ] Replace the game only through `game_replace` in `src/play.c`. Done when: after each entry a test finds everything that "New game" above lists, and with a failed save each level, each shape and an open question's Start show the notice and keep the game until it is saved or given up. Cheaper substitute: the menu's own reset.
+- [ ] Keep the chosen game through a failure in `src/session.c`. Done when: a full disk, an interrupted write and an end of the program during the first save after a choice each leave a file that opens as the whole old or the whole new game. Cheaper substitute: only a normal close.
+- [ ] Fit the window to the new board in `src/window.c`. Done when: a native test reads the client size after Medium, Hard, Hexagon tiles and Easy and after restoring a window that was maximised during the change, a relaunch finds the chosen level, shape and size, and with a refused size every square can still be hit where it is drawn. Cheaper substitute: the old window.
 - [ ] Commit: `window: level and More menus`
 
 **Test checkpoint:** `python3 tools/check_native.py "Difficulty menu" "More menu" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel. `menu-tests.exe` and the native window test pass through `tests/test_window.py`.
@@ -657,6 +675,8 @@ SDK ced4706 adopted in 5a1b11e. Use IM_WINDOW_MINIMIZED_CHANGED and IM_SESSION_L
 
 Any board between the limits.
 
+**Corrected 2026-12-22:** Nothing here asked before a custom board ends a game. §15 owns the question in `game_replace`; Start of this dialog goes through it.
+
 **Phase:** 2
 **Needs:** display-session, dialog, number
 **Surface:** yes
@@ -675,6 +695,7 @@ Any board between the limits.
 - [ ] Open the dialog with three number boxes in `src/custom.c`. Done when: the state Custom board passes. Cheaper substitute: a text field.
 - [ ] Keep width, height and mines inside the engine's limits, the mines by the size. Done when: each limit, one past it, nothing and letters are tested. Cheaper substitute: an error after Start.
 - [ ] Say after the first square when no board can be proved and offer the number of mines that can. Done when: the contract's message is shown for the crowded board, its button plays, and nothing is ever played unproved. Cheaper substitute: a hidden guess.
+- [ ] Ask through `game_replace` of §15 when Start would end a running or paused game. Done when: Cancel of the dialog and Cancel of the question each leave the game and the remembered custom numbers as they were, and Start of both begins the custom board. Cheaper substitute: ending the game at once.
 - [ ] Remember the last custom board. Done when: it is there after a restart. Cheaper substitute: the defaults.
 - [ ] Commit: `window: custom boards`
 
