@@ -565,10 +565,25 @@ The end of a game is told without covering the board.
 
 Two menus hold all that is not the game itself.
 
+**Corrected 2026-12-22:** The section named one file and five summary items. It now names what the build needs. The SDK's `im_menu` measures WinUI's own rows (a 12 px check, a circle for a radio item) and WinUI's shadow, which are not those of `design/layout.json` and the frames. So `im_menu` supplies the behaviour (items, focus, pointer, touch, keys, scrolling) on the contract's rectangles and `src/menus.c` paints them. The question uses `im_content_dialog` in the same way with the measures of the contract's own dialogs, in `src/dialog.c`, which §17, §19 and §20 reuse. The section did not say that a new size also resizes the window, what a running clock does behind the question, or what happens to an open menu when the window loses focus, is paused, is resized or shows a save problem.
+
+**What each entry does:** Easy, Medium, Hard, Square tiles and Hexagon tiles start a new game here. Practice mode, Custom…, Statistics, How to play and Settings are handed on by name in `View.entry` and open nothing yet: §18, §17, §19, §19 and §20 build what they open. Screen reader names, roles and announcements are §25, motion §23, and tiles that shrink to fit §24.
+
+**Clock:** `design/SPEC.md` "Rules" lets the clock stop only at the end and in pause, so it runs on behind a menu and the question. Cancel changes nothing: board, marks, elapsed time and pause state are those of a game in which the menu was never opened.
+
+**Keyboard:** Alt or F10 pressed and released alone moves the focus to the level button and shows its ring; pressed again, or Escape, puts the focus back where it was. Alt with another key, a pointer press, or a loss of focus before the release is no tap, and Alt+Space still opens the system menu. On either button Left and Right change between the two, and Enter, Space or Down opens. In an open menu Up and Down go round, Home and End go to the ends, a first letter finds its entry, Left and Right open the other menu, Enter or Space chooses once on release, and Escape or Alt closes it with the focus on its button. Tab stays in the menu. In the question Tab and the arrows go between the buttons, Enter and Space press, and Escape cancels.
+
+**Pointer:** A press beside a menu closes it and does nothing else: no square opens and no other button acts, on the press or its release. A press on the menu's own button closes it. A second press of a double click never reaches the question that the first one opened.
+
+**Interruptions:** Losing focus, minimising, locking, a save notice and a scale change close the menu. Minimising, locking and a save notice also cancel the question. A resize or a theme change keeps either open, inside the window, with the same entry in focus. While the last save failed, choosing a level shows the save notice of §21 instead of starting a game.
+
+**Window:** A new size sets the client size of the window and never changes theme, scores, settings or practice. A maximised window stays maximised and takes the new size when it is restored. The focus goes to the first square.
+
 **Phase:** 2
 **Needs:** display-session, menus, dialog
+**Requested-by:** impossible/apps 1797902029711996-dbf79b
 **Surface:** yes
-**Fidelity:** `design/SPEC.md` "Menus" and "Acceptance", `design/frames/`, `design/layout.json`.
+**Fidelity:** `design/SPEC.md` "Menus", "Controls", "Dialogs" and "Acceptance", `design/frames/`, `design/layout.json`.
 **Job:** find the rest when it is wanted.
 **Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
 **Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
@@ -576,17 +591,25 @@ Two menus hold all that is not the game itself.
 
 **Build order:**
 
-1. Write `src/menus.c`. Done when: both states pass.
-2. Walk them by keyboard. Done when: the walk passes.
+1. Pin the SDK. Done when: both readiness commands and the build pass.
+2. Write `src/menus.c` and open both in `src/capture.c`. Done when: both states pass.
+3. Write `src/dialog.c` and the change of level. Done when: `tests/menu_tests.c` passes for both answers.
+4. Walk them by keyboard and pointer. Done when: the walks pass.
 
 - [ ] Build with an SDK that has flyouts and menus and the content dialog, by moving `sdk.json` to a green commit in a commit of its own when the pinned one lacks it. Done when: `python3 tools/sdk_ready.py --pinned menus` and `python3 tools/sdk_ready.py --pinned dialog` exit 0 and the build passes. Cheaper substitute: an unpinned copy.
-- [ ] Open the level menu with sizes, mines and both shapes in `src/menus.c`. Done when: the state Difficulty menu passes and the chosen ones are marked. Cheaper substitute: a list in the window.
-- [ ] Ask before a level or shape ends a running game. Done when: Cancel leaves board and clock as they were, and Start begins the new one. Cheaper substitute: losing the game.
-- [ ] Open More with practice, statistics, help and settings. Done when: the state More menu passes and a test receives the name of each entry; what it opens is proved where that is built. Cheaper substitute: buttons in the row.
-- [ ] Reach and close both by keyboard. Done when: Alt, arrows, Enter and Escape act as in Windows' own menus. Cheaper substitute: pointer only.
+- [ ] Draw `×`, `·` and `…` in `view_label` of `src/window.c` by decoding UTF-8. Done when: the hint "10 × 10 · 14 mines" has the design's width of 97.47 and a missing glyph still fails the frame. Cheaper substitute: ASCII look-alikes.
+- [ ] Open the level menu with sizes, mines and both shapes in `src/menus.c`. Done when: the state Difficulty menu passes and a test finds the check on exactly the level and the shape in play for all levels and both shapes. Cheaper substitute: a list in the window.
+- [ ] Open More with practice, statistics, help and settings in `src/menus.c`. Done when: the state More menu passes and a test receives in `View.entry` the name of each entry, and of Custom…, once by pointer and once by keyboard; what it opens is proved where that is built. Cheaper substitute: buttons in the row.
+- [ ] Paint rest, pointer over, pressed, keyboard focus and a contrast theme in `menu_draw` of `src/menus.c`. Done when: a test finds a different row for each state, the ring for the keyboard only, and in contrast only system colours with the chosen row in highlight. Cheaper substitute: rest only.
+- [ ] Keep an open menu inside the window in `menu_layout` of `src/menus.c`. Done when: at 360 x 182, at 100, 150 and 300 percent, every entry can be brought into view and chosen by keys, wheel and touch. Cheaper substitute: cutting it off.
+- [ ] Ask in `src/dialog.c` before a level or shape ends a running or paused game, the chosen one again included, and never in Ready, Cleared or Game over. Done when: Cancel, Escape and an interruption leave the encoded game byte for byte as in a twin game that never opened the menu, at the same clock, and Start begins the new one. Cheaper substitute: losing the game.
+- [ ] Start the chosen game and fit the window in `src/play.c` and `src/window.c`. Done when: a native test reads the client size after Medium, Hard, Hexagon tiles and Easy, and after restoring a window that was maximised during the change, and a relaunch finds the chosen level and shape. Cheaper substitute: the old window.
+- [ ] Reach and close both by keyboard in `src/play.c`. Done when: the walk of "Keyboard" above passes in `tests/menu_tests.c`, and posted Alt, F10 and Alt+Space keys act on the built program. Cheaper substitute: pointer only.
+- [ ] Close on a press beside and on each interruption in `src/window.c`, `src/pause.c` and `src/session.c`. Done when: each line of "Pointer" and "Interruptions" above has a test that fails without it. Cheaper substitute: Escape only.
+- [ ] Add both states to the frames that `tests/test_window.py` compares and `menu-tests` to its programs. Done when: the suite fails when one flyout element is moved by a pixel. Cheaper substitute: a check by hand.
 - [ ] Commit: `window: level and More menus`
 
-**Test checkpoint:** `python3 tools/check_native.py "Difficulty menu" "More menu" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
+**Test checkpoint:** `python3 tools/check_native.py "Difficulty menu" "More menu" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel. `menu-tests.exe` and the native window test pass through `tests/test_window.py`.
 
 ## 16. Pause
 
@@ -661,6 +684,8 @@ Any board between the limits.
 
 Hints are shown on the board itself.
 
+**Corrected 2026-12-22:** No section switched practice mode on. §15 hands on the entry by name and this section acts on it.
+
 **Phase:** 2
 **Needs:** display-session
 **Surface:** yes
@@ -675,6 +700,7 @@ Hints are shown on the board itself.
 1. Write `src/practice_view.c`. Done when: the state passes.
 2. Finish a board by hints. Done when: the walk passes.
 
+- [ ] Switch practice on and off from the entry that §15 hands on in `View.entry`, with the same question before a running game ends and the minimum window width of 400 in practice. Done when: a test turns it on and off by the menu, Cancel keeps the game, and the check stands in the menu while it is on. Cheaper substitute: a start option.
 - [ ] Show the two practice buttons only in practice in `src/practice_view.c`. Done when: the row equals the states with and without practice. Cheaper substitute: grey buttons.
 - [ ] Mark the numbers to look at, then the squares, with the reason under the board. Done when: the state Practice hint passes and all three steps are read back. Cheaper substitute: the answer.
 - [ ] Do the move from the message. Done when: Open them and Flag them do what they say and can be undone. Cheaper substitute: leaving it to the player.
