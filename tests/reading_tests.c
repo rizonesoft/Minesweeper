@@ -266,6 +266,14 @@ static int focus(void) {
             press(ESCAPE);
             CHECK(open_as(STATS));
         }
+        /* Only a move that changes what is seen asks for a new frame. */
+        im_fixed x, y, tx, ty;
+        middle(control(ALTERNATE),&x,&y);
+        middle(v->items+v->text_first-1,&tx,&ty);
+        for (int i = 0; i < 2; i++) {
+            CHECK(hover(x,y) && v->hover == ALTERNATE && !hover(x+PX(1),y));
+            CHECK(hover(tx,ty) && !v->hover && !hover(tx+PX(1),ty));
+        }
         press(ESCAPE);
         CASE(!v->dialog.owner && v->focus == back,what,none,from,v->focus);
     }
@@ -383,6 +391,17 @@ static int accidents(void) {
             CHECK(!timed(device,5000,x,y,false) && open_as(ASK_RESET) && !draw_size(360,182));
             const Element *e = control(FORGET);
             CHECK(x > e->x && x < e->x+e->width && y > e->y && y < e->y+e->height);
+            if (device == TOUCH) {
+                /* Another finger beside the buttons does not make the second tap a new one. */
+                im_fixed tx, ty;
+                middle(named(titles[ASK_RESET]),&tx,&ty);
+                for (int down = 1; down >= 0; down--) {
+                    im_event e = contact(TOUCH,down,tx,ty);
+                    e.pointer_id += 7;
+                    e.timestamp_ms = 5100;
+                    window.event(&window,&e);
+                }
+            }
             CHECK(!timed(device,5200,x,y,true) && open_as(ASK_RESET));
             /* Nor does a second press on Cancel close the statistics. */
             middle(control(ALTERNATE),&x,&y);
@@ -483,7 +502,34 @@ static void roll(int way, int down) {
     }
 }
 
-static uint32_t first_frame[WIDE*TALL];
+static int inked(const Element *e, uint32_t colour) {
+    int n = 0;
+    for (im_fixed y = e->y; y < e->y+e->height; y += IM_ONE) for (im_fixed x = e->x; x < e->x+e->width; x += IM_ONE)
+        n += within(pixel(x,y),colour,12);
+    return n;
+}
+
+/* The text of a scrolled dialog is that of a window which shows it all. */
+static uint32_t first_frame[WIDE*TALL], tall_frame[WIDE*TALL];
+static int nearest(im_fixed y) { return (int)(((int64_t)y*v->scale/IM_ONE+IM_ONE/2)/IM_ONE); }
+static int painted(int tall_top, int wide) {
+    const im_dialog_layout *l = &v->dialog.layout;
+    if (v->scale%IM_ONE) {
+        const uint32_t *c = v->style.colour;
+        uint32_t ink = over(over(c[MS_SolidBackgroundFillColorBase] & 0xffffff,c[MS_dialogtop]),c[MS_TextFillColorPrimary]);
+        for (int i = v->text_first; i < v->text_end; i++) {
+            const Element *e = &v->items[i];
+            if (e->y-PX(32) >= l->content.top && e->y+e->height-PX(32) <= l->content.bottom)
+                CASE(inked(e,ink) > 3,i,v->dialog.offset/IM_ONE,0,0);
+        }
+        return 0;
+    }
+    int top = nearest(l->content.top), left = nearest(l->content.left), bytes = (nearest(l->content.right)-left)*(int)sizeof *pixels;
+    for (int y = top+1; y < nearest(l->content.bottom)-1; y++)
+        CASE(!memcmp(pixels+y*wide+left,tall_frame+(tall_top+y-top+nearest(v->dialog.offset))*wide+left,(size_t)bytes),
+             y,top,tall_top,v->dialog.offset/IM_ONE);
+    return 0;
+}
 
 static int scrolled(void) {
     static const float scales[] = {1,1.5f,3};
@@ -492,8 +538,24 @@ static int scrolled(void) {
             scale = 1;
             CHECK(!deal(board_level(EASY),EASY,(Shape)shape,false,AT_PLAYING) && !few((Shape)shape) && !reach(MOUSE,what));
             scale = scales[z];
+            CHECK(!draw_size(360,560) && !v->dialog.layout.limit);
+            memcpy(tall_frame,pixels,sizeof tall_frame);
+            int tall_top = nearest(v->dialog.layout.content.top);
             CHECK(!draw_size(360,182));
             v->keyboard = false;
+            CHECK(!draw_size(360,182));
+            /* Over the title or a button the wheel turns nothing. */
+            const Element *still[] = {named(titles[what]),control(ALTERNATE)};
+            for (int i = 0; i < 2; i++) {
+                im_fixed x, y;
+                middle(still[i],&x,&y);
+                im_event e = contact(MOUSE,false,x,y);
+                e.kind = IM_POINTER_WHEEL;
+                e.mouse_button = 0;
+                e.dy = -120;
+                window.event(&window,&e);
+                CHECK(!v->dialog.offset);
+            }
             CHECK(!draw_size(360,182));
             const im_dialog_layout *l = &v->dialog.layout;
             int wide = row_length, high = (int)(182*scale);
@@ -518,18 +580,19 @@ static int scrolled(void) {
                     for (int py = 0; py < high; py++) for (int px = 0; px < wide; px++) {
                         if (pixels[py*wide+px] == first_frame[py*wide+px]) continue;
                         im_fixed x = (im_fixed)((int64_t)PX(px)*IM_ONE/v->scale), y = (im_fixed)((int64_t)PX(py)*IM_ONE/v->scale);
-                        /* Only the text's part and the mark beside it may change, and the line on its upper edge. */
-                        bool line = y < l->content.top+PX(2);
-                        CASE(y > l->content.top-IM_ONE && y < l->content.bottom && x > l->content.left-(line ? PX(25) : IM_ONE) &&
+                        /* Only the text's part and the mark beside it may change, and the line above it. */
+                        bool line = y < l->content.top;
+                        CASE(y > l->content.top-PX(2) && y < l->content.bottom && x > l->content.left-(line ? PX(25) : IM_ONE) &&
                              x < l->content.right+PX(line ? 25 : 14),z,what,px,py);
                         changed++;
                     }
                     CHECK(!!changed == !!v->dialog.offset);
                     if (v->dialog.offset) {
-                        /* Beside the text only the line can be on that edge. */
-                        im_fixed x = l->content.left-PX(12), y = l->content.top+PX(32)+IM_ONE/2;
+                        /* The line is above the text and as wide as the panel. */
+                        im_fixed x = l->content.left-PX(12), y = l->content.top+PX(32)-IM_ONE/2;
                         CHECK(pixel(x,y) != pixel(x,y+PX(4)) && pixel(x,y+PX(4)) == pixel(x,y-PX(4)));
                     }
+                    CHECK(!painted(tall_top,wide));
                     CHECK(button->y-PX(8) >= l->commands.top+PX(32) && button->y+button->height+PX(8) <= l->commands.bottom+PX(32));
                     if (v->dialog.offset == at) break;
                 }
@@ -548,13 +611,6 @@ static int scrolled(void) {
         }
     scale = 1;
     return 0;
-}
-
-static int inked(const Element *e, uint32_t colour) {
-    int n = 0;
-    for (im_fixed y = e->y; y < e->y+e->height; y += IM_ONE) for (im_fixed x = e->x; x < e->x+e->width; x += IM_ONE)
-        n += within(pixel(x,y),colour,12);
-    return n;
 }
 
 static int coloured(void) {
@@ -592,11 +648,43 @@ static int coloured(void) {
     return 0;
 }
 
+/* The page behind a dialog stands where it stood, and the divider of the
+   buttons is of whole pixels. */
+static int behind(void) {
+    static const float scales[] = {1,1.25f,1.5f,2,3};
+    for (int z = 0; z < 5; z++) for (int what = STATS; what <= ASK_RESET; what++) {
+        scale = 1;
+        CHECK(!easy(AT_CLEARED) && !few(SQUARE));
+        scale = scales[z];
+        im_appearance system = contrast(); /* no shadow around the panel */
+        style_update(&v->style,&system,FOLLOW_SYSTEM);
+        v->style.colour[MS_SmokeFillColorDefault] = 0x4d000000; /* contrast hides the page behind */
+        CHECK(!draw_size(520,400) && v->scroll > 0);
+        int scroll = v->scroll, wide = row_length, high = (int)(400*scale);
+        memcpy(first_frame,pixels,(size_t)wide*high*sizeof *pixels);
+        CHECK(!reach(KEYS,what) && !draw_size(520,400) && v->scroll == scroll);
+        const Element *panel = named("dlg"), *top = named("top");
+        uint32_t smoke = v->style.colour[MS_SmokeFillColorDefault];
+        int edge = nearest(panel->x)-(int)(3*scale), marks = 0;
+        for (int y = 0; y < high; y++) for (int x = 0; x < edge; x++) {
+            CASE(within(pixels[y*wide+x],over(first_frame[y*wide+x] & 0xffffff,smoke),3),z,what,x,y);
+            marks += x && first_frame[y*wide+x] != first_frame[y*wide];
+        }
+        CHECK(marks > 20);
+        int x = nearest(panel->x+PX(12)), y = nearest(top->y+top->height-PX(32)), rows = 0;
+        uint32_t line = pixels[y*wide+x], below = pixels[(y+(int)(6*scale))*wide+x];
+        while (pixels[(y+rows)*wide+x] == line) rows++;
+        CASE(line != below && pixels[(y+rows)*wide+x] == below && rows >= 1 && rows <= (int)(scale+1),z,what,rows,y);
+    }
+    scale = 1;
+    return 0;
+}
+
 int im_main(void) {
     static const struct { const wchar_t *name; int (*run)(void); } parts[] = {
         {L"figures",figures}, {L"text",text}, {L"ways",ways}, {L"opened",opened}, {L"focus",focus},
         {L"interruptions",interruptions}, {L"reset",reset}, {L"accidents",accidents}, {L"failed",failed},
-        {L"results",results}, {L"scrolled",scrolled}, {L"coloured",coloured},
+        {L"results",results}, {L"scrolled",scrolled}, {L"coloured",coloured}, {L"behind",behind},
     };
     bool one = false;
     for (unsigned i = 0; i < sizeof parts/sizeof *parts; i++) one |= im_has_argument(parts[i].name);

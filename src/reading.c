@@ -4,16 +4,22 @@
 
 enum { LINE = 20, STEP = 26, PARAGRAPH = 10, BLOCK = 127, RULE = 112 };
 
+/* The ways of the three moves, below each other on the page and one text
+   for those who only hear it. */
+#define OPEN_WAYS "with a click, a tap or Space."
+#define FLAG_WAYS "with a right click, a long press or F."
+#define AROUND_WAYS "of a finished number with a double click or Enter."
+
 static const char *const rules[] = {
     "Open every square that has no mine. A number tells you how many mines touch that square.",
-    "with a click, a tap or Space. with a right click, a long press or F. of a finished number with a double click or Enter.",
+    OPEN_WAYS " " FLAG_WAYS " " AROUND_WAYS,
     "You never have to guess: every board can be solved by reasoning. Practice mode explains each step."
 };
 /* The second rule: the name of a move in bold, and the ways to make it. */
 static const char *const moves[][2] = {
-    {"Open","with a click, a tap or Space."},
-    {"Flag","with a right click, a long press or F."},
-    {"Open the neighbours","of a finished number with a double click or Enter."}
+    {"Open",OPEN_WAYS},
+    {"Flag",FLAG_WAYS},
+    {"Open the neighbours",AROUND_WAYS}
 };
 
 static char *digits(char *out, uint32_t n) {
@@ -139,7 +145,7 @@ static void words(View *v, im_surface *s, int title) {
 }
 
 /* What does not fit scrolls between the title and the buttons, with a thin
-   mark of where it stands and a line where it goes on above. */
+   mark of where it stands and a line above it where it goes on there. */
 bool reading_draw(View *v, im_surface *s, int title) {
     const im_dialog_layout *l = &v->dialog.layout;
     if (l->limit <= 0) {
@@ -166,6 +172,7 @@ bool reading_draw(View *v, im_surface *s, int title) {
     if (v->dialog.offset) {
         Element line = part;
         line.x -= PX(24);
+        line.y -= IM_ONE;
         line.width += PX(48);
         line.height = IM_ONE;
         im_fill_argb(s,view_snapped(&line,s->scale,title),(im_radii){0},v->style.colour[MS_CardStrokeColorDefault]);

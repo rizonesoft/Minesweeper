@@ -293,7 +293,7 @@ static bool draw_client(View *v, im_surface s, int title, bool active) {
             v->dialog.owner = NULL;
             v->pressed = v->hover = v->focus = NO_CONTROL;
             view_layout(v);
-            bool ok = draw_controls(v,s,title,active);
+            bool ok = draw_controls(v,s,title+v->scroll,active);
             v->notice = notice;
             v->dialog.owner = owner;
             v->pressed = pressed;
@@ -472,7 +472,6 @@ static bool dispatch(im_window *window, const im_event *event) {
         }
         im_event place = view_unscrolled(v,event);
         if (second_press(v,&place)) return true;
-        v->chosen = (im_event){0};
         if (event->kind == IM_POINTER_DOWN) {
             /* A second press still belongs to the original control, even
                when the first release exposed a tile under the pointer. */

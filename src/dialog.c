@@ -136,7 +136,10 @@ bool dialog_draw(View *v, im_surface *s, int index, int title) {
     if (e->fill == MS_dialogtop) {
         im_rect r = view_snapped(e,scale,title);
         im_fill_argb(s,r,(im_radii){a,a,0,0},colour[MS_dialogtop]);
-        im_fill_argb(s,(im_rect){r.left,r.bottom,r.right,r.bottom+scale},(im_radii){0},colour[MS_CardStrokeColorDefault]);
+        Element line = *e;
+        line.y += line.height;
+        line.height = IM_ONE;
+        im_fill_argb(s,view_snapped(&line,scale,title),(im_radii){0},colour[MS_CardStrokeColorDefault]);
         return true;
     }
     im_fill_argb(s,view_snapped(e,scale,title),(im_radii){0},colour[MS_SmokeFillColorDefault]);
@@ -148,15 +151,19 @@ bool dialog_draw(View *v, im_surface *s, int index, int title) {
 
 /* Whether this press is the second of a double click or tap whose first
    brought up or closed a dialog or asked for the reason of a hint. Windows marks
-   the clicks. A tap elsewhere is a new one. */
-bool second_press(const View *v, const im_event *event) {
-    const im_event *first = &v->chosen;
+   the clicks, and any other click ends the pair. A tap elsewhere is a new one,
+   and another finger between the two taps changes nothing. */
+bool second_press(View *v, const im_event *event) {
+    im_event *first = &v->chosen;
     if (!first->kind) return false;
     if (event->is_double_click) return true;
-    int64_t reach = (int64_t)SECOND_TAP_REACH*v->scale/IM_ONE, x = event->x-first->x, y = event->y-first->y;
-    return first->kind == IM_TOUCH_UP && event->kind == IM_TOUCH_DOWN && first->pointer_kind == event->pointer_kind &&
-           first->timestamp_ms && event->timestamp_ms && event->timestamp_ms-first->timestamp_ms < SECOND_TAP_MS &&
-           x*x+y*y <= reach*reach;
+    if (first->kind == IM_TOUCH_UP && first->timestamp_ms && event->timestamp_ms &&
+        event->timestamp_ms-first->timestamp_ms < SECOND_TAP_MS) {
+        int64_t reach = (int64_t)SECOND_TAP_REACH*v->scale/IM_ONE, x = event->x-first->x, y = event->y-first->y;
+        return event->kind == IM_TOUCH_DOWN && first->pointer_kind == event->pointer_kind && x*x+y*y <= reach*reach;
+    }
+    *first = (im_event){0};
+    return false;
 }
 
 bool dialog_event(View *v, const im_event *event) {
@@ -168,22 +175,33 @@ bool dialog_event(View *v, const im_event *event) {
     bool down = event->kind == IM_POINTER_DOWN || event->kind == IM_TOUCH_DOWN;
     if (down) {
         if (second_press(v,event)) return true;
-        v->chosen = (im_event){0};
         v->keyboard = false;
     } else if (event->kind == IM_KEY_DOWN) v->keyboard = true;
     im_input_event input;
     if (!im_win_event_to_menu_input(event,&input)) return true;
     im_content_dialog *d = &v->dialog;
+    im_dialog_button hover = d->hover;
+    im_fixed offset = d->offset;
+    bool captured = d->captured;
     im_fixed page = d->layout.content.bottom-d->layout.content.top-PX(LINE), notch = page < PX(NOTCH) ? page : PX(NOTCH);
     if (event->kind == IM_KEY_DOWN && (event->key == PAGE_UP || event->key == PAGE_DOWN || event->key == UP || event->key == DOWN)) {
         /* A line of the page before stays, so that each is whole at one time. */
         im_fixed step = event->key == PAGE_UP || event->key == PAGE_DOWN ? page : PX(LINE);
         scroll(d,(int64_t)d->offset+(event->key == PAGE_UP || event->key == UP ? -step : step));
-    } else if (input.kind == IM_INPUT_POINTER_WHEEL) scroll(d,d->offset-(int64_t)input.wheel_dy*notch/120);
+    } else if (input.kind == IM_INPUT_POINTER_WHEEL) {
+        /* As in the SDK's dialog, the wheel turns the text that it is over. */
+        const im_rect *r = &d->layout.content;
+        int64_t x = (int64_t)input.dev_x*IM_ONE/v->scale, y = (int64_t)input.dev_y*IM_ONE/v->scale;
+        if (x >= r->left && x < r->right && y >= r->top && y < r->bottom)
+            scroll(d,d->offset-(int64_t)input.wheel_dy*notch/120);
+    }
     else im_content_dialog_input(d,&input,false);
     int answer = v->dialog_answer;
     v->dialog_answer = 0;
     if (!answer) {
+        /* A pointer that goes over the same place changes nothing. */
+        if ((event->kind == IM_POINTER_MOVE || event->kind == IM_TOUCH_MOVE) && hover == d->hover &&
+            offset == d->offset && captured == d->captured) return false;
         view_layout(v);
         return true;
     }

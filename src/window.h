@@ -143,7 +143,7 @@ void hint_act(View *v, Control control);
 void hint_close(View *v);
 void hint_full(View *v);
 void hint_layout(View *v);
-bool second_press(const View *v, const im_event *event);
+bool second_press(View *v, const im_event *event);
 bool view_enabled(const View *v, Control id);
 im_event view_unscrolled(const View *v, const im_event *event);
 void result_draw_text(View *v, Element *e, im_surface *s, int title);
