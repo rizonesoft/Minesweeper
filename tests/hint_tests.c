@@ -98,6 +98,10 @@ static int step(int device) {
     clues[g->board.shape] |= 1u<<(h->clues > 2 ? 2 : h->clues);
     int from = h->clues;
     go(device,WHY);
+    /* Exactly the squares of the solver's own conclusion, on the board and in the move. */
+    const Conclusion *proof = &v->practice.proof;
+    CHECK(h->targets == proof->targets && h->mine == proof->mine);
+    for (int i = 0; i < proof->targets; i++) CHECK(v->tile_hint[proof->target[i]] == TILE_TARGET);
     CHECK(h->stage == HINT_ACTION && marked(TILE_TARGET) == h->targets && h->targets && marked(TILE_CLUE) == from);
     CHECK(named(h->text) && !control(WHY) && control(CLOSE_HINT) && (device != KEYS || v->focus == DO_HINT));
     static const char *const labels[2][2] = {{"Open it","Open them"},{"Flag it","Flag them"}};
@@ -293,14 +297,14 @@ static int refusals(void) {
 }
 
 /* A history with room for this many more squares, before a hint about several. */
-static int fill(int room) {
+static int fill(int room, int more) {
     CHECK(!lesson(SQUARE));
     for (;;) {
         ask(MOUSE);
         push(MOUSE,WHY);
         int targets = v->hint.targets;
-        push(MOUSE,targets > 1 ? CLOSE_HINT : DO_HINT);
-        if (targets > 1) break;
+        push(MOUSE,targets > more ? CLOSE_HINT : DO_HINT);
+        if (targets > more) break;
     }
     /* Two marks or three bring a square back to none. */
     int left = HISTORY_LIMIT-room-g->entries, two = left%2 ? 3 : 0;
@@ -313,13 +317,13 @@ static int fill(int room) {
 }
 
 static int full(void) {
-    CHECK(!fill(0) && game_full(g) && !follow());
+    CHECK(!fill(0,1) && game_full(g) && !follow());
     touch_tile(MOUSE,90);
     CHECK(!same() && warned(no_room));
     push(MOUSE,CLOSE_HINT);
     /* What would move nothing anyway says nothing, and keeps a hint. */
     int flagged = 0, number = 0;
-    CHECK(!fill(1));
+    CHECK(!fill(1,1));
     while (!g->cells[flagged].mine || g->cells[flagged].mark) flagged++;
     CHECK(game_move(g,flagged,MARK,(uint64_t)ms) && game_full(g) && !draw());
     while (!g->cells[number].open || !g->cells[number].number || board_allows(&g->board,number,CHORD)) number++;
@@ -332,7 +336,7 @@ static int full(void) {
     timed(MOUSE,10,x,y,false);
     timed(MOUSE,150,x,y,true);
     CHECK(v->hint.stage == HINT_LOOK && marked(TILE_CLUE) && !same());
-    CHECK(!fill(1) && !game_full(g) && !follow());
+    CHECK(!fill(1,1) && !game_full(g) && !follow());
     v->focus = FLAGS;
     ask(KEYS);
     press(ENTER);
@@ -350,6 +354,26 @@ static int full(void) {
     for (int i = 0; i < 11; i++) push(MOUSE,BACK); /* an even number of marks */
     CHECK(silent());
     CHECK(!step(KEYS));
+    /* Refused whole until there is room for every square of the hint. */
+    CHECK(!fill(0,2));
+    int refused = 0;
+    for (int free = 0;; free += 2) {
+        ask(MOUSE);
+        push(MOUSE,WHY);
+        int targets = v->hint.targets, entries = g->entries;
+        CHECK(targets > 2 && HISTORY_LIMIT-entries == free && !follow());
+        push(MOUSE,DO_HINT);
+        if (free >= targets) {
+            CHECK(silent() && g->entries == entries+targets);
+            break;
+        }
+        CHECK(!same() && warned(no_room));
+        refused++;
+        push(MOUSE,REVERSE);
+        push(MOUSE,BACK);
+        CHECK(silent());
+    }
+    CHECK(refused > 1);
     return 0;
 }
 
@@ -770,6 +794,18 @@ static int focus(void) {
         press(ENTER);
         CHECK(v->focus == (g->board.state == PLAYING ? GRID : AGAIN) && v->tile_focus == 33);
     }
+    /* A loss gives the focus to New game too, and Undo gives it to the board. */
+    CHECK(!lesson(SQUARE));
+    int mine = 0;
+    while (!g->cells[mine].mine) mine++;
+    press('H');
+    press(ESCAPE);
+    v->focus = GRID;
+    v->tile_focus = mine;
+    press(SPACE);
+    CHECK(g->board.state == LOST && v->focus == AGAIN && v->keyboard);
+    undo_key();
+    CHECK(g->board.state == PLAYING && v->focus == GRID && v->tile_focus == mine);
     CHECK(!lesson(SQUARE));
     press(TAB);
     while (v->focus != FLAGS) press(TAB);
@@ -1030,6 +1066,19 @@ static int switched(void) {
     CHECK(v->notice);
     push(MOUSE,CONTINUE_GAME);
     CHECK(!pick(MOUSE,MORE,0) && v->notice && !g->practice && g->board.state == PLAYING);
+    /* The save of the new game itself fails. */
+    for (int on = 0; on < 2; on++) {
+        write_status = FILE_SAVED;
+        CHECK(!deal(board_level(EASY),EASY,SQUARE,!on,AT_READY));
+        write_status = FILE_WRITE_ERROR;
+        CHECK(!pick(MOUSE,MORE,0) && v->notice && v->unsaved);
+        CHECK(g->practice == on && g->board.state == READY && !g->entries);
+        CHECK(game_decode(&twin,disk,length) == SAVE_OK && twin.practice == !on);
+        write_status = FILE_SAVED;
+        push(MOUSE,ACCEPT);
+        CHECK(!v->notice && !v->unsaved && g->practice == on);
+        CHECK(!again(false) && g->practice == on && g->board.state == READY && window.min_width == (on ? 400 : 360));
+    }
     return 0;
 }
 
