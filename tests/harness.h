@@ -92,16 +92,18 @@ static inline int draw_size(int width, int height) {
 static inline int draw(void) { return draw_size(v->width,v->height-32); }
 
 /* Start the program on the file that is there. */
-static inline int start(void) {
+static inline int start_with(int theme) {
     square_release(v);
     memset(&session,0,sizeof session);
     write_status = FILE_SAVED;
-    CHECK(session_init(&session,&window) && g->settings.theme == 1);
+    CHECK(session_init(&session,&window) && g->settings.theme == theme);
     v->clock_ns = sample;
     style_update(&v->style,&(im_appearance){0},FORCE_DARK);
     v->now = (uint64_t)ms;
     return 0;
 }
+
+static inline int start(void) { return start_with(1); }
 
 static inline int enter(const Game *made) {
     length = game_encode(made,ms,disk,sizeof disk);
@@ -115,7 +117,7 @@ static inline int deal(Level size, int level, Shape shape, bool practice, int si
     memset(&made,0,sizeof made);
     int count = size.width*size.height;
     for (int i = 0; i < count; i++) map[i] = i < size.mines;
-    made.settings.theme = 1;
+    made.settings = (Settings){.theme=1,.questions=1,.timer=1,.animations=1};
     made.scores[1][ALL_LEVELS] = made.scores[1][MEDIUM] = (Score){5,3,2,2,71,300};
     if (situation == AT_READY) CHECK(game_ready(&made,size,level,shape,practice));
     else {

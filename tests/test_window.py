@@ -79,6 +79,9 @@ class Window(unittest.TestCase):
     def test_reading(self):
         self.native("reading-tests.exe", 600)
 
+    def test_settings(self):
+        self.native("settings-tests.exe", 600)
+
     def test_play(self):
         self.native("play-tests.exe", 120)
 
@@ -94,7 +97,7 @@ class Window(unittest.TestCase):
         for args in (["Ready", "Playing", "Medium", "Hexagon tiles"],
                      ["Lost", "Cleared", "Paused"],
                      ["Difficulty menu", "More menu", "Practice hint", "--below-title"],
-                     ["Statistics", "How to play", "--below-title"]):
+                     ["Statistics", "How to play", "Settings", "--below-title"]):
             subprocess.run([sys.executable, ROOT / "tools/check_native.py", "--program", exe, *args], check=True)
 
     def test_launch_and_capture(self):
@@ -335,6 +338,7 @@ class Window(unittest.TestCase):
             self.assertEqual(saved(), (0, 0, 10, 10, 0))
         self.practise(launch, measure, target, user)
         self.read(launch, target)
+        self.turn(launch, target, user)
 
     def practise(self, launch, measure, target, user):
         """Practice on the narrowest board: its width, its message and what a relaunch keeps."""
@@ -471,6 +475,93 @@ class Window(unittest.TestCase):
             game.key(13)
             game.key(27)
         self.assertEqual(scores(), bytes(112) + shape)
+
+    def turn(self, launch, target, user):
+        """All five settings by keys, in the file and on the window of the next program."""
+        import ctypes as ct
+        from ctypes import wintypes as w
+
+        gdi = ct.WinDLL("gdi32")
+        gdi.GetPixel.restype = w.DWORD
+        user.GetDC.restype = w.HDC
+
+        def settings():
+            return tuple(target.read_bytes()[13:18])
+
+        def kept():
+            """The file without the settings, the clock and the checksum."""
+            data = target.read_bytes()
+            return data[:13] + data[26:-4]
+
+        def light(game, x, y, width=1, height=1):
+            """How light each pixel of this part is, from 0 to 255."""
+            scale = user.GetDpiForWindow(game.window)/96
+            dc = w.HDC(user.GetDC(game.window))
+            try:
+                found = [gdi.GetPixel(dc, round(i*scale), round(j*scale)) for i in range(x, x+width) for j in range(y, y+height)]
+            finally:
+                user.ReleaseDC(game.window, dc)
+            self.assertNotIn(0xffffffff, found)
+            return [(value >> 8) & 255 for value in found]
+
+        def look(game):
+            """Whether title bar and page are light, and whether a clock is there."""
+            game.paint()
+            wide = round(game.size()[0])
+            bar, page = light(game, 170, 6)[0], light(game, 6, 140)[0]
+            clock = light(game, wide - 110, 86, 92, 26)
+            self.assertEqual(bar > 128, page > 128, (bar, page))
+            return page > 128, max(clock) - min(clock) > 90
+
+        def theme(game, choice):
+            game.key(13)
+            game.key(36)
+            for _ in range(choice):
+                game.key(40)
+            game.key(13)
+
+        with launch(crash=True) as game:
+            if target.read_bytes()[7] == 0:
+                game.choose(0, more=True)
+                game.key(13)  # Start, where a game was in play
+            game.key(39)
+            game.key(13)
+            game.key(36)
+            game.key(13)
+            playing = kept()
+            self.assertEqual((playing[7], playing[12]), (1, 1))
+            self.assertEqual(settings(), (0, 1, 1, 0, 1))
+            self.assertTrue(look(game)[1])
+            game.choose(3, more=True)
+            game.key(9)
+            theme(game, 1)
+            self.assertEqual(settings(), (1, 1, 1, 0, 1))
+            wanted = [1, 1, 1, 0, 1]
+            for i in range(1, 5):
+                game.key(9)
+                game.key(32 if i % 2 else 13)
+                wanted[i] ^= 1
+                self.assertEqual(settings(), tuple(wanted))
+            self.assertEqual(kept(), playing)
+        # It ended with the dialog open. The first frame of the next one has the theme and no clock.
+        with launch() as game:
+            self.assertEqual(look(game), (True, False))
+            self.assertEqual((settings(), kept()), ((1, 0, 0, 1, 0), playing))
+            game.choose(3, more=True)
+            game.key(9)
+            theme(game, 2)
+            wanted = [2, 0, 0, 1, 0]
+            for i in range(1, 5):
+                game.key(9)
+                game.key(13)
+                wanted[i] ^= 1
+                self.assertEqual(settings(), tuple(wanted))
+            game.key(27)
+            self.assertEqual(look(game), (False, True))
+            self.assertEqual(kept(), playing)
+        with launch() as game:
+            self.assertEqual(look(game), (False, True))
+            self.assertEqual((settings(), kept()), ((2, 1, 1, 0, 1), playing))
 
     def exercise(self, build, folder):
         import ctypes as ct

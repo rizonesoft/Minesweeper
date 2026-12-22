@@ -210,10 +210,12 @@ async function capture(state,theme){await faces;window.pinActive=true;window.fro
 // The corners of an element cut to a polygon, as parts of its box; what lies outside them is not the element.
 const cut=s=>{const m=/^polygon\((.*)\)$/.exec(s.clipPath);return m&&m[1].split(',').map(p=>p.trim().split(/\s+/).map(v=>parseFloat(v)/100))}
 const hid=(e,r,p)=>(p?[[.5,.5],...p.map(c=>c.map(v=>.5+(v-.5)*.8))]:[[.5,.5],[.1,.1],[.9,.1],[.1,.9],[.9,.9]]).some(([x,y])=>{const t=document.elementFromPoint(r.x+r.width*x,r.y+r.height*y);return t&&!e.contains(t)&&!t.contains(e)})
+// The knob of a switch is drawn by its style alone, so no element stands for it.
+const knob=(e,r,w,n)=>{const k=getComputedStyle(e,'::after');return {name:'knob',box:[n(r.x-w.x+parseFloat(k.left)),n(r.y-w.y+parseFloat(k.top)),parseFloat(k.width),parseFloat(k.height)],radius:parseFloat(k.borderTopLeftRadius),ink:k.color,fill:k.backgroundColor}}
 function layout(){const out=[],w=win.getBoundingClientRect(),n=v=>Math.round(v*100)/100
  const walk=e=>{const s=getComputedStyle(e),r=e.getBoundingClientRect(),shape=cut(s);if(s.display==='none'||s.visibility==='hidden'||!r.width||!r.height)return;if(e.matches('.cap'))return
   const text=e.tagName==='INPUT'?e.value:[...e.childNodes].filter(c=>c.nodeType===3&&c.data.trim()).map(c=>c.data.trim()).join(' '),svg=e.tagName==='svg',bg=s.backgroundImage!=='none'?s.backgroundImage:s.backgroundColor==='rgba(0, 0, 0, 0)'?'':s.backgroundColor
-  if(text||svg||bg||e.matches('button,input,[role=grid]'))out.push({name:e.ariaLabel||text||(svg?'symbol':e.className.split?.(' ')[0]||e.tagName.toLowerCase()),box:[n(r.x-w.x),n(r.y-w.y),n(r.width),n(r.height)],...(text&&{text,type:[parseFloat(s.fontSize),+s.fontWeight]}),radius:parseFloat(s.borderTopLeftRadius)||0,...(shape&&{shape}),ink:s.color,fill:bg,...(hid(e,r,shape)&&{covered:true})});if(!svg)[...e.children].forEach(walk)}
+  if(text||svg||bg||e.matches('button,input,[role=grid]'))out.push({name:e.ariaLabel||text||(svg?'symbol':e.className.split?.(' ')[0]||e.tagName.toLowerCase()),box:[n(r.x-w.x),n(r.y-w.y),n(r.width),n(r.height)],...(text&&{text,type:[parseFloat(s.fontSize),+s.fontWeight]}),radius:parseFloat(s.borderTopLeftRadius)||0,...(shape&&{shape}),ink:s.color,fill:bg,...(hid(e,r,shape)&&{covered:true})});if(e.matches('.sw'))out.push(knob(e,r,w,n));if(!svg)[...e.children].forEach(walk)}
  walk(win);return out}
 addEventListener('load',()=>{const h=new URLSearchParams(location.hash.slice(1));if(h.get('capture'))capture(Object.keys(states).find(s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-')===h.get('capture')),h.get('theme')||'Dark')})
 const still=()=>document.body.classList.contains('capture')

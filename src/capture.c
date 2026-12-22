@@ -227,6 +227,7 @@ static bool capture(const Scene *scene, const char *theme, const char *folder) {
         }
     }
     if (im_equal(name,"how-to-play") && !dialog_open(&v,RULES)) return false;
+    if (im_equal(name,"settings") && !dialog_open(&v,SETTINGS)) return false;
     if (im_equal(name,"practice-hint")) {
         hint_ask(&v);
         hint_act(&v,WHY);

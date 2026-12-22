@@ -72,6 +72,7 @@ static void load(im_window *w) {
     }
     s->status = FILE_SAVED;
     v->notice = NULL;
+    theme_apply(w,v);
     v->focus = g->board.paused ? RESUME : GRID;
     view_measure(v);
     if (g->board.state >= CLEARED) {
@@ -202,11 +203,11 @@ static bool event(im_window *w, const im_event *input) {
         return true;
     }
     Board *board = &v->game.board;
-    if (before != v->game.revision || paused != board->paused) {
-        /* A reset is a request of its own, so its failure is told. */
-        bool forgot = v->forgot;
-        v->forgot = false;
-        save(s,forgot);
+    if (before != v->game.revision || paused != board->paused || v->asked) {
+        /* A reset or a setting is a request of its own, so its failure is told. */
+        bool asked = v->asked;
+        v->asked = false;
+        save(s,asked);
         if (paused && board->state == PLAYING && !board->paused)
             board->resumed = (uint64_t)v->clock_ns()/1000000;
     }

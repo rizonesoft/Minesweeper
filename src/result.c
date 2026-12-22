@@ -49,13 +49,14 @@ void result_show(View *v, unsigned previous, bool record) {
     view_layout(v);
 }
 
-/* Set a text in lines as wide as its box, 20 apart, the first after `indent`.
+/* Set a text in lines as wide as its box, 20 apart or 16 for small print, the first after `indent`.
    Draws them when there is a surface. Returns how many there are. */
 int view_flow(View *v, const Element *e, im_fixed indent, im_surface *s, int title) {
     char line[128];
     Element part = *e;
     part.name = line;
-    part.height = PX(19);
+    int step = e->size == 12 ? 16 : 20;
+    part.height = PX(step == 20 ? 19 : step);
     int lines = 0;
     const char *p = e->name;
     do {
@@ -74,7 +75,7 @@ int view_flow(View *v, const Element *e, im_fixed indent, im_surface *s, int tit
         line[fit] = 0;
         part.inset = e->inset+indent;
         if (s) view_label(v,&part,s,title);
-        part.y += PX(20);
+        part.y += PX(step);
         indent = 0;
         lines++;
         p += fit;

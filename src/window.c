@@ -149,6 +149,7 @@ void view_layout(View *v) {
     }
     if (v->dialog.owner) {
         dialog_layout(v);
+        if (v->menu.open) menu_layout(v);
         return;
     }
     navigation(v,width);
@@ -175,7 +176,7 @@ void view_layout(View *v) {
     view_text(v,b->paused ? "Paused" : states[b->state],PX(18),y+PX(10),20,13,600,MS_cyan);
     view_symbol(v,v->unsaved ? IM_ICON_WARNING : v->game.practice ? IM_ICON_LIGHTBULB : IM_ICON_STATUS_CIRCLE_CHECKMARK,
            foot->inset-PX(23),y+PX(25)/2,15,MS_cyan);
-    if (v->menu.open) menu_layout(v);
+    if (v->menu.open && v->menu_button != THEME) menu_layout(v); /* that button is in the dialog above */
 }
 
 im_rect view_bounds(const Element *e, im_fixed scale, int title) {
@@ -196,8 +197,15 @@ bool view_draw_symbol(View *v, im_surface *surface, const Element *e, im_rect r)
     im_surface device = *surface;
     device.scale = IM_ONE; /* bounds already converted to device pixels */
     uint32_t ink = v->style.colour[e->ink];
+    if (e->faint && v->style.palette.theme != IM_CONTRAST) ink = ink<<8>>8 | ((ink>>24)*4+2)/5<<24;
     return im_icon_draw_grid(&device,im_host_allocator(&v->host),e->icon,e->variant,
                              IM_ICON_GRID_20,r,ink,ink,false);
+}
+
+/* The SDK's button has its outline. The page has a second line on the lower edge. */
+void view_button_draw(const View *v, im_surface *s, im_rect r, im_radii radii, im_button_state state) {
+    im_draw_button(s,r,IM_BUTTON,state);
+    im_stroke_edges_argb(s,r,radii,0,0,0,s->scale,v->style.colour[MS_ControlStrokeColorDefault]);
 }
 
 static bool draw_controls(View *v, im_surface s, int title, bool active) {
@@ -235,10 +243,9 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
                     if (e->state == IM_PRESSED) im_fill_argb(&s,r,radii,v->style.colour[MS_primaryShade]);
                 }
             } else {
-                im_draw_button(&s,r,IM_BUTTON,e->state);
-                im_stroke_argb(&s,r,radii,scale,v->style.colour[MS_ControlStrokeColorDefault]);
+                view_button_draw(v,&s,r,radii,e->state);
             }
-            view_label(v,e,&s,title+1);
+            view_label(v,e,&s,title);
         } else if (e->fill == MS_SolidBackgroundFillColorBase) {
             im_fill_argb(&s,r,radii,v->style.colour[e->fill]);
         } else if (e->fill == MS_CardBackgroundFillColorDefault || e->fill == MS_opaqueFlyout) {
@@ -304,7 +311,7 @@ static bool draw_client(View *v, im_surface s, int title, bool active) {
         }
         if (v->notice) im_fill_argb(&s,(im_rect){0,scaled(PX(32-title),s.scale),PX(s.width),PX(s.height)},(im_radii){0},
                                     v->style.colour[MS_SmokeFillColorDefault]);
-        else return draw_controls(v,s,title,active);
+        else return draw_controls(v,s,title,active) && (!v->menu.open || menu_draw(v,s,title));
     }
     return draw_controls(v,s,title+v->scroll,active) && (!v->menu.open || menu_draw(v,s,title));
 }
@@ -416,7 +423,7 @@ static bool dispatch(im_window *window, const im_event *event) {
            so that one held across its closing counts as a repeat. */
         if ((event->kind == IM_KEY_DOWN || event->kind == IM_KEY_UP) && (unsigned)event->key < 256)
             v->key_down[event->key] = event->kind == IM_KEY_DOWN;
-        return v->dialog.owner ? dialog_event(v,event) : menu_event(v,event);
+        return v->menu.open ? menu_event(v,event) : dialog_event(v,event);
     }
     if (event->kind == IM_POINTER_DOWN || event->kind == IM_TOUCH_DOWN) {
         v->tap = 0;
@@ -577,6 +584,14 @@ static void resize(im_window *window, View *v, int delta) {
     }
 }
 
+/* Windows draws the frame, the caption buttons and the material in the chosen theme. */
+void theme_apply(im_window *window, const View *v) {
+    static const im_window_theme_mode modes[] = {
+        [FOLLOW_SYSTEM]=IM_WINDOW_THEME_AUTO,[FORCE_LIGHT]=IM_WINDOW_THEME_LIGHT,[FORCE_DARK]=IM_WINDOW_THEME_DARK};
+    im_window_theme_mode mode = modes[v->game.settings.theme];
+    if (window->theme_mode != mode) im_window_set_theme_mode(window,mode);
+}
+
 bool view_event(im_window *window, const im_event *event) {
     View *v = window->user;
     Game *g = &v->game;
@@ -589,6 +604,7 @@ bool view_event(im_window *window, const im_event *event) {
     if (v->scroll && !v->menu.open && !v->dialog.owner && input.y >= 0 && input.y < 32767)
         input.y += (v->scroll*v->scale+IM_ONE/2)/IM_ONE;
     bool handled = dispatch(window,&input);
+    theme_apply(window,v);
     int least = g->practice ? 400 : 360;
     if (window->min_width != least) im_window_set_min_size(window,least,182+v->caption_height);
     if (v->fit == FIT_NOW) {
@@ -626,7 +642,7 @@ void view_paint(im_window *window, im_canvas *canvas) {
     v->now = (uint64_t)v->clock_ns()/1000000;
     im_appearance system;
     im_appearance_read_window(window,&system);
-    style_update(&v->style,&system,FOLLOW_SYSTEM);
+    style_update(&v->style,&system,(ThemeChoice)v->game.settings.theme);
     Board *b = &v->game.board;
     bool timing = b->state == PLAYING && !b->paused && board_seconds(b,v->now) < 999;
     uint32_t delay = timing ? 1000-(uint32_t)(board_elapsed(b,v->now)%1000) : 0;

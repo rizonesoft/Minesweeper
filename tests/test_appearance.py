@@ -53,7 +53,7 @@ class Appearance(unittest.TestCase):
         for role, pair in {
             "tileEdge": ("ffffff38", "ffffffb0"), "opaqueFlyout": ("2b323c", "f9fbfd"),
             "primaryEdge": ("ffffff40",)*2, "primaryShade": ("0000002e",)*2,
-            "hit": ("c42b1c",)*2, "hitText": ("ffffff",)*2, "toggleKnob": ("0b2733",)*2,
+            "hit": ("c42b1c",)*2, "hitText": ("ffffff",)*2, "toggleKnob": ("0b2733", "ffffff"),
             "surfaceTop": ("1f2936","eef4fa"), "surfaceMiddle": ("1b232f","eaf0f7"),
             "surfaceBottom": ("1a2434","e6eef8"),
         }.items():

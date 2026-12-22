@@ -36,7 +36,7 @@ static const struct {
     [MS_primaryShade] = {0x2e000000, 0x2e000000, IM_SLOT_COLOR_BUTTON_TEXT},
     [MS_hit] = {0xffc42b1c, 0xffc42b1c, IM_SLOT_COLOR_HIGHLIGHT},
     [MS_hitText] = {0xffffffff, 0xffffffff, IM_SLOT_COLOR_HIGHLIGHT_TEXT},
-    [MS_toggleKnob] = {0xff0b2733, 0xff0b2733, IM_SLOT_COLOR_HIGHLIGHT_TEXT},
+    [MS_toggleKnob] = {0xff0b2733, 0xffffffff, IM_SLOT_COLOR_HIGHLIGHT_TEXT},
 };
 
 static const struct { enum im_brush_id brush; int contrast; } resources[] = {

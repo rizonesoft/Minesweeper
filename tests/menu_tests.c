@@ -19,9 +19,9 @@ static int entries(void) {
         CHECK(!easy(AT_PLAYING));
         v->entry = "none";
         CHECK(!pick(device,i < 4 ? MORE : LEVEL,i < 4 ? i : 3));
-        bool reads = i < 3;
+        bool reads = i < 4;
         CHECK(reads ? !v->entry && v->dialog.owner && named(more_names[i]) && v->focus == ALTERNATE :
-                      !v->dialog.owner && im_equal(v->entry,i < 4 ? more_names[i] : level_names[3]));
+                      !v->dialog.owner && im_equal(v->entry,level_names[3]));
         CHECK(g->board.state == PLAYING && !g->board.paused && !writes);
         CHECK(v->keyboard == (device == KEYS));
     }
@@ -588,6 +588,7 @@ static int refused(void) {
             if (x < 0 || x >= PX(width) || y >= PX(height+32)) continue;
             tap(MOUSE,x,y);
             for (int j = 0; j < g->board.count; j++) CASE(!!g->cells[j].mark == (i == j),shape,i,j,maximised);
+            tap(MOUSE,x,y); /* flag, question mark, empty */
             tap(MOUSE,x,y);
             CHECK(!g->cells[i].mark);
             hits++;
@@ -721,8 +722,8 @@ static int small(void) {
             }
             CHECK(!v->menu.open);
             if (more && !i) CHECK(g->practice && !v->entry);
-            else if (more && i < 3) CHECK(v->dialog.owner && named(more_names[i]));
-            else if (more || i == 3) CHECK(im_equal(v->entry,more ? more_names[i] : level_names[3]));
+            else if (more) CHECK(v->dialog.owner && named(more_names[i]));
+            else if (i == 3) CHECK(im_equal(v->entry,level_names[3]));
             else CHECK(i < 3 ? g->level == i : g->board.shape == (Shape)(i-4));
         }
     scale = 1;

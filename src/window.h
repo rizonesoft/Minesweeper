@@ -11,7 +11,8 @@
 
 #define PX(x) ((x)*IM_ONE)
 
-typedef enum { NO_CONTROL, LEVEL, BACK, HINT, FLAGS, PAUSE, MORE, NEW_GAME, GRID, AGAIN, REVERSE, RESUME, ACCEPT, ALTERNATE, CONTINUE_GAME, CLOSE_HINT, WHY, DO_HINT, FORGET } Control;
+typedef enum { NO_CONTROL, LEVEL, BACK, HINT, FLAGS, PAUSE, MORE, NEW_GAME, GRID, AGAIN, REVERSE, RESUME, ACCEPT, ALTERNATE, CONTINUE_GAME, CLOSE_HINT, WHY, DO_HINT, FORGET,
+               THEME, QUESTIONS, TIMER, SOUNDS, ANIMATIONS } Control;
 typedef struct {
     const char *name;
     im_fixed x, y, width, height;
@@ -19,6 +20,7 @@ typedef struct {
     Colour ink, fill;
     im_icon_id icon;
     im_icon_style variant;
+    bool faint; /* four fifths of its ink, as the page draws the mark of a list */
     Control control;
     im_button_state state;
     im_fixed inset;
@@ -37,7 +39,17 @@ typedef struct {
 } Setup;
 
 /* What the open dialog is. */
-typedef enum { ASKING, STATISTICS, RULES, FORGETTING } DialogKind;
+typedef enum { ASKING, STATISTICS, RULES, FORGETTING, SETTINGS } DialogKind;
+
+/* The input on the cards of the settings. Without a focus of their own the
+   dialog's button has it. */
+typedef struct {
+    Control focus, hover, held;
+    bool over; /* the pointer that holds a control is on it */
+    int key;
+    uint32_t pointer;
+    im_fixed from;
+} Inside;
 
 typedef enum { FITTED, FIT_NOW, FIT_ON_RESTORE } Fit;
 
@@ -104,7 +116,8 @@ typedef struct {
     int text_first, text_end; /* the elements between its title and its buttons */
     im_fixed text_width;
     char figures[8][24]; /* the numbers of the statistics */
-    bool forgot; /* the statistics were cleared and are not saved yet */
+    Inside inside;
+    bool asked; /* statistics were cleared or a setting changed, and it is not saved yet */
     im_event chosen; /* what brought up or closed a dialog, or asked for the reason of a hint */
     Setup next;
     Fit fit;
@@ -116,6 +129,7 @@ typedef struct {
 
 im_rect view_bounds(const Element *e, im_fixed scale, int title);
 im_rect view_snapped(const Element *e, im_fixed scale, int title);
+void view_button_draw(const View *v, im_surface *s, im_rect r, im_radii radii, im_button_state state);
 bool view_draw_symbol(View *v, im_surface *surface, const Element *e, im_rect r);
 Element *view_box(View *v, const char *name, im_fixed x, im_fixed y, im_fixed w, im_fixed h, Colour ink);
 Element *view_text(View *v, const char *name, im_fixed x, im_fixed y, int h, int size, int weight, Colour ink);
@@ -164,6 +178,13 @@ bool dialog_event(View *v, const im_event *event);
 void overlay_close(View *v);
 im_fixed reading_layout(View *v, im_fixed x, im_fixed width);
 bool reading_draw(View *v, im_surface *s, int title);
+extern const char *const theme_names[];
+im_fixed settings_layout(View *v, im_fixed x, im_fixed width);
+void settings_draw(View *v, im_surface *s, int title);
+bool settings_input(View *v, const im_input_event *event, Control *chosen);
+void settings_choose(View *v, Control id);
+void settings_theme(View *v, int choice);
+void theme_apply(im_window *window, const View *v);
 int view_flow(View *v, const Element *e, im_fixed indent, im_surface *s, int title);
 void clock_text(char *digits, unsigned seconds);
 bool pause_event(View *v, const im_event *event);

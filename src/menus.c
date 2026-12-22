@@ -94,6 +94,10 @@ bool menu_open(View *v, Control button) {
         memcpy(v->menu_items,levels,sizeof levels);
         v->menu_items[g->level].checked = true;
         v->menu_items[4+g->board.shape].checked = true;
+    } else if (button == THEME) {
+        count = 3;
+        for (int i = 0; i < count; i++)
+            v->menu_items[i] = (im_menu_item){.kind=IM_MENU_RADIO,.label=theme_names[i],.checked=g->settings.theme == i};
     } else {
         static const im_menu_item more[] = {
             {.kind=IM_MENU_TOGGLE,.label="Practice mode"},
@@ -131,8 +135,8 @@ void menu_close(View *v) {
 }
 
 void overlay_close(View *v) {
+    menu_close(v); /* first, since its button can be in the dialog */
     dialog_cancel(v);
-    menu_close(v);
 }
 
 static bool lit(const View *v, size_t row) {
@@ -142,17 +146,17 @@ static bool lit(const View *v, size_t row) {
 }
 
 void menu_layout(View *v) {
-    static const int level_rows[] = {6,40,74,108,149,183}, more_rows[] = {6,47,81,115};
+    static const int level_rows[] = {6,40,74,108,149,183}, more_rows[] = {6,47,81,115}, theme_rows[] = {6,40,74};
     im_menu *m = &v->menu;
-    bool level = v->menu_button == LEVEL;
-    const int *rows = level ? level_rows : more_rows;
-    im_fixed w = PX(level ? 216 : 176), extent = PX(level ? 221 : 153);
+    bool level = v->menu_button == LEVEL, theme = v->menu_button == THEME;
+    const int *rows = level ? level_rows : theme ? theme_rows : more_rows;
+    im_fixed w = PX(level ? 216 : theme ? 184 : 176), extent = PX(level ? 221 : theme ? 112 : 153);
     const Element *button = v->items;
     while (button->control != v->menu_button) button++;
     int client = v->client_height ? v->client_height : v->height-32;
     im_fixed h = extent < PX(client-8) ? extent : PX(client-8);
     im_fixed x = level ? button->x : button->x+button->width-w;
-    im_fixed y = button->y+button->height+PX(4-v->scroll);
+    im_fixed y = button->y+button->height+PX(4-(theme ? 0 : v->scroll));
     if (x > PX(v->width-4)-w) x = PX(v->width-4)-w;
     if (x < PX(4)) x = PX(4);
     if (y > PX(client+28)-h) y = PX(client+28)-h;
@@ -220,6 +224,7 @@ static bool rows_draw(View *v, im_surface *s, int title) {
             if (focused) im_stroke_argb(s,im_inset(r,-3*scale),rounded(7*scale),2*scale,colour[MS_TextFillColorPrimary]);
         }
     }
+    if (v->menu_button == THEME) return !v->failed;
     /* One divider, above the first row that stands apart from the last. */
     size_t after = v->menu_button == LEVEL ? 4 : 1;
     Element line = v->items[v->menu_first];
@@ -271,17 +276,21 @@ bool menu_draw(View *v, im_surface s, int title) {
 static void choose(View *v, int i) {
     static const char *const questions[] = {"Start an Easy game?","Start a Medium game?","Start a Hard game?",NULL,
                                             "Start with square tiles?","Start with hexagon tiles?"};
+    if (v->menu_button == THEME) {
+        settings_theme(v,i);
+        return;
+    }
     Setup next = game_setup(v);
     if (v->menu_button == MORE && !i) {
         next.practice = !next.practice;
         game_replace(v,next,next.practice ? "Start with practice mode?" : "Start without practice mode?");
         return;
     }
-    if (v->menu_button == MORE && i < 3) {
-        dialog_open(v,i == 1 ? STATISTICS : RULES);
+    if (v->menu_button == MORE) {
+        dialog_open(v,i == 1 ? STATISTICS : i == 2 ? RULES : SETTINGS);
         return;
     }
-    if (v->menu_button == MORE || i == CUSTOM) {
+    if (i == CUSTOM) {
         v->entry = v->menu_items[i].label;
         return;
     }
@@ -296,6 +305,7 @@ bool menu_event(View *v, const im_event *event) {
     im_menu *m = &v->menu;
     bool key = event->kind == IM_KEY_DOWN || event->kind == IM_KEY_UP;
     if (event->kind == IM_KEY_DOWN && (event->key == LEFT || event->key == RIGHT)) {
+        if (v->menu_button == THEME) return true;
         Control other = v->menu_button == LEVEL ? MORE : LEVEL, back = v->menu_back;
         menu_close(v);
         v->keyboard = true;
@@ -313,6 +323,7 @@ bool menu_event(View *v, const im_event *event) {
         /* It closes the menu and does nothing else. No control holds the
            press, so its release has no owner. */
         v->keyboard = false;
+        if (v->dialog.owner) v->chosen = *event; /* nor does its second press */
         menu_close(v);
         return true;
     }

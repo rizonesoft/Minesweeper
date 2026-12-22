@@ -2009,18 +2009,22 @@
   {"name": "Question marks", "box": [71.5, 216, 96.8, 19], "text": "Question marks", "type": [14, 400], "radius": 0, "ink": ["rgb(255, 255, 255)", "rgba(0, 0, 0, 0.894)"], "fill": ["", ""]},
   {"name": "Right click goes flag, question mark, empty", "box": [71.5, 236, 232, 16], "text": "Right click goes flag, question mark, empty", "type": [12, 400], "radius": 0, "ink": ["rgba(255, 255, 255, 0.773)", "rgba(0, 0, 0, 0.62)"], "fill": ["", ""]},
   {"name": "Question marks", "box": [315.5, 224, 40, 20], "radius": 10, "ink": ["rgb(255, 255, 255)", "rgba(0, 0, 0, 0.894)"], "fill": ["rgb(107, 228, 251)", "rgb(0, 106, 134)"]},
+  {"name": "knob", "box": [339.5, 228, 12, 12], "radius": 6, "ink": ["rgb(255, 255, 255)", "rgba(0, 0, 0, 0.894)"], "fill": ["rgb(11, 39, 51)", "rgb(255, 255, 255)"]},
   {"name": "card", "box": [57.5, 266, 312, 56], "radius": 4, "ink": ["rgb(255, 255, 255)", "rgba(0, 0, 0, 0.894)"], "fill": ["rgba(255, 255, 255, 0.05)", "rgba(255, 255, 255, 0.7)"]},
   {"name": "Show the timer", "box": [71.5, 276, 93.73, 19], "text": "Show the timer", "type": [14, 400], "radius": 0, "ink": ["rgb(255, 255, 255)", "rgba(0, 0, 0, 0.894)"], "fill": ["", ""]},
   {"name": "It still counts for statistics", "box": [71.5, 296, 232, 16], "text": "It still counts for statistics", "type": [12, 400], "radius": 0, "ink": ["rgba(255, 255, 255, 0.773)", "rgba(0, 0, 0, 0.62)"], "fill": ["", ""]},
   {"name": "Show the timer", "box": [315.5, 284, 40, 20], "radius": 10, "ink": ["rgb(255, 255, 255)", "rgba(0, 0, 0, 0.894)"], "fill": ["rgb(107, 228, 251)", "rgb(0, 106, 134)"]},
+  {"name": "knob", "box": [339.5, 288, 12, 12], "radius": 6, "ink": ["rgb(255, 255, 255)", "rgba(0, 0, 0, 0.894)"], "fill": ["rgb(11, 39, 51)", "rgb(255, 255, 255)"]},
   {"name": "card", "box": [57.5, 326, 312, 56], "radius": 4, "ink": ["rgb(255, 255, 255)", "rgba(0, 0, 0, 0.894)"], "fill": ["rgba(255, 255, 255, 0.05)", "rgba(255, 255, 255, 0.7)"]},
   {"name": "Sounds", "box": [71.5, 336, 45.67, 19], "text": "Sounds", "type": [14, 400], "radius": 0, "ink": ["rgb(255, 255, 255)", "rgba(0, 0, 0, 0.894)"], "fill": ["", ""]},
   {"name": "Opening, flagging and the end of a game", "box": [71.5, 356, 232, 16], "text": "Opening, flagging and the end of a game", "type": [12, 400], "radius": 0, "ink": ["rgba(255, 255, 255, 0.773)", "rgba(0, 0, 0, 0.62)"], "fill": ["", ""]},
   {"name": "Sounds", "box": [315.5, 344, 40, 20], "radius": 10, "ink": ["rgb(255, 255, 255)", "rgba(0, 0, 0, 0.894)"], "fill": ["rgba(0, 0, 0, 0.098)", "rgba(0, 0, 0, 0.024)"]},
+  {"name": "knob", "box": [319.5, 348, 12, 12], "radius": 6, "ink": ["rgb(255, 255, 255)", "rgba(0, 0, 0, 0.894)"], "fill": ["rgba(255, 255, 255, 0.773)", "rgba(0, 0, 0, 0.62)"]},
   {"name": "card", "box": [57.5, 386, 312, 56], "radius": 4, "ink": ["rgb(255, 255, 255)", "rgba(0, 0, 0, 0.894)"], "fill": ["rgba(255, 255, 255, 0.05)", "rgba(255, 255, 255, 0.7)"]},
   {"name": "Animations", "box": [71.5, 396, 69.5, 19], "text": "Animations", "type": [14, 400], "radius": 0, "ink": ["rgb(255, 255, 255)", "rgba(0, 0, 0, 0.894)"], "fill": ["", ""]},
   {"name": "Tiles open in a wave", "box": [71.5, 416, 232, 16], "text": "Tiles open in a wave", "type": [12, 400], "radius": 0, "ink": ["rgba(255, 255, 255, 0.773)", "rgba(0, 0, 0, 0.62)"], "fill": ["", ""]},
   {"name": "Animations", "box": [315.5, 404, 40, 20], "radius": 10, "ink": ["rgb(255, 255, 255)", "rgba(0, 0, 0, 0.894)"], "fill": ["rgb(107, 228, 251)", "rgb(0, 106, 134)"]},
+  {"name": "knob", "box": [339.5, 408, 12, 12], "radius": 6, "ink": ["rgb(255, 255, 255)", "rgba(0, 0, 0, 0.894)"], "fill": ["rgb(11, 39, 51)", "rgb(255, 255, 255)"]},
   {"name": "Close", "box": [57.5, 495, 312, 32], "text": "Close", "type": [14, 400], "radius": 4, "ink": ["rgb(255, 255, 255)", "rgba(0, 0, 0, 0.894)"], "fill": ["rgba(255, 255, 255, 0.06)", "rgba(255, 255, 255, 0.7)"]}
 ]}
 }

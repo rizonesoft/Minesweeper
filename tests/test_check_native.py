@@ -161,7 +161,8 @@ class Native(unittest.TestCase):
         self.assertIn("Failed comparison for practice-hint", output)
 
     def test_dialogs(self):
-        for state, names in (("statistics", ("41 (64%)", "Reset\u2026")), ("how-to-play", ("Flag", "Close"))):
+        for state, names in (("statistics", ("41 (64%)", "Reset\u2026")), ("how-to-play", ("Flag", "Close")),
+                             ("settings", ("Sounds", "card", "knob"))):
             self.check(state, "--below-title", target="*", success=True)
             for name in names:
                 output = self.check(state, "--below-title", fault="move:" + name, target="*", ready=state)

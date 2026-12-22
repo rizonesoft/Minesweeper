@@ -19,7 +19,8 @@ static im_dialog_response note(im_content_dialog *d, im_dialog_event event, im_d
 }
 
 static bool show(View *v, DialogKind kind, const char *title, const char *content) {
-    static const char *const first[] = {"Start","Reset…",NULL,"Reset"}, *const last[] = {"Cancel","Close","Close","Cancel"};
+    static const char *const first[] = {"Start","Reset…",NULL,"Reset",NULL},
+                      *const last[] = {"Cancel","Close","Close","Cancel","Close"};
     const Score *all = &v->game.scores[v->game.board.shape][ALL_LEVELS];
     im_dialog_options options = {
         .title=title,.content=content,
@@ -31,6 +32,7 @@ static bool show(View *v, DialogKind kind, const char *title, const char *conten
     if (im_content_dialog_show(&v->dialog,&v->dialog_owner,&options) != IM_DIALOG_OK) return false;
     v->dialog_kind = kind;
     v->dialog_answer = 0;
+    v->inside = (Inside){0};
     return true;
 }
 
@@ -51,7 +53,7 @@ bool dialog_ask(View *v, const char *question) {
 }
 
 bool dialog_open(View *v, DialogKind kind) {
-    return open(v,kind,kind == STATISTICS ? "Statistics" : "How to play",NULL);
+    return open(v,kind,kind == STATISTICS ? "Statistics" : kind == RULES ? "How to play" : "Settings",NULL);
 }
 
 static void closed(View *v) {
@@ -84,6 +86,14 @@ void dialog_layout(View *v) {
     v->focus = control(v,d->focus);
     v->hover = control(v,d->hover);
     v->pressed = d->space_pressed ? v->focus : d->captured && d->hover == d->pressed ? v->hover : NO_CONTROL;
+    if (v->dialog_kind == SETTINGS) {
+        Inside *in = &v->inside;
+        if (d->captured && d->pressed == IM_DIALOG_CLOSE) in->focus = NO_CONTROL;
+        if (in->focus) v->focus = in->focus;
+        if (in->hover) v->hover = in->hover;
+        if (in->key) v->pressed = in->focus;
+        else if (in->held) v->pressed = in->over ? in->held : NO_CONTROL;
+    }
     v->text_width = inner;
     Element *smoke = view_box(v,"smoke",0,up,PX(v->width),PX(client),ink);
     smoke->fill = MS_SmokeFillColorDefault;
@@ -170,6 +180,11 @@ bool dialog_event(View *v, const im_event *event) {
     bool key = event->kind == IM_KEY_DOWN || event->kind == IM_KEY_UP;
     /* Alt alone must not open the system menu. Alt+F4 and Alt+Space are Windows'. */
     if (key && event->key == ALT) return true;
+    if (event->kind == IM_KEY_DOWN && event->key == DOWN && event->mods & IM_MOD_ALT && v->focus == THEME) {
+        v->keyboard = true;
+        settings_choose(v,THEME);
+        return true;
+    }
     if (key && (event->mods & IM_MOD_ALT)) return false;
     if (event->kind == IM_KEY_DOWN && event->key_repeat && (event->key == ENTER || event->key == SPACE)) return true;
     bool down = event->kind == IM_POINTER_DOWN || event->kind == IM_TOUCH_DOWN;
@@ -181,10 +196,14 @@ bool dialog_event(View *v, const im_event *event) {
     if (!im_win_event_to_menu_input(event,&input)) return true;
     im_content_dialog *d = &v->dialog;
     im_dialog_button hover = d->hover;
+    Inside in = v->inside;
+    Control chosen = NO_CONTROL;
     im_fixed offset = d->offset;
     bool captured = d->captured;
     im_fixed page = d->layout.content.bottom-d->layout.content.top-PX(LINE), notch = page < PX(NOTCH) ? page : PX(NOTCH);
-    if (event->kind == IM_KEY_DOWN && (event->key == PAGE_UP || event->key == PAGE_DOWN || event->key == UP || event->key == DOWN)) {
+    if (v->dialog_kind == SETTINGS && settings_input(v,&input,&chosen)) {
+        scroll(d,d->offset);
+    } else if (event->kind == IM_KEY_DOWN && (event->key == PAGE_UP || event->key == PAGE_DOWN || event->key == UP || event->key == DOWN)) {
         /* A line of the page before stays, so that each is whole at one time. */
         im_fixed step = event->key == PAGE_UP || event->key == PAGE_DOWN ? page : PX(LINE);
         scroll(d,(int64_t)d->offset+(event->key == PAGE_UP || event->key == UP ? -step : step));
@@ -196,12 +215,13 @@ bool dialog_event(View *v, const im_event *event) {
             scroll(d,d->offset-(int64_t)input.wheel_dy*notch/120);
     }
     else im_content_dialog_input(d,&input,false);
+    if (chosen) settings_choose(v,chosen);
     int answer = v->dialog_answer;
     v->dialog_answer = 0;
     if (!answer) {
         /* A pointer that goes over the same place changes nothing. */
-        if ((event->kind == IM_POINTER_MOVE || event->kind == IM_TOUCH_MOVE) && hover == d->hover &&
-            offset == d->offset && captured == d->captured) return false;
+        if ((event->kind == IM_POINTER_MOVE || event->kind == IM_TOUCH_MOVE) && hover == d->hover && offset == d->offset &&
+            captured == d->captured && in.hover == v->inside.hover && in.held == v->inside.held && in.over == v->inside.over) return false;
         view_layout(v);
         return true;
     }
@@ -213,7 +233,7 @@ bool dialog_event(View *v, const im_event *event) {
         Shape shape = v->game.board.shape;
         if (kind == FORGETTING && answer > 0) {
             game_forget(&v->game,shape);
-            v->forgot = true;
+            v->asked = true;
         }
         bool next = kind == STATISTICS ? show(v,FORGETTING,"Reset these statistics?",lost[shape]) : show(v,STATISTICS,"Statistics",NULL);
         if (next) {

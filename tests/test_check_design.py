@@ -57,6 +57,21 @@ class Compare(unittest.TestCase):
             changed[row, 24 - step] = changed[row, 23 + step] = 30
         self.assertNotIn("fill", self.check.compare_frame(frame, changed, layout, (0, 0)) or "")
 
+    def test_the_knob_of_a_switch_has_an_edge_and_a_fill(self):
+        layout = self.layouts["settings"]
+        frame = np.asarray(self.check.Image.open(self.check.FRAMES / "settings-dark.png").convert("RGB"))
+        free = self.check.away_from_ink(layout, frame.shape)
+        knobs = [item["box"] for item in layout["items"] if item["name"] == "knob"]
+        self.assertEqual(len(knobs), 4)
+        # A square of the board behind the dialog can take a middle away.
+        self.assertTrue(any(free[int(y + h / 2), int(x + w / 2)] for x, y, w, h in knobs))
+        for x, y, w, h in knobs:
+            self.assertFalse(free[int(y + h / 2), int(x)])
+        x, y, w, h = map(int, knobs[0])
+        away = frame.copy()
+        away[y:y + h, x:x + w + 1] = frame[y + h // 2, x - 6]
+        self.assertIn("fill", self.check.compare_frame(frame, away, layout))
+
     def test_every_digit_on_a_hexagon_is_compared(self):
         layout = self.layouts["hexagon-tiles"]
         digits = [item["name"] for item in layout["items"] if item["name"].startswith("Row") and item.get("text")]
