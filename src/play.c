@@ -93,8 +93,8 @@ static void act(View *v, Control control, int tile, Move move) {
     if (control == BACK || control == REVERSE) {
         if (!game_undo(g,v->now)) return;
         hint_close(v);
-        if (control == REVERSE || v->focus == REVERSE || v->focus == AGAIN ||
-            (v->focus == BACK && !g->entries)) v->focus = GRID;
+        view_layout(v);
+        if (control == REVERSE || v->focus == REVERSE || v->focus == AGAIN || !view_enabled(v,v->focus)) v->focus = GRID;
         return;
     }
     if (control == HINT) { hint_ask(v); return; }

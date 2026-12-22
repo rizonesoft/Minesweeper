@@ -59,9 +59,10 @@ bool test_min_size(im_window *w, int width, int height) {
     w->min_height = height;
     return w == &window;
 }
+static int placement_height = 600, placement_dpi = 96;
 bool test_placement(const im_window *w, im_window_placement *p) {
     if (w != &window || !placed) return false;
-    *p = (im_window_placement){100,100,400,600,96,placement_state};
+    *p = (im_window_placement){100,100,400,placement_height,placement_dpi,placement_state};
     return true;
 }
 static inline int64_t sample(void) { return ms*1000000; }

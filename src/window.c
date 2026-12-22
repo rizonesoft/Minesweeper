@@ -321,11 +321,15 @@ static bool render(View *v, im_canvas *canvas, bool active, bool backdrop, int t
     }
     int client = (int)(((int64_t)h*IM_ONE+scale/2)/scale);
     /* The player has sized it. The size of a maximized window is not theirs. */
-    if (v->client_height && client != v->client_height && !v->away) v->growth = 0;
+    if (v->client_height && client != v->client_height && !v->away) {
+        v->growth = 0;
+        v->resized = v->message != 0;
+    }
     v->client_height = client;
     view_layout(v);
     int excess = v->height-title-v->client_height;
-    int scroll = !v->notice && v->message && excess > 0 ? excess : 0;
+    /* In pause the buttons of a message are off, and Resume has to be seen. */
+    int scroll = !v->notice && !v->game.board.paused && v->message && excess > 0 ? excess : 0;
     if (scroll != v->scroll) {
         v->scroll = scroll;
         if (v->menu.open) view_layout(v); /* it hangs below a button that scrolls */
@@ -519,6 +523,7 @@ static void fit(im_window *window, View *v) {
     int width = v->width;
     view_measure(v);
     v->growth = 0;
+    v->resized = false;
     v->fit = FITTED;
     if (!window->state) {
         window->width = v->width;
@@ -532,6 +537,12 @@ static void fit(im_window *window, View *v) {
     view_layout(v);
 }
 
+/* Whether this control is there and takes input. */
+bool view_enabled(const View *v, Control id) {
+    for (int i = 0; i < v->count; i++) if (v->items[i].control == id) return v->items[i].state != IM_DISABLED;
+    return false;
+}
+
 /* A page that scrolls moves its input. This is the place on the window. */
 im_event view_unscrolled(const View *v, const im_event *event) {
     im_event place = *event;
@@ -542,6 +553,9 @@ im_event view_unscrolled(const View *v, const im_event *event) {
 /* The window grows by the message and gives back no more than it took.
    When sizing is refused, render scrolls the message into view. */
 static void resize(im_window *window, View *v, int delta) {
+    bool theirs = v->resized;
+    if (!v->message) v->resized = false;
+    if (theirs) return; /* the size that the player chose stays */
     if (delta < -v->growth) delta = -v->growth;
     if (!window->state || !delta) return;
     int height = v->client_height ? v->client_height : window->height-v->caption_height;
@@ -550,6 +564,7 @@ static void resize(im_window *window, View *v, int delta) {
         /* A second input can arrive before the first resized paint. */
         v->client_height = height+delta;
         v->growth = growth+delta;
+        v->ungrown = height+v->caption_height-growth;
     }
 }
 

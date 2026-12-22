@@ -531,6 +531,20 @@ static int paused(void) {
     CHECK(view_pause(v,false) && marked(TILE_TARGET) == targets && control(DO_HINT)->state != IM_DISABLED);
     push(MOUSE,DO_HINT);
     CHECK(silent() && g->entries == 1+targets);
+    /* A page that scrolls to its hint still shows Resume in pause. */
+    for (int shape = 0; shape < 2; shape++) for (int away = 0; away < 2; away++) for (int high = 190; high <= 490; high += 100) {
+        CHECK(!lesson((Shape)shape));
+        ask(MOUSE);
+        CHECK(!draw_size(v->width,high) && v->scroll);
+        int scroll = v->scroll;
+        if (away) for (int k = 1; k >= 0; k--) window.event(&window,&(im_event){.kind=IM_WINDOW_MINIMIZED_CHANGED,.minimized=k});
+        else press('P');
+        CHECK(g->board.paused && !draw_size(v->width,high) && v->hint_open);
+        const Element *e = control(RESUME);
+        CASE(e->y-PX(v->scroll) >= PX(32) && e->y+e->height-PX(v->scroll) <= PX(32+high),shape,away,high,v->scroll);
+        push(MOUSE,RESUME);
+        CHECK(!g->board.paused && !draw_size(v->width,high) && v->scroll == scroll && v->hint.stage == HINT_LOOK);
+    }
     return 0;
 }
 
@@ -643,7 +657,15 @@ static int sized(void) {
             /* Sized by the player while the message is there: nothing is given back. */
             ask(MOUSE);
             CHECK(!draw_size(wide,v->client_height+70));
-            int height = v->client_height;
+            int height = v->client_height, first = v->message;
+            /* Nor is anything taken when the reason has more lines. */
+            push(MOUSE,WHY);
+            CHECK(v->message > first && v->client_height == height && !draw_size(wide,height));
+            push(MOUSE,CLOSE_HINT);
+            CHECK(v->client_height == height && !draw_size(wide,height));
+            /* The next message is a new one. */
+            ask(MOUSE);
+            CHECK(v->client_height == height+v->message && !draw_size(wide,v->client_height));
             push(MOUSE,CLOSE_HINT);
             CHECK(v->client_height == height);
         }
@@ -716,6 +738,23 @@ static int stored(void) {
     window.event(&window,&(im_event){.kind=IM_WINDOW_MOVED});
     CHECK(game_decode(&twin,disk,length) == SAVE_OK && twin.placement.height == 600-growth);
     push(MOUSE,CLOSE_HINT);
+    /* Windows counts in pixels: what comes off is what the hint put on. */
+    static const int dpis[] = {96,120,144,168,192,288};
+    for (int i = 0; i < 6; i++) for (int more = 0; more < 4; more++) {
+        CHECK(!lesson(SQUARE) && !draw_size(v->width,v->client_height+more));
+        placement_dpi = dpis[i];
+        int normal = v->client_height+v->caption_height;
+        window.state = real;
+        ask(MOUSE);
+        window.state = NULL;
+        placement_height = ((normal+v->message)*dpis[i]+48)/96;
+        window.event(&window,&(im_event){.kind=IM_WINDOW_MOVED});
+        CHECK(game_decode(&twin,disk,length) == SAVE_OK);
+        CASE(twin.placement.height == (normal*dpis[i]+48)/96,dpis[i],more,twin.placement.height,(normal*dpis[i]+48)/96);
+        push(MOUSE,CLOSE_HINT);
+    }
+    placement_dpi = 96;
+    placement_height = 600;
     placed = false;
     return 0;
 }
@@ -793,6 +832,14 @@ static int focus(void) {
         CHECK(v->focus == DO_HINT);
         press(ENTER);
         CHECK(v->focus == (g->board.state == PLAYING ? GRID : AGAIN) && v->tile_focus == 33);
+    }
+    /* Undo of the first move disables Pause, with a hint open and without. */
+    for (int hint = 0; hint < 2; hint++) {
+        CHECK(!lesson(SQUARE));
+        while (v->focus != PAUSE) press(TAB);
+        if (hint) press('H');
+        undo_key();
+        CHECK(g->board.state == READY && silent() && v->focus == GRID && v->keyboard);
     }
     /* A loss gives the focus to New game too, and Undo gives it to the board. */
     CHECK(!lesson(SQUARE));
@@ -919,10 +966,10 @@ static int ringed(void) {
             int tile = v->tile_focus = i ? target : clue;
             CHECK(!draw());
             int outer = 0, from;
-            while (outer < 12 && close_to(edge(tile,outer,false),edge(tile,0,false))) outer++;
+            while (outer < 24 && close_to(edge(tile,outer,false),edge(tile,0,false))) outer++;
             from = outer+(k == 1);
-            if (theme == 2) { /* a contrast theme may give both the same colour */
-                CHECK(outer >= two);
+            if (c[i ? MS_flag : MS_cyan] == c[MS_TextFillColorPrimary]) { /* the two rings are one there */
+                CASE(outer >= two+(i ? three : two)-more,theme,k,i,outer);
                 continue;
             }
             CASE(outer >= two && outer <= two+more,theme,k,i,outer);

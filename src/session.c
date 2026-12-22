@@ -79,6 +79,7 @@ static void load(im_window *w) {
         result_show(v,best,g->new_best);
     } else view_layout(v);
     v->growth = v->message;
+    v->ungrown = v->height-32-v->message+v->caption_height;
     s->restoring = true;
     im_window_set_min_size(w,g->practice ? 400 : 360,182+v->caption_height);
     if (!w->state) {
@@ -97,6 +98,11 @@ static void load(im_window *w) {
     if (s->archived) present(s);
 }
 
+/* As the SDK rounds a height that the program asks for. */
+static int pixels(int dip, uint32_t dpi) {
+    return (int)(((int64_t)dip*dpi+48)/96);
+}
+
 /* The SDK supplies normal outer bounds even while minimized or maximized.
    Preserve the previous zoom state across a temporary minimization. */
 static bool sample_placement(Session *s) {
@@ -105,7 +111,10 @@ static bool sample_placement(Session *s) {
     SavedWindow *saved = &s->view.game.placement;
     /* The next start shows no hint, so the height that it took is left out,
        also while a maximized window still has to give it back. */
-    if (s->view.hint_open || !s->view.message) p.height -= s->view.growth*(int)p.dpi/96;
+    if ((s->view.hint_open || !s->view.message) && s->view.growth) {
+        int base = s->view.ungrown;
+        p.height -= pixels(base+s->view.growth,p.dpi)-pixels(base,p.dpi);
+    }
     bool zoom = p.state == IM_WINDOW_MINIMIZED ? saved->maximized : p.state == IM_WINDOW_MAXIMIZED;
     /* The program can end before the restore that takes the new size. */
     bool unfitted = s->view.fit != FITTED;

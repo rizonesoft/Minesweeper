@@ -83,6 +83,8 @@ typedef struct {
     bool unsaved, allow_play, loading;
     const char *explanation;
     int line_count, scroll, growth, client_height;
+    int ungrown; /* the window's height that growth came on top of */
+    bool resized; /* by the player, since the message came */
     im_fixed indent;
     im_menu menu;
     im_menu_item menu_items[6];
@@ -133,6 +135,7 @@ void hint_close(View *v);
 void hint_full(View *v);
 void hint_layout(View *v);
 bool second_press(const View *v, const im_event *event);
+bool view_enabled(const View *v, Control id);
 im_event view_unscrolled(const View *v, const im_event *event);
 void result_draw_text(View *v, Element *e, im_surface *s, int title);
 Element *view_action(View *v, Control id, const char *text, im_fixed right, im_fixed y);
