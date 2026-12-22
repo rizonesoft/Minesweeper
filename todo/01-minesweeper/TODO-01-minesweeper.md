@@ -780,7 +780,23 @@ Hints are shown on the board itself.
 
 ## 19. Statistics and help
 
+> **Started:** 2026-12-22T07:32Z
+
 Two dialogs to read.
+
+**Corrected 2026-12-22:** The section named the two states and left open which numbers a level, a shape and a new player see, what Reset clears, what a running game does behind a dialog and what happens in a window that is lower than its dialog. The SDK's dialog is there since `37bea67`, so no pin has to move, and the question of §15 already uses it in `src/dialog.c`.
+
+**Opening:** The entries Statistics and How to play of the menu More open them, by pointer and by keys. They are modal as the question of §15 is: board, title row and keys behind them are dead. The game behind goes on as it does behind that question: a running clock runs on, since the board can still be seen, and a paused game stays paused. A save notice, minimising and a locked session take a dialog away as they take the question away, and nothing of it is saved.
+
+**Closing:** Close, Escape and, in Statistics, the end of a reset lead back. Closing gives the focus to where it was before the menu was opened. Close has the focus at the start, and Tab goes round between the buttons that are enabled. No button of the two dialogs is orange.
+
+**Statistics:** The numbers are those of the shape in play. Best stands for Easy, Medium and Hard as minutes and seconds, or "Not yet". Games played, Cleared with its percent rounded down, so that 100% means every game, Current streak and Longest streak are those of the three levels together. With no game played, Cleared is "0" without a percent. The last line is the average time of the cleared games of the level in play, "Average Easy time", "Average Medium time" or "Average Hard time", and in a custom game "Average time" of the three levels together; it is in whole seconds as the clock counts them, or "Not yet". No time passes 16:39, where the clock of a game ends. Practice and custom games are not in it, as `game_record` in `engine/store.c` leaves them out.
+
+**Reset:** "Reset…" is disabled while the shape in play has no game counted. It replaces the dialog with the question "Reset these statistics?" and "Best times, games and streaks with square tiles will be lost." or "with hexagon tiles", with Reset and Cancel; Cancel has the focus. Cancel and Escape lead back to Statistics with every number kept. Reset clears best times, games, wins, streaks and times of that shape alone, saves at once, and leads back to Statistics, which then shows a new player's lines. The game in play, its board, clock and settings are untouched. A result that was shown stays as it was said while the program runs; a restart no longer calls it the best time, since there is none. When the save fails, the save notice that every failed save brings stands there instead of the dialog, and its retry writes the cleared numbers.
+
+**How to play:** The text of the page, in three paragraphs, with the names of the three moves in bold. Every way it names does what it says.
+
+**A window lower or narrower than the dialog:** The dialog is 360 wide, or the window less 24. The text wraps to that. Where it is too low, title and buttons stay and what is between them scrolls, by wheel, by a finger, by Page Up and Page Down and by the arrows up and down; nothing is painted outside its part.
 
 **Phase:** 2
 **Needs:** display-session, dialog
@@ -789,17 +805,28 @@ Two dialogs to read.
 **Job:** see how one does, and how it works.
 **Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
 **Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
-**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program or copy holds the files, the disk is full or the program ends at any moment; the numbers may be any that `game_decode` accepts, up to the largest.
+
+**Not here:** Reading a dialog aloud is §25, motion §23, larger text of Windows §26.
 
 **Build order:**
 
-1. Write `src/reading.c`. Done when: both states pass.
-2. Reset. Done when: it asks first.
+1. Give the engine its reset, and `src/dialog.c` a kind of dialog with its own height, buttons and scrolling. Done when: the question of §15 passes as before.
+2. Write both dialogs in `src/reading.c` and their scenes. Done when: both states pass.
+3. Reset, interruptions and small windows. Done when: the matrix and the native walk pass.
 
-- [ ] Build with an SDK that has the content dialog, by moving `sdk.json` to a green commit in a commit of its own when the pinned one lacks it. Done when: `python3 tools/sdk_ready.py --pinned dialog` exits 0 and the build passes. Cheaper substitute: an unpinned copy.
-- [ ] Show best times, games, wins, streaks and the average in `src/reading.c`. Done when: the state Statistics passes with the fixture's numbers and a new player sees "Not yet". Cheaper substitute: demo numbers.
-- [ ] Reset after a question. Done when: Cancel keeps every number and Reset clears them in the file too. Cheaper substitute: clearing at once.
-- [ ] Show the rules and the ways to play. Done when: the state How to play passes and each key it names is tested. Cheaper substitute: a web page.
+- [x] Build with an SDK that has the content dialog. Shipped by §15 in `08224f9`. Done when: `python3 tools/sdk_ready.py --pinned dialog` exits 0. Cheaper substitute: an unpinned copy.
+- [ ] Clear one shape's scores in `game_forget` of `engine/store.c`. Done when: a test in `tests/store_tests.c` finds the other shape, the board, the history and the settings byte for byte, a new revision, no record of a win left that `game_decode` would refuse, and the cleared numbers after encoding and decoding, in Ready, Playing, Cleared with a new best, and Game over. Cheaper substitute: clearing the memory only.
+- [ ] Give `src/dialog.c` a kind with title, content, height and one or two buttons, and move the question of §15 onto it. Done when: every part of `menu-tests` passes unchanged and the frames of the menus still match. Cheaper substitute: a second dialog beside it.
+- [ ] Show the numbers as "Statistics" above says in `src/reading.c`. Done when: a test reads every line for both shapes, for the three levels and a custom game, for no game, for games without a win, for one win, for 199 of 200 cleared as 99% and an average with a rest, and for the largest counts and times that `game_decode` accepts, each inside its column, and finds both dialogs painted with the colours of light, dark and a contrast theme, the ring of the focus included. Cheaper substitute: demo numbers.
+- [ ] Show the rules as "How to play" above says in `src/reading.c`. Done when: the text equals that of `design/layout.json` with its three bold names at the widths 360 and 336. Cheaper substitute: a picture.
+- [ ] Prove the ways that the rules name. Done when: a test opens by click, tap and Space, flags by right click, long press and F, and opens the neighbours of a finished number by double click and Enter, on both shapes. Cheaper substitute: trusting the text.
+- [ ] Ask the real dialogs for the scenes Statistics and How to play in `src/capture.c`, with the fixture's numbers in the game. Done when: the test checkpoint exits 0. Cheaper substitute: painted copies.
+- [ ] Open and close them as "Opening" and "Closing" above say in `src/menus.c` and `src/dialog.c`. Done when: a test opens both by pointer, touch and keys from Ready, Playing, paused, Cleared and Game over, finds the encoded game and clock of a twin after each way to close, the focus of before, no press or key that reaches the board, and, after a save notice, a minimised window and a locked session, no dialog. Cheaper substitute: Close only.
+- [ ] Reset as "Reset" above says. Done when: a test finds Reset… disabled with nothing to clear, every number kept after Cancel and after Escape, the shape in play cleared and the other kept in the window, in the file and after a restart, the same running game, and after a failed save the notice and the cleared numbers in the file after its retry; a second press of a double click on Reset… answers nothing. Cheaper substitute: clearing at once.
+- [ ] Scroll what does not fit in `src/dialog.c`. Done when: a test at 360 by 182 brings the first and the last line of both dialogs into view by wheel, finger, page keys and arrows, reads title and buttons inside the window all the time, and finds no pixel of the text outside its part at 100, 150 and 300 percent. Cheaper substitute: cutting it off.
+- [ ] Walk the built program in `tests/test_window.py`. Done when: Statistics, How to play, Reset with Cancel and with Reset are chosen by keys, the file shows the numbers of before and then none for that shape, and a relaunch keeps that. Cheaper substitute: the fakes alone.
+- [ ] Register `src/reading.c`, a test program `reading-tests` in `CMakeLists.txt` and `tests/test_window.py`, and both states in the frames that `test_square_frames` compares. Done when: the suite runs them and fails when one element of either dialog is moved by a pixel. Cheaper substitute: a check by hand.
 - [ ] Commit: `window: statistics and help`
 
 **Test checkpoint:** `python3 tools/check_native.py "Statistics" "How to play" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
