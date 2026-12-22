@@ -665,7 +665,9 @@ static int marked(void) {
     enum { NONE, FLAGGED_MARK, QUESTION };
     for (int device = 0; device < 4; device++) for (int practice = 0; practice < 2; practice++) for (int restart = 0; restart < 2; restart++) {
         CHECK(!deal(board_level(EASY),EASY,SQUARE,practice,AT_PLAYING));
-        int left = g->board.left, a = 1, b = 2;
+        int left = g->board.left, a = 1, b = 2, before = g->entries;
+        static Cell cells[960];
+        memcpy(cells,g->cells,sizeof cells);
         CHECK(!g->cells[a].open && !g->cells[b].open);
         static const int with[] = {FLAGGED_MARK,QUESTION,NONE}, without[] = {FLAGGED_MARK,NONE,FLAGGED_MARK,NONE};
         for (int i = 0; i < 3; i++) { mark(a); CASE(g->cells[a].mark == with[i],device,practice,i,g->cells[a].mark); }
@@ -689,6 +691,18 @@ static int marked(void) {
         for (int i = 1; i >= 0; i--) {
             combined('Z',IM_MOD_CTRL,true); combined('Z',IM_MOD_CTRL,false);
             CASE(g->cells[b].mark == (i ? FLAGGED_MARK : NONE),device,restart,i,g->cells[b].mark);
+        }
+        for (int i = 1; i >= -1; i--) {
+            combined('Z',IM_MOD_CTRL,true); combined('Z',IM_MOD_CTRL,false);
+            CASE(g->cells[a].mark == (i < 0 ? NONE : with[i]) && g->cells[b].mark == NONE && g->board.left == left-(i == 0),device,restart,i,g->cells[a].mark);
+        }
+        /* Every mark is taken back. What is left is what was there before the first. */
+        CASE(g->entries == before && !memcmp(cells,g->cells,(size_t)g->board.count*sizeof *cells),device,restart,g->entries,before);
+        /* That is the opening. After it nothing is left. */
+        CHECK(before == 1 && view_enabled(v,BACK));
+        for (int i = 0; i < 2; i++) {
+            combined('Z',IM_MOD_CTRL,true); combined('Z',IM_MOD_CTRL,false);
+            CASE(!g->entries && !view_enabled(v,BACK) && g->board.state == READY,device,restart,i,g->entries);
         }
     }
     return 0;
