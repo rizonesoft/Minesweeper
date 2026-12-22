@@ -3,6 +3,7 @@
 #include <impossible/thread.h>
 #include <impossible/win_host.h>
 #include <impossible/appearance.h>
+#include <impossible/text.h>
 #include "tree.h"
 #include "layer.h"
 
@@ -12,20 +13,29 @@ static im_fixed scaled(im_fixed x, im_fixed scale) {
     return (im_fixed)(((int64_t)x*scale+IM_ONE/2)/IM_ONE);
 }
 
+static int whole(im_fixed x) {
+    return (int)(((int64_t)x+IM_ONE/2) >> 16);
+}
+
 im_fixed view_label(View *v, const Element *e, im_surface *s, int title) {
     const im_font *font = face_for(&v->faces,e->weight);
     im_fixed scale = s ? s->scale : IM_ONE;
     im_fixed size = e->size*scale;
     im_fixed slot = e->weight == 900 ? digit_slot(font,size) : 0;
     im_font_metrics line = im_font_get_metrics(font);
-    im_fixed baseline = scaled(e->y+e->height/2-PX(title),scale) +
-                        im_font_scale_units(font,line.ascent+line.descent,size)/2;
+    /* Whole pixels, as the browser places a line in its box: the ascent and
+       descent rounded, the space above them rounded down. */
+    int up = whole(im_font_scale_units(font,line.ascent,size)), down = whole(-im_font_scale_units(font,line.descent,size));
+    int room = whole(scaled(e->height,scale))-up-down;
+    im_fixed baseline = PX(whole(scaled(e->y-PX(title),scale))+(room-(room & 1))/2+up);
     im_fixed start = scaled(e->x+e->inset,scale), pen = start;
     uint16_t prev = 0;
-    /* All window strings are ASCII except the counter's U+2212. */
-    for (const unsigned char *p = (const unsigned char *)e->name; *p; p++) {
-        unsigned code = *p;
-        if (code == 0xe2) { code = 0x2212; p += 2; }
+    size_t left = im_length(e->name);
+    for (const char *p = e->name; left;) {
+        uint32_t code;
+        size_t used = im_utf8_decode(p,left,&code);
+        p += used;
+        left -= used;
         uint16_t id = im_font_glyph_index(font,code);
         im_glyph_metrics glyph;
         if (!id || !im_font_glyph_metrics(font,id,&glyph)) { v->failed = true; return 0; }
@@ -55,7 +65,7 @@ void view_measure(View *v) {
     v->height = BOARD_TOP+(v->board_height+IM_ONE/2)/IM_ONE+v->message+40;
 }
 
-static Element *box(View *v, const char *name, im_fixed x, im_fixed y, im_fixed w, im_fixed h, Colour ink) {
+Element *view_box(View *v, const char *name, im_fixed x, im_fixed y, im_fixed w, im_fixed h, Colour ink) {
     if (v->count >= (int)(sizeof v->items/sizeof *v->items)) {
         v->failed = true;
         return &v->items[v->count-1];
@@ -66,7 +76,7 @@ static Element *box(View *v, const char *name, im_fixed x, im_fixed y, im_fixed 
 }
 
 Element *view_text(View *v, const char *name, im_fixed x, im_fixed y, int h, int size, int weight, Colour ink) {
-    Element *e = box(v,name,x,y,0,PX(h),ink);
+    Element *e = view_box(v,name,x,y,0,PX(h),ink);
     e->size = size;
     e->weight = weight;
     e->width = view_label(v,e,NULL,0);
@@ -74,7 +84,7 @@ Element *view_text(View *v, const char *name, im_fixed x, im_fixed y, int h, int
 }
 
 Element *view_symbol(View *v, im_icon_id id, im_fixed x, im_fixed y, int size, Colour ink) {
-    Element *e = box(v,"symbol",x,y,PX(size),PX(size),ink);
+    Element *e = view_box(v,"symbol",x,y,PX(size),PX(size),ink);
     e->icon = id;
     if (ink == MS_flag) e->variant = IM_ICON_FILLED;
     return e;
@@ -82,7 +92,7 @@ Element *view_symbol(View *v, im_icon_id id, im_fixed x, im_fixed y, int size, C
 
 Element *view_button(View *v, Control id, const char *name, im_fixed x, im_fixed width, bool disabled) {
     bool reset = id == NEW_GAME;
-    Element *e = box(v,name,x,PX(reset ? 76 : 34),width,PX(reset ? 44 : 36),
+    Element *e = view_box(v,name,x,PX(reset ? 76 : 34),width,PX(reset ? 44 : 36),
                      disabled ? MS_TextFillColorDisabled : PRIMARY);
     e->control = id;
     e->state = disabled ? IM_DISABLED : v->pressed == id ? IM_PRESSED : v->hover == id ? IM_HOVER : IM_REST;
@@ -120,7 +130,7 @@ void view_layout(View *v) {
         im_fixed y = PX(32+h/2-82);
         im_fixed span = width < PX(376) ? width-PX(16) : PX(360);
         im_fixed left = (width-span)/2;
-        Element *panel = box(v,"Recovery",left,y,span,PX(164),PRIMARY);
+        Element *panel = view_box(v,"Recovery",left,y,span,PX(164),PRIMARY);
         panel->radius = 8;
         panel->fill = MS_opaqueFlyout;
         view_symbol(v,IM_ICON_WARNING,left+PX(16),y+PX(19),20,MS_orange);
@@ -133,11 +143,12 @@ void view_layout(View *v) {
         const char *labels[] = {v->primary,v->secondary,"Play on"};
         for (int i = 0; i < n; i++) {
             im_fixed right = left+PX(16)+button+i*(button+PX(8));
-            Element *e = view_action(v,actions[i],labels[i],right,y+PX(114));
-            e->inset += (button-e->width)/2;
-            e->width = button;
-            e->x = right-button;
+            view_action_wide(v,actions[i],labels[i],right-button,y+PX(114),button);
         }
+        return;
+    }
+    if (v->dialog.owner) {
+        dialog_layout(v);
         return;
     }
     navigation(v,width);
@@ -148,7 +159,7 @@ void view_layout(View *v) {
         warning->x = width/2-PX(27)-warning->width;
     }
     view_counters(v,width);
-    Element *wrap = box(v,"wrap",(width-v->board_width)/2,PX(BOARD_TOP),v->board_width,v->board_height,PRIMARY);
+    Element *wrap = view_box(v,"wrap",(width-v->board_width)/2,PX(BOARD_TOP),v->board_width,v->board_height,PRIMARY);
     wrap->fill = MS_base;
     wrap->radius = 8;
     if (b->paused) pause_layout(v,wrap);
@@ -163,14 +174,15 @@ void view_layout(View *v) {
     view_text(v,b->paused ? "Paused" : states[b->state],PX(18),y+PX(10),20,13,600,MS_cyan);
     view_symbol(v,v->unsaved ? IM_ICON_WARNING : v->game.practice ? IM_ICON_LIGHTBULB : IM_ICON_STATUS_CIRCLE_CHECKMARK,
            foot->inset-PX(23),y+PX(25)/2,15,MS_cyan);
+    if (v->menu.open) menu_layout(v);
 }
 
-static im_rect bounds(Element *e, im_fixed scale, int title) {
+im_rect view_bounds(const Element *e, im_fixed scale, int title) {
     return (im_rect){scaled(e->x,scale),scaled(e->y-PX(title),scale),
                      scaled(e->x+e->width,scale),scaled(e->y+e->height-PX(title),scale)};
 }
 
-static bool draw_symbol(View *v, im_surface *surface, Element *e, im_rect r) {
+bool view_draw_symbol(View *v, im_surface *surface, const Element *e, im_rect r) {
     im_surface device = *surface;
     device.scale = IM_ONE; /* bounds already converted to device pixels */
     uint32_t ink = v->style.colour[e->ink];
@@ -180,9 +192,14 @@ static bool draw_symbol(View *v, im_surface *surface, Element *e, im_rect r) {
 
 static bool draw_controls(View *v, im_surface s, int title, bool active) {
     im_fixed scale = s.scale;
-    for (int i = 0; i < v->count; i++) {
+    int count = v->menu.open ? v->menu_first : v->count;
+    for (int i = 0; i < count; i++) {
         Element *e = &v->items[i];
-        im_rect r = bounds(e,scale,title);
+        if (e->fill == MS_SmokeFillColorDefault || e->fill == MS_dialogtop) {
+            if (!dialog_draw(v,&s,i,title)) return false;
+            continue;
+        }
+        im_rect r = view_bounds(e,scale,title);
         if (v->pressed == NEW_GAME && (e->control == NEW_GAME || e->icon == IM_ICON_REFRESH)) {
             im_fixed inset = (r.right-r.left)*3/100;
             r = im_inset(r,inset);
@@ -219,7 +236,7 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
             r.top = ((int64_t)r.top+IM_ONE/2)/IM_ONE*IM_ONE;
             r.right = ((int64_t)r.right+IM_ONE/2)/IM_ONE*IM_ONE;
             r.bottom = ((int64_t)r.bottom+IM_ONE/2)/IM_ONE*IM_ONE;
-            if (!draw_symbol(v,&s,e,r)) return false;
+            if (!view_draw_symbol(v,&s,e,r)) return false;
         } else if (e->fill == MS_base) {
             im_fill_argb(&s,r,radii,v->style.colour[e->fill]);
             im_stroke_argb(&s,r,radii,scale,v->style.colour[MS_line]);
@@ -240,7 +257,7 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
             r.left = x;
             im_draw_button_for_node(&s,&node,&s.palette,r,IM_BUTTON_ACCENT,IM_REST);
         } else im_draw_button(&s,r,IM_BUTTON_SUBTLE,e->state);
-        if (v->keyboard && e->control && e->control == v->focus && e->state != IM_DISABLED) {
+        if (v->keyboard && !v->menu.open && e->control && e->control == v->focus && e->state != IM_DISABLED) {
             im_fixed gap = 3*scale;
             im_rect ring = {r.left-gap,r.top-gap,r.right+gap,r.bottom+gap};
             /* Only two DIPs separate the first row from the system title.
@@ -253,22 +270,31 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
 }
 
 static bool draw_client(View *v, im_surface s, int title, bool active) {
-    if (v->notice) {
+    if (v->notice || v->dialog.owner) {
         /* The underlying controls are paint-only. Only the dialog participates
            in hit testing, traversal and keyboard activation between frames. */
         if (!v->loading) {
             const char *notice = v->notice;
+            im_dialog_window *owner = v->dialog.owner;
+            Control pressed = v->pressed, hover = v->hover, focus = v->focus;
             v->notice = NULL;
+            v->dialog.owner = NULL;
+            v->pressed = v->hover = v->focus = NO_CONTROL;
             view_layout(v);
             bool ok = draw_controls(v,s,title,active);
             v->notice = notice;
+            v->dialog.owner = owner;
+            v->pressed = pressed;
+            v->hover = hover;
+            v->focus = focus;
             view_layout(v);
             if (!ok) return false;
         }
-        im_fill_argb(&s,(im_rect){0,0,PX(s.width),PX(s.height)},(im_radii){0},
-                     v->style.colour[MS_SmokeFillColorDefault]);
+        if (v->notice) im_fill_argb(&s,(im_rect){0,scaled(PX(32-title),s.scale),PX(s.width),PX(s.height)},(im_radii){0},
+                                    v->style.colour[MS_SmokeFillColorDefault]);
+        else return draw_controls(v,s,title,active);
     }
-    return draw_controls(v,s,title+v->scroll,active);
+    return draw_controls(v,s,title+v->scroll,active) && (!v->menu.open || menu_draw(v,s,title));
 }
 
 static bool render(View *v, im_canvas *canvas, bool active, bool backdrop, int title) {
@@ -296,7 +322,11 @@ static bool render(View *v, im_canvas *canvas, bool active, bool backdrop, int t
     v->client_height = client;
     view_layout(v);
     int excess = v->height-title-v->client_height;
-    v->scroll = !v->notice && v->game.board.state >= CLEARED && excess > 0 ? excess : 0;
+    int scroll = !v->notice && v->game.board.state >= CLEARED && excess > 0 ? excess : 0;
+    if (scroll != v->scroll) {
+        v->scroll = scroll;
+        if (v->menu.open) view_layout(v); /* it hangs below a button that scrolls */
+    }
     im_surface s = {.pixels=canvas->pixels,.width=w,.height=h,.stride=w,.scale=scale,.palette=v->style.palette};
     if (!backdrop) {
         surface_draw(canvas->pixels,w,h,&v->style,active,false,(title*scale+IM_ONE/2)/IM_ONE);
@@ -334,7 +364,7 @@ static Control hit(View *v, int x, int y) {
     for (int i = 0; i < v->count; i++) {
         Element *e = &v->items[i];
         if (!e->control || e->state == IM_DISABLED) continue;
-        im_rect r = bounds(e,v->scale,32);
+        im_rect r = view_bounds(e,v->scale,32);
         if (PX(x) >= r.left && PX(x) < r.right && PX(y) >= r.top && PX(y) < r.bottom) return e->control;
     }
     return NO_CONTROL;
@@ -352,6 +382,9 @@ static bool dispatch(im_window *window, const im_event *event) {
         v->tile_hover = v->tile_held = -1;
         v->held = v->hover = v->pressed = NO_CONTROL;
         play_cancel(v);
+        menu_close(v);
+        if (v->dialog.owner) dialog_event(v,&(im_event){.kind=IM_WINDOW_FOCUS_LOST});
+        v->tap = 0;
         if (event->kind == IM_DPI_CHANGED) {
             if (event->scale >= 1 && event->scale <= 6) v->scale = (im_fixed)(event->scale*IM_ONE);
         } else {
@@ -361,7 +394,20 @@ static bool dispatch(im_window *window, const im_event *event) {
         return true;
     }
     if (v->minimized || v->locked) return false;
+    if (!v->notice && (v->dialog.owner || v->menu.open)) {
+        /* An open menu or question owns all input. Keys are still followed,
+           so that one held across its closing counts as a repeat. */
+        if ((event->kind == IM_KEY_DOWN || event->kind == IM_KEY_UP) && (unsigned)event->key < 256)
+            v->key_down[event->key] = event->kind == IM_KEY_DOWN;
+        return v->dialog.owner ? dialog_event(v,event) : menu_event(v,event);
+    }
+    if (event->kind == IM_POINTER_DOWN || event->kind == IM_TOUCH_DOWN) {
+        v->tap = 0;
+        v->bar = false;
+    }
     if (event->kind == IM_KEY_DOWN && event->key == 9) {
+        v->tap = 0;
+        v->bar = false;
         play_cancel(v);
         int i = 0;
         while (i < v->count && v->items[i].control != v->focus) i++;
@@ -420,7 +466,9 @@ static bool dispatch(im_window *window, const im_event *event) {
         v->pointer_id = event->pointer_id;
         v->pointer_kind = event->pointer_kind;
         v->hover = NO_CONTROL;
-        v->held = v->pressed = v->focus = hit(v,event->x,event->y);
+        v->held = v->pressed = hit(v,event->x,event->y);
+        if (v->held == LEVEL || v->held == MORE) v->menu_back = v->focus;
+        v->focus = v->held;
         v->tile_hover = v->tile_held = v->held == GRID ?
                                       tile_hit(v,event->x,event->y) : -1;
         if (v->tile_held >= 0) v->tile_focus = v->tile_held;
@@ -435,6 +483,7 @@ static bool dispatch(im_window *window, const im_event *event) {
         v->held = v->pressed = NO_CONTROL;
         v->hover = event->kind == IM_POINTER_UP || event->pointer_kind == IM_POINTER_KIND_PEN ?
                    hit(v,event->x,event->y) : NO_CONTROL;
+        if (v->menu.open || v->dialog.owner) v->hover = NO_CONTROL;
         v->tile_held = -1;
         v->tile_hover = v->hover == GRID ? tile_hit(v,event->x,event->y) : -1;
         break;
@@ -457,6 +506,27 @@ static bool dispatch(im_window *window, const im_event *event) {
     return held != v->held || before != v->pressed || hover != v->hover || old_tile != v->tile_hover;
 }
 
+/* Give the window the size of its board. Windows refuses while the window
+   is maximised or the screen is too small. The next restore asks again. */
+static void fit(im_window *window, View *v) {
+    int width = v->width;
+    view_measure(v);
+    v->late_height -= v->growth;
+    v->growth = 0;
+    v->fit = FITTED;
+    if (!window->state) {
+        window->width = v->width;
+        window->height = v->height-32;
+    } else if (im_window_set_client_size(window,v->width,v->height-32+v->caption_height)) {
+        v->client_height = v->height-32;
+    } else {
+        v->width = width;
+        v->fit = FIT_ON_RESTORE;
+    }
+    if (v->fit == FITTED) v->late_width = v->late_height = 0;
+    view_layout(v);
+}
+
 bool view_event(im_window *window, const im_event *event) {
     View *v = window->user;
     Game *g = &v->game;
@@ -465,9 +535,13 @@ bool view_event(im_window *window, const im_event *event) {
     im_event input = *event;
     if (v->caption_live && input.y >= 0 && input.y < 32767)
         input.y -= (v->caption_height*v->scale+IM_ONE/2)/IM_ONE;
-    if (v->scroll && input.y >= 0 && input.y < 32767)
+    if (v->scroll && !v->menu.open && !v->dialog.owner && input.y >= 0 && input.y < 32767)
         input.y += (v->scroll*v->scale+IM_ONE/2)/IM_ONE;
     bool handled = dispatch(window,&input);
+    if (v->fit == FIT_NOW) {
+        fit(window,v);
+        return true;
+    }
     if (over == (g->board.state >= CLEARED)) return handled;
     if (!over) result_show(v,best,!best || (unsigned)board_seconds(&g->board,v->now) < best);
     else {
@@ -493,6 +567,8 @@ void view_tick(im_window *window) {
     View *v = window->user;
     v->now = (uint64_t)v->clock_ns()/1000000;
     play_hold(v);
+    if (v->menu.open) im_menu_tick(&v->menu,v->menu.generation,(uint32_t)v->now);
+    if (v->fit == FIT_NOW) fit(window,v);
     if (!im_window_invalidate(window,0,0,32767,32767)) v->failed = window->failed = true;
 }
 
@@ -514,6 +590,16 @@ void view_paint(im_window *window, im_canvas *canvas) {
     if (v->resize_due) {
         uint32_t resize = v->resize_due > v->now ? (uint32_t)(v->resize_due-v->now) : 1;
         if (!delay || resize < delay) delay = resize;
+    }
+    if (v->menu.open && v->menu.edge && (!delay || delay > 60)) delay = 60;
+    im_window_placement placement;
+    if (im_window_get_placement(window,&placement)) {
+        bool away = placement.state != IM_WINDOW_NORMAL;
+        if (v->away && !away && v->fit == FIT_ON_RESTORE) {
+            v->fit = FIT_NOW;
+            delay = 1;
+        }
+        v->away = away;
     }
     if (!view_draw(v,canvas,window->active,window->backdrop_active,v->caption_live ? 0 : 32) ||
         (delay && !im_window_request_frame(window,delay))) {

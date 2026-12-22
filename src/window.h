@@ -5,6 +5,8 @@
 #include "host.h"
 #include "icon.h"
 #include "make.h"
+#include "controls/content_dialog.h"
+#include "controls/menu.h"
 
 #define PX(x) ((x)*IM_ONE)
 
@@ -20,6 +22,15 @@ typedef struct {
     im_button_state state;
     im_fixed inset;
 } Element;
+
+/* What a new game is made of. */
+typedef struct {
+    Level size;
+    int level, practice;
+    Shape shape;
+} Setup;
+
+typedef enum { FITTED, FIT_NOW, FIT_ON_RESTORE } Fit;
 
 typedef struct {
     Game game;
@@ -39,7 +50,7 @@ typedef struct {
     unsigned caption_scale;
     im_caption_metrics insets;
     im_rect title_box;
-    Element items[32];
+    Element items[64];
     int count, width, height, message;
     im_fixed scale;
     im_fixed board_width, board_height;
@@ -61,8 +72,29 @@ typedef struct {
     const char *explanation;
     int line_count, scroll, growth, client_height;
     im_fixed indent;
+    im_menu menu;
+    im_menu_item menu_items[6];
+    im_menu_row menu_rows[6];
+    im_rect menu_box;
+    Control menu_button, menu_back;
+    int menu_first, menu_choice;
+    const char *entry; /* label of the last entry that another part opens */
+    im_dialog_window dialog_owner;
+    im_content_dialog dialog;
+    Control dialog_back;
+    int dialog_answer;
+    uint32_t dialog_time;
+    Setup next;
+    Fit fit;
+    int late_width, late_height; /* by how much the board changed while the window could not follow */
+    bool away, bar, bar_keyboard;
+    Control bar_back;
+    int tap;
 } View;
 
+im_rect view_bounds(const Element *e, im_fixed scale, int title);
+bool view_draw_symbol(View *v, im_surface *surface, const Element *e, im_rect r);
+Element *view_box(View *v, const char *name, im_fixed x, im_fixed y, im_fixed w, im_fixed h, Colour ink);
 Element *view_text(View *v, const char *name, im_fixed x, im_fixed y, int h, int size, int weight, Colour ink);
 Element *view_button(View *v, Control id, const char *name, im_fixed x, im_fixed width, bool disabled);
 Element *view_symbol(View *v, im_icon_id id, im_fixed x, im_fixed y, int size, Colour ink);
@@ -84,6 +116,19 @@ void result_show(View *v, unsigned previous, bool record);
 void result_layout(View *v);
 void result_draw_text(View *v, Element *e, im_surface *s, int title);
 Element *view_action(View *v, Control id, const char *text, im_fixed right, im_fixed y);
+Element *view_action_wide(View *v, Control id, const char *text, im_fixed x, im_fixed y, im_fixed width);
+bool shadow_draw(View *v, im_surface *s, im_rect box, int radius, int sigma, int offset, int opacity);
+bool menu_open(View *v, Control button);
+void menu_close(View *v);
+void menu_layout(View *v);
+bool menu_draw(View *v, im_surface s, int title);
+bool menu_event(View *v, const im_event *event);
+bool dialog_ask(View *v);
+void dialog_cancel(View *v);
+void dialog_layout(View *v);
+bool dialog_draw(View *v, im_surface *s, int index, int title);
+bool dialog_event(View *v, const im_event *event);
+void overlay_close(View *v);
 bool pause_event(View *v, const im_event *event);
 bool view_pause(View *v, bool pause);
 void pause_layout(View *v, const Element *board);

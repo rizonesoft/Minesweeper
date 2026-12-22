@@ -2,6 +2,9 @@
 #include "window.h"
 
 void play_cancel(View *v);
+Setup game_setup(const View *v);
+void game_replace(View *v, Setup next);
+void game_begin(View *v);
 bool play_key(View *v, const im_event *event);
 void play_down(View *v, const im_event *event);
 void play_combine(View *v, const im_event *event, int tile);

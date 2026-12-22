@@ -70,6 +70,9 @@ class Window(unittest.TestCase):
     def test_session(self):
         self.native("session-tests.exe", 60)
 
+    def test_menus(self):
+        self.native("menu-tests.exe", 300)
+
     def test_play(self):
         self.native("play-tests.exe", 120)
 
@@ -83,10 +86,17 @@ class Window(unittest.TestCase):
     def test_square_frames(self):
         exe = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve() / "window-capture.exe"
         for args in (["Ready", "Playing", "Medium", "Hexagon tiles"],
-                     ["Lost", "Cleared", "Paused"]):
+                     ["Lost", "Cleared", "Paused"],
+                     ["Difficulty menu", "More menu", "--below-title"]):
             subprocess.run([sys.executable, ROOT / "tools/check_native.py", "--program", exe, *args], check=True)
 
     def test_launch_and_capture(self):
+        self.observe()
+
+    def test_chosen_sizes(self):
+        self.observe("--choices")
+
+    def observe(self, *options):
         build = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve()
         if os.name == "nt":
             command = [sys.executable, "-B", __file__, str(build)]
@@ -102,7 +112,211 @@ class Window(unittest.TestCase):
         command.append(str(tools) if os.name == "nt" else windows(tools))
         if runner.should_use_private_desktop():
             command.append("--expect-private")
-        runner.run(command, timeout=90, check=True)
+        runner.run([*command, *options], timeout=180, check=True)
+
+    def choices(self, build, folder):
+        """Choose boards in the built program and measure its window."""
+        import ctypes as ct
+        from ctypes import wintypes as w
+        from contextlib import contextmanager
+        import time
+
+        user = ct.WinDLL("user32")
+        user.SetThreadDpiAwarenessContext.restype = w.HANDLE
+        self.assertTrue(user.SetThreadDpiAwarenessContext(w.HANDLE(-4)))
+        env = dict(os.environ, LOCALAPPDATA=str(folder), USERPROFILE=str(folder))
+        target = Path(folder) / "Minesweeper" / "game.bin"
+        levels = {0: (10, 10, 14), 1: (15, 13, 34), 2: (24, 16, 81)}
+
+        def wanted(level, shape):
+            """The design's measures: tiles of 36 with gaps of 3 or hexagons 38 wide, and what stands around them."""
+            columns, rows, _ = levels[level]
+            if shape:
+                board = columns*38 + 19 + 16, 16 + 2*rows + 36*(866*rows + 300)/1000
+            else:
+                board = 39*columns - 3 + 12, 39*rows - 3 + 12
+            return max(360, board[0] + 28), 134 + int(board[1] + .5) + 40
+
+        class Copy:
+            def __init__(self, app):
+                found = []
+
+                @ct.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+                def visit(handle, pid):
+                    owner = w.DWORD()
+                    user.GetWindowThreadProcessId(w.HWND(handle), ct.byref(owner))
+                    if owner.value == pid and user.IsWindowVisible(w.HWND(handle)):
+                        found.append(handle)
+                    return True
+
+                for _ in range(100):
+                    user.EnumWindows(visit, app.pid)
+                    if found or app.poll() is not None:
+                        break
+                    time.sleep(.05)
+                assert found, "no window"
+                user.WaitForInputIdle(w.HANDLE(app._handle), 5000)
+                self.app, self.window = app, w.HWND(found[0])
+                self.paint()
+
+            def paint(self):
+                for _ in range(2):
+                    user.InvalidateRect(self.window, None, False)
+                    user.SendMessageTimeoutW(self.window, 0x000F, 0, 0, 2, 5000, None)
+
+            def key(self, code, system=False):
+                for message, bits in ((0x104 if system else 0x100, 1), (0x105 if system else 0x101, 0xC0000001)):
+                    user.SendMessageW(self.window, message, code, ct.c_ssize_t(bits))
+
+            def command(self, code):
+                user.SendMessageW(self.window, 0x112, code, 0)
+                self.paint()
+                time.sleep(.1)
+                self.paint()
+
+            def choose(self, entry, tap=18):
+                self.key(tap, system=True)
+                self.key(13)
+                self.key(36)
+                for _ in range(entry):
+                    self.key(40)
+                self.key(13)
+                self.paint()
+
+            def size(self):
+                rect = w.RECT()
+                user.GetClientRect(self.window, ct.byref(rect))
+                dpi = user.GetDpiForWindow(self.window)
+                return rect.right*96/dpi, rect.bottom*96/dpi
+
+            def zoomed(self):
+                return bool(user.IsZoomed(self.window))
+
+            def click(self, x, y):
+                dpi = user.GetDpiForWindow(self.window)
+                point = round(x*dpi/96) | (round(y*dpi/96) << 16)
+                user.SendMessageW(self.window, 0x201, 1, point)
+                user.SendMessageW(self.window, 0x202, 0, point)
+
+        @contextmanager
+        def launch(crash=False):
+            with subprocess.Popen([build / "Minesweeper.exe"], cwd=folder, env=env) as app:
+                try:
+                    copy = Copy(app)
+                    yield copy
+                    if not crash:
+                        self.assertTrue(user.PostMessageW(copy.window, 0x10, 0, 0))
+                        self.assertEqual(app.wait(timeout=10), 0)
+                finally:
+                    if app.poll() is None:
+                        app.kill()
+
+        def saved():
+            """Level, shape, columns, rows and state in the file."""
+            data = target.read_bytes()
+            return data[5], data[6], data[8], data[9], data[12]
+
+        def marks():
+            data = target.read_bytes()
+            count = data[8]*data[9]
+            return [i for i in range(count) if data[252+count+i] & 12]
+
+        def fits(copy, size):
+            """Windows never lets a window be larger than the screen and its borders."""
+            dpi = user.GetDpiForWindow(copy.window)
+            return (size[0]*dpi/96 + 32 <= user.GetSystemMetrics(59) and
+                    size[1]*dpi/96 + 32 <= user.GetSystemMetrics(60))
+
+        def measure(copy, size, before=None, slack=1.01):
+            """The client has this size, or still the one of before on a screen too small for it."""
+            if not fits(copy, size):
+                size = before
+            if size:
+                for have, want in zip(copy.size(), size, strict=True):
+                    self.assertLess(abs(have - want), slack, (copy.size(), size))
+
+        with launch() as game:
+            size = wanted(0, 0)
+            measure(game, size)
+            for entry, level, shape in ((1, 1, 0), (2, 2, 0), (0, 0, 0), (5, 0, 1), (1, 1, 1), (4, 1, 0), (0, 0, 0)):
+                before = game.size()
+                game.choose(entry, tap=121 if entry == 2 else 18)
+                self.assertEqual(saved(), (level, shape, *levels[level][:2], 0))
+                measure(game, wanted(level, shape), before)
+            # The first square has the focus: F marks it.
+            game.key(39)
+            game.choose(1)
+            game.key(ord("F"))
+            self.assertEqual(marks(), [0])
+            game.key(ord("F"))
+            game.key(ord("F"))
+            self.assertEqual(marks(), [])
+            game.key(13)
+            self.assertEqual(saved()[4], 1)
+            playing = target.read_bytes()
+            # The question changes nothing until Start, by Enter, answers it.
+            game.choose(0)
+            self.assertEqual(target.read_bytes(), playing)
+            game.key(27)
+            game.key(27)  # from the level button, where the menu was opened, to the board
+            self.assertEqual(target.read_bytes(), playing)
+            game.choose(0)
+            game.key(13)
+            self.assertEqual(saved(), (0, 0, 10, 10, 0))
+            measure(game, wanted(0, 0))
+        with launch(crash=True) as game:
+            game.choose(1)
+        # It ended without a close. What was chosen is there, in its size.
+        with launch() as game:
+            self.assertEqual(saved(), (1, 0, 15, 13, 0))
+            measure(game, wanted(1, 0))
+            game.key(ord("F"))
+            self.assertEqual(marks(), [0])
+            game.key(ord("F"))
+            game.key(ord("F"))
+            # Maximised, the window stays so, and the new board can be hit where it is drawn.
+            game.command(0xf030)
+            self.assertTrue(game.zoomed())
+            for entry, level in ((0, 0), (1, 1)):
+                game.choose(entry)
+                self.assertTrue(game.zoomed())
+                self.assertEqual(saved()[:4], (level, 0, *levels[level][:2]))
+                width, height = game.size()
+                columns, rows, _ = levels[level]
+                left = (width - (39*columns + 9))/2 + 6
+                game.key(ord("F"))
+                game.key(ord("F"))
+                game.key(ord("F"))
+                game.click(width - 110, 52)  # flag mode
+                for column, row in ((columns-1, 0), (3, 2), (0, rows-1), (columns-1, rows-1)):
+                    x, y = left + 39*column + 18, 134 + 6 + 39*row + 18
+                    if y >= height:
+                        continue
+                    game.click(x, y)
+                    self.assertEqual(marks(), [row*columns + column])
+                    game.click(x, y)
+                    game.click(x, y)
+                    self.assertEqual(marks(), [])
+                game.click(width - 110, 52)
+            game.choose(0)
+            game.command(0xf120)
+            self.assertFalse(game.zoomed())
+            measure(game, wanted(0, 0))
+            # Chosen while maximised and closed so: the restore comes in the next run.
+            game.command(0xf030)
+            game.choose(5)
+        with launch() as game:
+            self.assertTrue(game.zoomed())
+            self.assertEqual(saved(), (0, 1, 10, 10, 0))
+            game.command(0xf120)
+            self.assertFalse(game.zoomed())
+            measure(game, wanted(0, 1), slack=2.01)
+        # Two running copies choose different games. The file holds the last one whole.
+        with launch() as first, launch() as second:
+            first.choose(1)
+            self.assertEqual(saved(), (1, 1, 15, 13, 0))
+            second.choose(4)
+            self.assertEqual(saved(), (0, 0, 10, 10, 0))
 
     def exercise(self, build, folder):
         import ctypes as ct
@@ -712,4 +926,5 @@ if __name__ == "__main__":
         if not desktop or not active or desktop.casefold() == active.casefold():
             raise SystemExit("Window proof did not reach a private desktop")
     with tempfile.TemporaryDirectory() as directory:
-        Window().exercise(Path(sys.argv[1]), Path(directory))
+        proof = Window().choices if "--choices" in sys.argv else Window().exercise
+        proof(Path(sys.argv[1]).resolve(), Path(directory))

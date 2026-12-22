@@ -7,6 +7,8 @@ bool pause_event(View *v, const im_event *event) {
     /* Returning never resumes play. Lock and minimize can overlap, and
        either can arrive after focus has already left the window. */
     if (v->minimized || v->locked) {
+        overlay_close(v);
+        v->tap = 0;
         play_cancel(v);
         v->held = v->hover = NO_CONTROL;
         v->tile_held = v->tile_hover = -1;

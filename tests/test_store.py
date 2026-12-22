@@ -120,6 +120,15 @@ class Storage(unittest.TestCase):
 
         pair("old", "new", (old, new))
         pair("new", "old", (new, old))
+        # A game chosen from the menu, and the same with the other theme.
+        chosen, other_theme = run("chosen"), run("chosen", "new")
+        self.assertEqual((chosen[5:7], chosen[8:10], chosen[12]), (bytes([1, 1]), bytes([15, 13]), 0))
+        self.assertEqual(len({old, new, chosen, other_theme}), 4)
+        # Of two running copies that choose different games the file holds the last one whole.
+        pair("chosen", "new", (chosen, new))
+        pair("new", "chosen", (new, chosen))
+        with path.with_suffix(".bin.lock").open("rb"):
+            self.assertEqual(run("chosen", expected=9), chosen)
         for damage in (b"broken", b"more damage"):
             path.write_bytes(damage)
             self.assertEqual(run(expected=4), damage)
@@ -169,7 +178,8 @@ class Storage(unittest.TestCase):
         for i in range(200):
             if not i:
                 path.unlink()
-            with subprocess.Popen([*command, "new", "loop"], cwd=folder, stdout=subprocess.PIPE) as child:
+            mode, results = ("chosen", {chosen, other_theme}) if i % 2 else ("new", {old, new})
+            with subprocess.Popen([*command, mode, "loop"], cwd=folder, stdout=subprocess.PIPE) as child:
                 try:
                     self.assertEqual(child.stdout.readline().strip(), b"ready")
                     # Anchor some kills on each side of a known commit even on slow disks.
@@ -182,10 +192,10 @@ class Storage(unittest.TestCase):
                     child.kill()
                     child.wait(timeout=5)
             saved = path.read_bytes() if path.exists() else None
-            self.assertIn(saved, (old, new) if i else (None, old, new))
+            self.assertIn(saved, {old, *results} if i else {None, old, new})
             observed.add(saved)
             self.assertEqual(run(), old)
-        self.assertTrue({old, new} <= observed)
+        self.assertTrue({old, new, chosen} <= observed)
 
 
 if __name__ == "__main__":
@@ -199,6 +209,6 @@ if __name__ == "__main__":
             subprocess.run([sys.argv[1], "isolated-profile"], cwd=directory, check=True, timeout=15)
             Storage().assertEqual((folder / "game.bin.damaged").read_bytes(), b"failed recovery write")
             parts = list(folder.glob("game.bin.imtx-*.part"))
-            Storage().assertEqual(len(parts), 1)
+            Storage().assertEqual(len(parts), 2)  # one for each write that the program ends in
         else:
             Storage().exercise(sys.argv[1], Path(directory))

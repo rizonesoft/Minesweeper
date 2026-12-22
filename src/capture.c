@@ -1,4 +1,5 @@
 #include "board_view.h"
+#include "play.h"
 #include <impossible/text.h>
 #include <impossible/file.h>
 #include <impossible/thread.h>
@@ -15,7 +16,8 @@ static const Scene scenes[] = {
     {"cleared",CLEARED,42,14,0}, {"practice-hint",PLAYING,42,4,114},
     {"medium",PLAYING,64,0,0}, {"hexagon-tiles",PLAYING,27,0,0}, {"paused",PLAYING,42,4,0},
     {"difficulty-menu",PLAYING,42,4,0}, {"more-menu",PLAYING,42,4,0}, {"custom-board",PLAYING,42,4,0},
-    {"statistics",PLAYING,42,4,0}, {"how-to-play",PLAYING,42,4,0}, {"settings",PLAYING,42,4,0}
+    {"statistics",PLAYING,42,4,0}, {"how-to-play",PLAYING,42,4,0}, {"settings",PLAYING,42,4,0},
+    {"end-game",PLAYING,42,4,0} /* the question, which has no frame in the design */
 };
 
 static void number(im_text *s, int n) { im_add_number(s,n,1); }
@@ -193,6 +195,14 @@ static bool capture(const Scene *scene, const char *theme, const char *folder) {
     if (im_equal(name,"paused")) {
         for (int i = 0; i < b->count; i++) covered[i] = board_tile(&v,i);
         if (!view_pause(&v,true)) return false;
+    }
+    if (im_equal(name,"difficulty-menu") && !menu_open(&v,LEVEL)) return false;
+    if (im_equal(name,"more-menu") && !menu_open(&v,MORE)) return false;
+    if (im_equal(name,"end-game")) {
+        Setup next = game_setup(&v);
+        next.size = board_level(MEDIUM);
+        next.level = MEDIUM;
+        game_replace(&v,next);
     }
     /* The engine counts the first running second as 001. */
     b->elapsed = scene->seconds ? (scene->seconds-1)*1000 : 0;

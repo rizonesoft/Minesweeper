@@ -65,6 +65,20 @@ int im_main(void) {
     CHECK(file_load(&loaded) == FILE_LOADED && loaded.settings.theme == 1);
     CHECK(file_save(&game,0,&work) == FILE_SAVED);
     CHECK(file_load(&loaded) == FILE_LOADED && loaded.settings.theme == 0);
+    /* The first save after a menu's entry replaced the game. */
+    CHECK(game_ready(&game,board_level(MEDIUM),MEDIUM,HEXAGON,false));
+    const im_file_fault_kind interrupted[] = {IM_FILE_FAULT_DISK_FULL,IM_FILE_FAULT_WRITE,
+        IM_FILE_FAULT_FLUSH,IM_FILE_FAULT_REPLACE,IM_FILE_FAULT_ABANDON_BEFORE_REPLACE};
+    for (unsigned i = 0; i < sizeof interrupted/sizeof *interrupted; i++) {
+        im_file_test_reset();
+        im_file_test_fail_next(interrupted[i],0);
+        CHECK(file_save(&game,0,&work) == FILE_WRITE_ERROR && !work.unverified);
+        CHECK(file_load(&loaded) == FILE_LOADED && loaded.level == EASY && loaded.board.shape == SQUARE &&
+              loaded.board.count == 100);
+    }
+    im_file_test_reset();
+    CHECK(file_save(&game,0,&work) == FILE_SAVED && file_load(&loaded) == FILE_LOADED);
+    CHECK(loaded.level == MEDIUM && loaded.board.shape == HEXAGON && loaded.board.count == 195);
     im_file_test_set_observer(fail_verification,NULL);
     game.settings.theme = 2;
     CHECK(file_save(&game,0,&work) == FILE_NO_MEMORY && work.unverified);

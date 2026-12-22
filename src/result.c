@@ -102,6 +102,14 @@ Element *view_action(View *v, Control id, const char *text, im_fixed right, im_f
     return e;
 }
 
+Element *view_action_wide(View *v, Control id, const char *text, im_fixed x, im_fixed y, im_fixed width) {
+    Element *e = view_action(v,id,text,x+width,y);
+    e->inset += (width-e->width)/2;
+    e->width = width;
+    e->x = x;
+    return e;
+}
+
 void result_layout(View *v) {
     im_fixed y = PX(BOARD_TOP+10)+v->board_height;
     Element *card = view_button(v,NO_CONTROL,"msg",PX(14),PX(v->width-28),false);

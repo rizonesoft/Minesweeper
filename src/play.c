@@ -1,8 +1,9 @@
+#include "board_view.h"
 #include "play.h"
 #include <impossible/thread.h>
 
-enum { ENTER = 13, SPACE = 32, PAGE_UP, PAGE_DOWN, END, HOME, LEFT, UP, RIGHT, DOWN,
-       F2 = 113, HOLD_MS = 470 };
+enum { ENTER = 13, ALT = 18, ESCAPE = 27, SPACE = 32, PAGE_UP, PAGE_DOWN, END, HOME, LEFT, UP, RIGHT, DOWN,
+       F2 = 113, F10 = 121, HOLD_MS = 470 };
 
 void play_cancel(View *v) {
     v->cancelled = true;
@@ -11,24 +12,63 @@ void play_cancel(View *v) {
     v->pressed = NO_CONTROL;
 }
 
-static void restart(View *v) {
-    Game *g = &v->game;
-    Board *b = &g->board;
+Setup game_setup(const View *v) {
+    const Game *g = &v->game;
+    const Board *b = &g->board;
     int mines = b->count-b->safe;
     if (g->needs_layout != 2) {
         mines = 0;
         for (int i = 0; i < b->count; i++) mines += b->cells[i].mine;
     }
-    Level size = {b->width,b->count/b->width,mines};
-    if (!game_ready(g,size,g->level,b->shape,g->practice)) return;
+    return (Setup){{b->width,b->count/b->width,mines},g->level,g->practice,b->shape};
+}
+
+static void begin(View *v, Setup s) {
+    int width = v->width, message = v->message;
+    v->message = 0;
+    view_measure(v);
+    int old_width = v->width, old_height = v->height;
+    v->width = width;
+    if (!game_ready(&v->game,s.size,s.level,s.shape,s.practice)) {
+        v->message = message;
+        view_layout(v);
+        return;
+    }
     game_decline(&v->offer);
     play_cancel(v);
+    square_release(v);
     v->held = v->hover = NO_CONTROL;
     v->tile_held = v->tile_hover = -1;
     if (v->focus == AGAIN || v->focus == REVERSE || v->focus == RESUME) v->focus = GRID;
-    v->tile_focus = v->message = 0;
+    v->tile_focus = 0;
     memset(v->tile_hint,0,sizeof v->tile_hint);
+    view_measure(v);
+    if (v->width != old_width || v->height != old_height) {
+        v->headline[0] = v->detail[0] = 0;
+        v->scroll = 0;
+        v->fit = FIT_NOW;
+        v->late_width += v->width-old_width;
+        v->late_height += v->height-old_height;
+    }
+    v->width = width;
     view_layout(v);
+}
+
+/* Start the game that game_replace was asked for. A save that failed
+   keeps the old one until it is saved or given up. */
+void game_begin(View *v) {
+    if (v->unsaved) {
+        v->choice = NEW_GAME;
+        return;
+    }
+    v->focus = GRID;
+    begin(v,v->next);
+}
+
+void game_replace(View *v, Setup next) {
+    v->next = next;
+    if (v->unsaved || v->game.board.state != PLAYING) game_begin(v);
+    else dialog_ask(v);
 }
 
 static void act(View *v, Control control, int tile, Move move) {
@@ -39,7 +79,11 @@ static void act(View *v, Control control, int tile, Move move) {
     }
     if (control == NEW_GAME || control == AGAIN) {
         if (v->unsaved) v->choice = NEW_GAME;
-        else restart(v);
+        else begin(v,game_setup(v));
+        return;
+    }
+    if (control == LEVEL || control == MORE) {
+        menu_open(v,control);
         return;
     }
     if (control == PAUSE || control == RESUME) {
@@ -92,11 +136,33 @@ static void preview_chord(View *v, int tile) {
                        neighbours(b->shape,b->width,b->count,tile,v->preview) : 0;
 }
 
+/* Alt or F10 alone moves between the first row and where the focus was. */
+static void bar(View *v) {
+    if (v->bar && (v->focus == LEVEL || v->focus == MORE)) {
+        v->bar = false;
+        v->focus = v->bar_back;
+        v->keyboard = v->bar_keyboard;
+        return;
+    }
+    v->bar = true;
+    v->bar_back = v->focus;
+    v->bar_keyboard = v->keyboard;
+    v->focus = LEVEL;
+    v->keyboard = true;
+}
+
 bool play_key(View *v, const im_event *event) {
     int k = event->key;
     if ((unsigned)k >= 256 || !k) return false;
+    bool alone = !(event->mods & (IM_MOD_CTRL|IM_MOD_SHIFT)) && (k == ALT || (k == F10 && !event->mods));
     if (event->kind == IM_KEY_UP) {
         v->key_down[k] = false;
+        if (k == ALT || k == F10) {
+            bool tap = v->tap == k && !v->held && !v->action_key && !v->notice;
+            v->tap = 0;
+            if (tap) bar(v);
+            return true;
+        }
         if (k != v->action_key) return false;
         v->action_key = 0;
         v->pressed = NO_CONTROL;
@@ -105,6 +171,12 @@ bool play_key(View *v, const im_event *event) {
     }
     bool repeat = event->key_repeat || v->key_down[k];
     v->key_down[k] = true;
+    if (k != v->tap) v->tap = 0;
+    if (alone) {
+        /* Taken from Windows, which would open the system menu. */
+        if (!repeat) v->tap = k;
+        return true;
+    }
     if (event->mods & (IM_MOD_CTRL|IM_MOD_ALT)) return false;
     if (v->notice && k != SPACE && k != ENTER) return false;
     if (k == 'P') {
@@ -117,6 +189,22 @@ bool play_key(View *v, const im_event *event) {
         return true;
     }
     if (v->held || v->action_key) return false;
+    if (v->focus == LEVEL || v->focus == MORE) {
+        if (k == LEFT || k == RIGHT) {
+            v->focus = v->focus == LEVEL ? MORE : LEVEL;
+            v->keyboard = true;
+            return true;
+        }
+        if (k == DOWN) {
+            v->keyboard = true;
+            if (!repeat) menu_open(v,v->focus);
+            return true;
+        }
+        if (k == ESCAPE && v->bar) {
+            bar(v);
+            return true;
+        }
+    }
     if (v->focus == GRID && k >= PAGE_UP && k <= DOWN) {
         v->tile_focus = destination(&v->game.board,v->tile_focus,k,event->mods & IM_MOD_SHIFT);
         v->keyboard = true;
@@ -127,7 +215,7 @@ bool play_key(View *v, const im_event *event) {
         v->keyboard = true;
         return true;
     }
-    if ((k != SPACE && k != ENTER) || (v->focus != FLAGS && v->focus != GRID && v->focus != NEW_GAME &&
+    if ((k != SPACE && k != ENTER) || (v->focus != LEVEL && v->focus != MORE && v->focus != FLAGS && v->focus != GRID && v->focus != NEW_GAME &&
         v->focus != AGAIN && v->focus != REVERSE && v->focus != PAUSE && v->focus != RESUME &&
         v->focus != ACCEPT && v->focus != ALTERNATE && v->focus != CONTINUE_GAME)) return false;
     if (!repeat) {

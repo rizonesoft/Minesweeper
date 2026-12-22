@@ -15,6 +15,7 @@ static const char *failure_reason(FileStatus status) {
 
 static void present(Session *s) {
     View *v = &s->view;
+    overlay_close(v);
     play_cancel(v);
     v->held = v->hover = v->choice = NO_CONTROL;
     v->scroll = 0;
@@ -102,6 +103,14 @@ static bool sample_placement(Session *s) {
     if (s->restoring || !im_window_get_placement(s->window,&p)) return false;
     SavedWindow *saved = &s->view.game.placement;
     bool zoom = p.state == IM_WINDOW_MINIMIZED ? saved->maximized : p.state == IM_WINDOW_MAXIMIZED;
+    if (zoom && s->view.fit != FITTED) {
+        /* The program can end before the restore that takes the new size. */
+        int width = p.width+s->view.late_width*(int)p.dpi/96, height = p.height+s->view.late_height*(int)p.dpi/96;
+        if (width > 0 && width <= 32767 && height > 0 && height <= 32767) {
+            p.width = width;
+            p.height = height;
+        }
+    }
     bool changed = saved->width && (saved->left != p.left || saved->top != p.top ||
         saved->width != p.width || saved->height != p.height || saved->dpi != p.dpi || saved->maximized != zoom);
     *saved = (SavedWindow){p.left,p.top,p.width,p.height,p.dpi,zoom};

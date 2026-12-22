@@ -68,6 +68,8 @@ def capture():
         next(item for item in layout["items"] if item["name"] == "Game board")["box"][0] += .5
     elif mode == "sibling":
         layout["items"][7]["box"][0] += 1
+    elif mode == "menu-item":
+        next(item for item in reversed(layout["items"]) if item["text"])["box"][0] += 1
     elif mode == "title":
         layout["items"][1]["text"] = "wrong"
     elif mode == "ink":
@@ -85,13 +87,13 @@ class Native(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         self.root = Path(scratch.name)
 
-    def check(self, *args, fault="", target="ready-light", success=False):
+    def check(self, *args, fault="", target="ready-light", success=False, ready="ready"):
         result = subprocess.run([sys.executable, CHECK, "--program", Path(__file__).resolve(), *args],
                                 cwd=self.root, env=dict(os.environ, TMPDIR=str(self.root), FAULT=fault, TARGET=target),
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         self.assertEqual(result.returncode == 0, success, result.stdout)
         if not success:
-            self.assertIn("ready", result.stdout.lower())
+            self.assertIn(ready, result.stdout.lower())
         return result.stdout
 
     def test_all_and_subset(self):
@@ -142,6 +144,12 @@ class Native(unittest.TestCase):
     def test_sibling(self):
         self.check("Ready", "--within", "Difficulty", fault="sibling", target="*", success=True)
         self.check("Ready", "--below-title", fault="sibling", target="*")
+
+    def test_menus(self):
+        for state in ("difficulty-menu", "more-menu"):
+            self.check(state, "--below-title", target="*", success=True)
+            output = self.check(state, "--below-title", fault="menu-item", target="*", ready=state)
+            self.assertIn("Failed comparison for " + state, output)
 
     def test_full_scratch(self):
         sys.path.insert(0, str(ROOT))
