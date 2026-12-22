@@ -49,7 +49,7 @@ title: "TODO-01 -- Minesweeper"
 | 15 | §15 | Level and More menus | §11 | [x] |
 | 16 | §16 | Pause | §13 | [x] |
 | 17 | §17 | Custom board | §15, §4 | [ ] |
-| 18 | §18 | Practice in the window | §5, §15, §14 | [ ] |
+| 18 | §18 | Practice in the window | §5, §15, §14 | [x] |
 | 19 | §19 | Statistics and help | §6, §15 | [ ] |
 | 20 | §20 | Settings | §6, §15, §8 | [ ] |
 | 21 | §21 | The game that waits | §6, §14 | [x] |
@@ -771,9 +771,12 @@ Hints are shown on the board itself.
 - [x] Switch practice from the entry in `choose` of `src/menus.c`, with the minimum width in `src/window.c`. Done when: a test turns it on and off by pointer and by keys from Ready, Playing, paused, Cleared and Game over, reads both questions, finds after Cancel the encoded game of a twin that never opened the menu, at the same clock, running or paused, the check to stand in the menu exactly while it is on, both buttons to come and go, and board, level, shape, settings and scores kept, a custom board included; the new game is Ready at 000 with no open or marked square, history, result or hint, is a revision of its own, and is in the file before any move and after a restart; when the save of that new game fails, on and off, the notice stands over the new game, and its retry writes the chosen mode, which a restart opens; and a native test finds a client of 400 and of 360 for a narrow board, a refused smaller size in practice, and the mode kept after a relaunch. Cheaper substitute: a start option.
 - [x] Finish boards by hints through the window in `tests/hint_tests.c`. Done when: 20 boards of each level and both custom extremes, 8 by 8 with 5 mines and 40 by 24 with 211 or as many as can be proved, on both shapes, are won by H and the buttons alone after their first square is open, no answer but a move is ever given, and the slowest answer and the most trials for one are printed and stay under 250 ms and half the budget. Cheaper substitute: the engine's own walk.
 - [x] Leave practice out of the statistics. Done when: scores are unchanged byte for byte after ten practice wins, three losses and an undo out of each, and the foot says "Practice: hints and undo, not counted". Cheaper substitute: the words only.
-- [ ] Commit: `window: practice`
+- [x] Commit: `window: practice`
 
 **Test checkpoint:** `python3 tools/check_native.py "Practice hint" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel. `hint-tests.exe` and the native window test pass through `tests/test_window.py`.
+
+> **Verified:** 2026-12-22 | §18 | 80955a6b13bedd4715b258e1c35375082585a4fc
+> **Review:** `docs/reviews/d01-t01-s18.json`
 
 ## 19. Statistics and help
 
