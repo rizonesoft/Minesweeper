@@ -109,32 +109,35 @@ static void reveal(Board *b, int i) {
     }
 }
 
+int board_allows(const Board *b, int32_t i, Move move) {
+    if (i < 0 || i >= b->count || b->paused || b->state > PLAYING) return 0;
+    const Cell *c = b->cells+i;
+    if (move == MARK) return !c->open;
+    if (move == OPEN) return !c->open && c->mark != FLAG;
+    if (move != CHORD || !c->open || !c->number) return 0;
+    int near[8], flags = 0, covered = 0, n = neighbours(b->shape,b->width,b->count,i,near);
+    for (int j = 0; j < n; j++) {
+        const Cell *target = b->cells+near[j];
+        flags += target->mark == FLAG;
+        covered += !target->open && target->mark != FLAG;
+    }
+    return flags == c->number && covered;
+}
+
 int board_move(Board *b, int32_t i, Move move, int questions, uint64_t now) {
-    if (i < 0 || i >= b->count || b->paused || b->state > PLAYING || now < b->resumed) return 0;
+    if (now < b->resumed || !board_allows(b,i,move)) return 0;
     Cell *c = b->cells+i;
     if (move == MARK) {
-        if (c->open) return 0;
         b->left += c->mark == FLAG;
         c->mark = (uint8_t)((c->mark+1) % (questions ? 3 : 2));
         b->left -= c->mark == FLAG;
         return 1;
     }
-    int near[8], n = 1;
-    if (move == OPEN && !c->open && c->mark != FLAG) {
-        near[0] = i;
-    } else if (move == CHORD && c->open && c->number) {
-        int flags = 0;
-        n = neighbours(b->shape,b->width,b->count,i,near);
-        for (int j = 0; j < n; j++) flags += b->cells[near[j]].mark == FLAG;
-        if (flags != c->number) return 0;
-    } else return 0;
-
-    int before = b->safe;
+    int near[8] = {i}, n = move == CHORD ? neighbours(b->shape,b->width,b->count,i,near) : 1;
     for (int j = 0; j < n && b->hit < 0; j++) {
         Cell *target = b->cells+near[j];
         if (!target->open && target->mark != FLAG) reveal(b,near[j]);
     }
-    if (before == b->safe && b->hit < 0) return 0;
     if (b->state == READY) {
         b->state = PLAYING;
         b->resumed = now;

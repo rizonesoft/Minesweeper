@@ -7,8 +7,14 @@ static void mark(View *v) {
     for (int i = 0; i < h->targets; i++) v->tile_hint[h->target[i]] = TILE_TARGET;
 }
 
+static bool ours(Control id) {
+    return id == WHY || id == DO_HINT || id == CLOSE_HINT || id == REVERSE;
+}
+
+/* A pressed button that its answer replaces hands the focus on, so Enter
+   after a click does what the message now offers. */
 static void focus(View *v) {
-    if (v->keyboard) v->focus = v->hint.stage == HINT_LOOK ? WHY : v->hint.stage == HINT_ACTION ? DO_HINT :
+    if (v->keyboard || ours(v->focus)) v->focus = v->hint.stage == HINT_LOOK ? WHY : v->hint.stage == HINT_ACTION ? DO_HINT :
                                v->hint.stage == HINT_DISABLED ? REVERSE : CLOSE_HINT;
 }
 
@@ -17,7 +23,7 @@ void hint_close(View *v) {
     if (!v->hint_open) return;
     v->hint_open = false;
     v->message = 0;
-    if (v->focus == WHY || v->focus == DO_HINT || v->focus == CLOSE_HINT || v->focus == REVERSE) v->focus = v->hint_back;
+    if (ours(v->focus)) v->focus = v->hint_back;
     view_layout(v);
 }
 

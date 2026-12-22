@@ -128,6 +128,16 @@ static int oracle(Position *p) {
     return 0;
 }
 
+static int disagreeing(void) {
+    /* A zero makes the only square of a one safe. No square is left to
+       try, and the mine would fit elsewhere, but the numbers disagree. */
+    static const int8_t numbers[7] = {0,UNKNOWN,1,0,UNKNOWN,UNKNOWN,UNKNOWN};
+    Position p = {7,1,1,view,7,shape};
+    for (int i = 0; i < 7; i++) view[i] = numbers[i];
+    REQUIRE(checked_reason(&p,&work,100,&step) == CONFLICT);
+    return 0;
+}
+
 static int disconnected(void) {
     /* Two independent chains of the form a+b=b+c=1. A total of two
        mines forces both centres, three permits either allocation. */
@@ -208,6 +218,7 @@ int reason_tests(Shape geometry) {
     view[7] = PLAYER_FLAG;
     REQUIRE(checked_reason(&border,&work,1000,&step) == CONFLICT);
     int failure = disconnected();
+    if (!failure) failure = disagreeing();
     if (!failure) failure = ordering();
     if (failure) return failure;
     Position p = {3,1,1,view,3,shape};

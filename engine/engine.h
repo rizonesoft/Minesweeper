@@ -33,6 +33,8 @@ Level board_custom(int32_t width, int32_t height, int32_t mines);
    player-facing size limits are separate from this low-level constructor. */
 int board_init(Board *b, Shape shape, int32_t width, int32_t height, Cell *cells, int32_t capacity,
                const uint8_t *bitmap, int32_t length);
+/* Whether this move would change the board. */
+int board_allows(const Board *b, int32_t i, Move move);
 int board_move(Board *b, int32_t index, Move move, int questions, uint64_t now);
 Face board_face(const Board *b, int32_t index);
 int board_pause(Board *b, int paused, uint64_t now);

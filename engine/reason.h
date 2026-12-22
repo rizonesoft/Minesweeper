@@ -26,13 +26,15 @@ typedef struct {
     Fact fact[LIMIT];
     int order[LIMIT], begin[LIMIT+1], choice[LIMIT], used[LIMIT], left[LIMIT];
     int links[LIMIT][8], degree[LIMIT], group[LIMIT];
+    uint8_t settled[LIMIT]; /* cells with one value wherever the clues hold */
     /* Feasible local totals, cell values by total, and prefix sums. */
     uint8_t totals[LIMIT][LIMIT+1], values[LIMIT][LIMIT+1], prefix[LIMIT+1][LIMIT+1];
     uint8_t suffix[LIMIT+1], previous[LIMIT+1], possible[LIMIT];
 } ReasonWork;
 
 /* Use separate caller-owned storage for each argument. Put the workspace
-   outside the stack. Budget counts tentative cell assignments. A result
+   outside the stack. Budget counts tentative cell assignments,
+   one for each cell that needs no trial. A result
    other than DEDUCED has no targets, clues or rule. */
 ReasonResult reason(const Position *position, ReasonWork *work, uint32_t budget, Conclusion *out);
 

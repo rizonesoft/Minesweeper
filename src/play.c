@@ -103,7 +103,7 @@ static void act(View *v, Control control, int tile, Move move) {
     if (control != GRID || tile < 0 || tile >= g->board.count || g->board.paused ||
         g->board.state > PLAYING) return;
     if (game_full(g)) {
-        if (move == CHORD || !g->cells[tile].open) hint_full(v);
+        if (board_allows(&g->board,tile,move)) hint_full(v);
         return;
     }
     if (move == OPEN && g->needs_layout) {
@@ -296,7 +296,7 @@ void play_up(View *v, const im_event *event, Control over, int tile) {
         bool held = v->hold_due && (v->contact_time && event->timestamp_ms ?
                     elapsed >= HOLD_MS && elapsed <= INT32_MAX : v->now >= v->hold_due);
         act(v,over,tile,held ? MARK : v->gesture);
-        if (over == WHY) v->chosen = *event;
+        if (over == WHY) v->chosen = view_unscrolled(v,event);
     }
     play_cancel(v);
 }

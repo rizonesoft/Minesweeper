@@ -99,6 +99,7 @@ typedef struct {
     Setup next;
     Fit fit;
     bool away, bar, bar_keyboard;
+    bool taller; /* back from away with a height that a message no longer needs */
     Control bar_back;
     int tap;
 } View;
@@ -132,6 +133,7 @@ void hint_close(View *v);
 void hint_full(View *v);
 void hint_layout(View *v);
 bool second_press(const View *v, const im_event *event);
+im_event view_unscrolled(const View *v, const im_event *event);
 void result_draw_text(View *v, Element *e, im_surface *s, int title);
 Element *view_action(View *v, Control id, const char *text, im_fixed right, im_fixed y);
 Element *view_action_wide(View *v, Control id, const char *text, im_fixed x, im_fixed y, im_fixed width);

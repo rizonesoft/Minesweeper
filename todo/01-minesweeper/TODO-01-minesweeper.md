@@ -730,7 +730,9 @@ Hints are shown on the board itself.
 
 **Message:** It is the card of §14 with the same measures, at most three lines in the narrowest window. It makes the window taller by its height, and by the difference when its lines change, and gives back exactly what it took. A window that the player has sized since is left alone. Where the window cannot grow, the page scrolls to the message as it does to a result. The saved window has the height without a hint.
 
-**Time:** The solver runs in the window's own thread. Its budget is a constant in `src/practice_view.c` that every position of the walks below stays under.
+**Time:** The solver runs in the window's own thread. Its budget is a constant, set in `view_init` in `src/window.c`, that every position of the walks below stays under.
+
+**Corrected 2026-12-22 after round 1:** This line named `src/practice_view.c`. The densest custom board, 40 by 24 with 211 mines, did not stay under the budget: one answer there took 15,441,108 trials of the 2,000,000 allowed. `reason` in `engine/reason.c` now settles what single numbers and pairs of numbers decide before it tries anything, so the search is left with small groups.
 
 **Phase:** 2
 **Needs:** display-session

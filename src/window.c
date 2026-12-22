@@ -320,7 +320,8 @@ static bool render(View *v, im_canvas *canvas, bool active, bool backdrop, int t
         return render(v,&page,active,backdrop,32);
     }
     int client = (int)(((int64_t)h*IM_ONE+scale/2)/scale);
-    if (v->client_height && client != v->client_height) v->growth = 0;
+    /* The player has sized it. The size of a maximized window is not theirs. */
+    if (v->client_height && client != v->client_height && !v->away) v->growth = 0;
     v->client_height = client;
     view_layout(v);
     int excess = v->height-title-v->client_height;
@@ -468,7 +469,10 @@ static bool dispatch(im_window *window, const im_event *event) {
         v->pointer_id = event->pointer_id;
         v->pointer_kind = event->pointer_kind;
         v->hover = NO_CONTROL;
-        if (hit(v,event->x,event->y) == DO_HINT && second_press(v,event)) return true;
+        if (hit(v,event->x,event->y) == DO_HINT) {
+            im_event place = view_unscrolled(v,event);
+            if (second_press(v,&place)) return true;
+        }
         v->held = v->pressed = hit(v,event->x,event->y);
         if (v->held == LEVEL || v->held == MORE) v->menu_back = v->focus;
         v->focus = v->held;
@@ -528,6 +532,27 @@ static void fit(im_window *window, View *v) {
     view_layout(v);
 }
 
+/* A page that scrolls moves its input. This is the place on the window. */
+im_event view_unscrolled(const View *v, const im_event *event) {
+    im_event place = *event;
+    place.y -= (v->scroll*v->scale+IM_ONE/2)/IM_ONE;
+    return place;
+}
+
+/* The window grows by the message and gives back no more than it took.
+   When sizing is refused, render scrolls the message into view. */
+static void resize(im_window *window, View *v, int delta) {
+    if (delta < -v->growth) delta = -v->growth;
+    if (!window->state || !delta) return;
+    int height = v->client_height ? v->client_height : window->height-v->caption_height;
+    int growth = v->growth;
+    if (im_window_set_client_size(window,v->width,height+delta+v->caption_height)) {
+        /* A second input can arrive before the first resized paint. */
+        v->client_height = height+delta;
+        v->growth = growth+delta;
+    }
+}
+
 bool view_event(im_window *window, const im_event *event) {
     View *v = window->user;
     Game *g = &v->game;
@@ -553,26 +578,20 @@ bool view_event(im_window *window, const im_event *event) {
         v->message = v->scroll = 0;
         view_layout(v);
     } else if (message == v->message) return handled;
-    /* The window grows by the message and gives back no more than it took.
-       When sizing is refused, render scrolls the message into view. */
-    int delta = v->message-message;
-    if (delta < -v->growth) delta = -v->growth;
-    if (window->state && delta) {
-        int height = v->client_height ? v->client_height : window->height-v->caption_height;
-        int growth = v->growth;
-        if (im_window_set_client_size(window,v->width,height+delta+v->caption_height)) {
-            /* A second input can arrive before the first resized paint. */
-            v->client_height = height+delta;
-            v->growth = growth+delta;
-        }
-    }
+    resize(window,v,v->message-message);
     return true;
 }
 
 void view_tick(im_window *window) {
     View *v = window->user;
     v->now = (uint64_t)v->clock_ns()/1000000;
+    int message = v->message;
     play_hold(v);
+    resize(window,v,v->message-message);
+    if (v->taller) {
+        v->taller = false;
+        if (v->growth > v->message) resize(window,v,v->message-v->growth);
+    }
     if (v->menu.open) im_menu_tick(&v->menu,v->menu.generation,(uint32_t)v->now);
     if (v->fit == FIT_NOW) fit(window,v);
     if (!im_window_invalidate(window,0,0,32767,32767)) v->failed = window->failed = true;
@@ -604,6 +623,11 @@ void view_paint(im_window *window, im_canvas *canvas) {
         if (v->away && !away && v->fit == FIT_ON_RESTORE) {
             v->fit = FIT_NOW;
             delay = 1;
+        }
+        if (v->away && !away) {
+            v->client_height = 0; /* the size of before, not one of the player's */
+            v->taller = v->growth > v->message;
+            if (v->taller) delay = 1;
         }
         v->away = away;
     }

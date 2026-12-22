@@ -7,23 +7,30 @@ static int unknown(int v) {
     return v < 0 && v != PROVEN;
 }
 
+static int contains(const Fact *f, int cell) {
+    for (int i = 0; i < f->count; i++) if (f->cell[i] == cell) return 1;
+    return 0;
+}
+
 /* Build connected components of the clue/cell bipartite graph. Free
-   cells outside the graph can absorb any total up to their count. */
+   cells outside the graph can absorb any total up to their count. A
+   settled cell links nothing and stands alone. */
 static int partition(ReasonWork *w, int n) {
     int groups = 0, end = 0;
+    for (int i = 0; i < n; i++) w->group[i] = -1;
     for (int i = 0; i < n; i++) {
         if (!w->degree[i] || w->group[i] >= 0) continue;
         int start = end;
         w->begin[groups] = start;
         w->order[end++] = i;
         w->group[i] = groups;
-        for (int at = start; at < end; at++) {
+        if (!w->settled[i]) for (int at = start; at < end; at++) {
             int cell = w->order[at];
             for (int j = 0; j < w->degree[cell]; j++) {
                 Fact *f = &w->fact[w->links[cell][j]];
                 for (int k = 0; k < f->count; k++) {
                     int other = f->cell[k];
-                    if (w->group[other] < 0) {
+                    if (w->group[other] < 0 && !w->settled[other]) {
                         w->order[end++] = other;
                         w->group[other] = groups;
                     }
@@ -36,6 +43,59 @@ static int partition(ReasonWork *w, int n) {
     return groups;
 }
 
+static void settle_cell(ReasonWork *w, int cell, int mine) {
+    w->settled[cell] = mine ? MINED : SAFE;
+    for (int j = 0; j < w->degree[cell]; j++) {
+        w->used[w->links[cell][j]] += mine;
+        w->left[w->links[cell][j]]--;
+    }
+}
+
+/* Settle the cells of a that b does not hold, or all of them. */
+static int settle_rest(ReasonWork *w, const Fact *a, const Fact *b, int mine) {
+    int settled = 0;
+    for (int i = 0; i < a->count; i++) {
+        if (w->settled[a->cell[i]] || (b && contains(b,a->cell[i]))) continue;
+        settle_cell(w,a->cell[i],mine);
+        settled++;
+    }
+    return settled;
+}
+
+/* Follow single clues and pairs of clues to their end. What they settle
+   holds in every arrangement, so the search below need not try it. Dense
+   boards fall into small groups this way instead of one large one. */
+static int settle(ReasonWork *w, int n) {
+    for (int again = 1; again;) {
+        again = 0;
+        for (int i = 0; i < n; i++) {
+            const Fact *f = &w->fact[i];
+            if (!f->count) continue;
+            int need = f->need-w->used[i];
+            if (need < 0 || need > w->left[i]) return 0;
+            if (w->left[i] && (!need || need == w->left[i])) again += settle_rest(w,f,0,need != 0);
+        }
+        if (again) continue;
+        for (int i = 0; i < n; i++) {
+            const Fact *a = &w->fact[i];
+            for (int c = 0; c < a->count && w->left[i]; c++) {
+                int cell = a->cell[c];
+                for (int j = 0; j < w->degree[cell] && !w->settled[cell]; j++) {
+                    int other = w->links[cell][j], shared = 0;
+                    const Fact *b = &w->fact[other];
+                    if (other == i) continue;
+                    for (int k = 0; k < a->count; k++) shared += !w->settled[a->cell[k]] && contains(b,a->cell[k]);
+                    /* The difference fills what only a holds with mines. */
+                    if (a->need-w->used[i]-(b->need-w->used[other]) != w->left[i]-shared) continue;
+                    again += settle_rest(w,a,b,1);
+                    again += settle_rest(w,b,a,0);
+                }
+            }
+        }
+    }
+    return 1;
+}
+
 /* Iterative depth first search. Record existence, never multiplicities:
    no large number of placements can wrap a counter back to zero. */
 static int enumerate(const Position *p, ReasonWork *w, int group, uint32_t *budget) {
@@ -45,6 +105,15 @@ static int enumerate(const Position *p, ReasonWork *w, int group, uint32_t *budg
         for (int i = start; i < end; i++) w->values[w->order[i]][total] = 0;
     }
     int at = start, mines = 0, missed = 0;
+    int known = w->settled[w->order[start]];
+    if (known) {
+        if (!*budget) return 0;
+        (*budget)--;
+        mines = known == MINED;
+        w->totals[group][mines] = mines || p->visible[w->order[start]] != PLAYER_FLAG ? 1 | ASSUMPTIONS_OK : 1;
+        w->values[w->order[start]][mines] = (uint8_t)known;
+        return 1;
+    }
     w->choice[at] = -1;
     while (at >= start) {
         int cell = w->order[at], old = w->choice[at];
@@ -130,11 +199,6 @@ static int combine(const Position *p, ReasonWork *w, int groups, int total, int 
     return 1;
 }
 
-static int contains(const Fact *f, int cell) {
-    for (int i = 0; i < f->count; i++) if (f->cell[i] == cell) return 1;
-    return 0;
-}
-
 static int append(const Position *p, Conclusion *out, const Fact *a, const Fact *exclude, int mine) {
     for (int i = 0; i < a->count; i++) {
         int k = a->cell[i];
@@ -214,7 +278,7 @@ ReasonResult reason(const Position *p, ReasonWork *w, uint32_t budget, Conclusio
         total -= v == PROVEN;
         covered += unknown(v);
         w->degree[i] = w->fact[i].count = 0;
-        w->group[i] = -1;
+        w->settled[i] = 0;
     }
     if (total < 0 || total > covered) return CONFLICT;
     for (int i = 0; i < n; i++) if (p->visible[i] >= 0) {
@@ -237,18 +301,19 @@ ReasonResult reason(const Position *p, ReasonWork *w, uint32_t budget, Conclusio
         free++;
         flags += p->visible[i] == PLAYER_FLAG;
     }
+    out->groups = partition(w,n);
+    for (int i = 0; i < n; i++) out->group[i] = w->group[i];
+    if (!settle(w,n)) { out->groups = 0; return CONFLICT; }
     int groups = partition(w,n);
-    for (int g = 0; g < groups; g++) if (!enumerate(p,w,g,&budget)) return EXHAUSTED;
-    if (!combine(p,w,groups,total,free,flags)) return CONFLICT;
+    for (int g = 0; g < groups; g++) if (!enumerate(p,w,g,&budget)) { out->groups = 0; return EXHAUSTED; }
+    if (!combine(p,w,groups,total,free,flags)) { out->groups = 0; return CONFLICT; }
     w->unspent = budget;
     out->kind = easiest(p,w,out);
-    if (!out->kind) return AMBIGUOUS;
-    out->groups = groups;
+    if (!out->kind) { out->groups = 0; return AMBIGUOUS; }
     out->total = p->mines;
     out->remaining = total;
     for (int i = 0; i < n; i++) {
         out->visible[i] = p->visible[i];
-        out->group[i] = w->group[i];
     }
     return DEDUCED;
 }

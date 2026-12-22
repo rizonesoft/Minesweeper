@@ -334,6 +334,7 @@ class Window(unittest.TestCase):
     def practise(self, launch, measure, target, user):
         """Practice on the narrowest board: its width, its message and what a relaunch keeps."""
         import struct
+        import time
         import zlib
 
         def practice():
@@ -397,6 +398,16 @@ class Window(unittest.TestCase):
             self.assertEqual(game.size(), full)
             game.key(27)
             game.command(0xf120)
+            measure(game, (400, tall))
+            # Asked before it was maximised and closed in between, it gives its height back too.
+            game.key(ord("H"))
+            game.paint()
+            self.assertGreater(game.size()[1], tall + 90)
+            game.command(0xf030)
+            game.key(27)
+            game.command(0xf120)
+            time.sleep(.2)
+            game.paint()
             measure(game, (400, tall))
         with launch() as game:
             game.paint()

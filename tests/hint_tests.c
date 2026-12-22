@@ -89,7 +89,7 @@ static int step(int device) {
     if (took > slowest) slowest = took;
     if (v->hint_budget-solver->unspent > dearest) dearest = v->hint_budget-solver->unspent;
     const Hint *h = &v->hint;
-    CHECK(v->hint_open && h->stage == HINT_LOOK && !marked(TILE_TARGET));
+    CASE(v->hint_open && h->stage == HINT_LOOK && !marked(TILE_TARGET),(int)h->stage,(int)v->practice.stage,(int)solver->unspent,g->board.safe);
     for (int i = 0; i < h->clues; i++) CHECK(v->tile_hint[h->source[i]] == TILE_CLUE && g->cells[h->source[i]].open);
     CHECK(marked(TILE_CLUE) == h->clues);
     CHECK(named(!h->clues ? "Look at the mines left." : h->clues == 1 ? "Look at the marked number." : "Look at the marked numbers."));
@@ -124,6 +124,8 @@ static int opened(Level size, int level, Shape shape, uint32_t seed, int device)
         v->tile_focus = first;
         press(SPACE);
     } else touch_tile(device,first);
+    /* The densest boards cannot always be proved. Fewer mines are offered. */
+    if (g->board.state == READY && v->offer.owner) CHECK(game_accept(g,&v->maker,&v->offer,(uint64_t)ms) && !draw());
     CASE(g->board.state == PLAYING || g->board.state == CLEARED,level,(int)seed,v->offer.owner != NULL,g->board.state);
     return 0;
 }
@@ -141,7 +143,7 @@ static int walk(void) {
     uint32_t seed = 1;
     int moves = 0;
     for (int shape = 0; shape < 2; shape++) for (int level = 0; level < 5; level++) for (int i = 0; i < 20; i++, seed++) {
-        Level size = level < CUSTOM ? board_level((Difficulty)level) : level == CUSTOM ? board_custom(8,8,5) : board_custom(40,24,160);
+        Level size = level < CUSTOM ? board_level((Difficulty)level) : level == CUSTOM ? board_custom(8,8,5) : board_custom(40,24,211);
         CHECK(!opened(size,level > CUSTOM ? CUSTOM : level,(Shape)shape,seed,i%4));
         while (g->board.state == PLAYING) {
             CASE(!step(i%4),shape,level,i,moves);
@@ -152,7 +154,8 @@ static int walk(void) {
     }
     say("hints followed: ",(uint64_t)moves);
     say("slowest answer, microseconds: ",(uint64_t)slowest/1000);
-    say("largest share of the budget, per mille: ",dearest*1000ull/v->hint_budget);
+    say("most trials for an answer: ",dearest);
+    say("trials allowed: ",v->hint_budget);
     CHECK(slowest < 250000000 && dearest < v->hint_budget/2);
     return 0;
 }
@@ -314,8 +317,21 @@ static int full(void) {
     touch_tile(MOUSE,90);
     CHECK(!same() && warned(no_room));
     push(MOUSE,CLOSE_HINT);
-    touch_tile(MOUSE,44); /* an open square, on which nothing would move anyway */
-    CHECK(silent() && !same());
+    /* What would move nothing anyway says nothing, and keeps a hint. */
+    int flagged = 0, number = 0;
+    CHECK(!fill(1));
+    while (!g->cells[flagged].mine || g->cells[flagged].mark) flagged++;
+    CHECK(game_move(g,flagged,MARK,(uint64_t)ms) && game_full(g) && !draw());
+    while (!g->cells[number].open || !g->cells[number].number || board_allows(&g->board,number,CHORD)) number++;
+    ask(MOUSE);
+    CHECK(v->hint.stage == HINT_LOOK && !follow());
+    touch_tile(MOUSE,flagged);
+    touch_tile(MOUSE,44);
+    im_fixed x, y;
+    at(number,&x,&y);
+    timed(MOUSE,10,x,y,false);
+    timed(MOUSE,150,x,y,true);
+    CHECK(v->hint.stage == HINT_LOOK && marked(TILE_CLUE) && !same());
     CHECK(!fill(1) && !game_full(g) && !follow());
     v->focus = FLAGS;
     ask(KEYS);
@@ -515,7 +531,16 @@ static int ended(void) {
         case 3: CHECK(!pick(MOUSE,LEVEL,1)); push(MOUSE,ALTERNATE); break;
         case 4: CHECK(!draw_size(v->width+60,v->client_height+40)); tall += 40; break;
         case 5: window.event(&window,&(im_event){.kind=IM_THEME_CHANGED}); break;
-        case 6: window.event(&window,&(im_event){.kind=IM_DPI_CHANGED,.scale=1}); break;
+        case 6: { /* another screen, and back */
+            int high = v->client_height;
+            for (int k = 1; k >= 0; k--) {
+                scale = k ? 1.5f : 1;
+                window.event(&window,&(im_event){.kind=IM_DPI_CHANGED,.scale=scale});
+                CHECK(!draw_size(v->width,high) && v->scale == (im_fixed)(scale*IM_ONE));
+                CHECK(v->hint_open && v->message == message && marked(TILE_CLUE)+marked(TILE_TARGET) == marks && !v->scroll);
+            }
+            break;
+        }
         case 7: window.event(&window,&(im_event){.kind=IM_WINDOW_FOCUS_LOST}); break;
         case 8: window.event(&window,&(im_event){.kind=IM_SESSION_LOCK_CHANGED,.session_locked=true});
                 window.event(&window,&(im_event){.kind=IM_SESSION_LOCK_CHANGED}); break;
@@ -601,6 +626,57 @@ static int sized(void) {
         window.state = NULL;
         refuse = false;
     }
+    return 0;
+}
+
+/* The window's own paint in this state and size. */
+static int painted_as(im_window_state_kind state, int width, int height) {
+    im_canvas c = {.pixels=pixels,.scale=1,.width=width,.height=height};
+    placement_state = state;
+    window.state = NULL; /* only the paint reads the look of a real window */
+    view_paint(&window,&c);
+    window.state = real;
+    CHECK(!v->failed);
+    return 0;
+}
+
+/* What the timer and a maximized window do to the height. */
+static int owed(void) {
+    CHECK(!lesson(SQUARE));
+    window.state = real;
+    int tall = v->client_height, wide = v->width;
+    ask(MOUSE);
+    CHECK(!draw_size(wide,v->client_height) && v->client_height == tall+v->message);
+    im_fixed x, y;
+    at(99,&x,&y);
+    send(TOUCH,true,x,y);
+    ms += 1000;
+    window.tick(&window);
+    CHECK(g->cells[99].mark == FLAG && silent() && v->client_height == tall && !v->growth);
+    send(TOUCH,false,x,y);
+    undo_key();
+    for (int again_open = 0; again_open < 2; again_open++) {
+        ask(MOUSE);
+        int message = v->message;
+        CHECK(!draw_size(wide,v->client_height));
+        placed = true;
+        CHECK(!painted_as(IM_WINDOW_MAXIMIZED,1400,900));
+        refuse = true;
+        push(MOUSE,CLOSE_HINT);
+        window.state = NULL;
+        window.event(&window,&(im_event){.kind=IM_WINDOW_MOVED});
+        CASE(game_decode(&twin,disk,length) == SAVE_OK && twin.placement.height == 600-message,twin.placement.height,message,v->growth,writes);
+        window.state = real;
+        if (again_open) ask(MOUSE);
+        refuse = false;
+        CHECK(!painted_as(IM_WINDOW_NORMAL,wide,tall+message));
+        window.tick(&window);
+        CASE(v->client_height == tall+(again_open ? message : 0) && v->growth == v->message && !v->taller,again_open,v->client_height,tall,message);
+        if (again_open) push(MOUSE,CLOSE_HINT);
+        CHECK(silent() && v->client_height == tall);
+        placed = false;
+    }
+    window.state = NULL;
     return 0;
 }
 
@@ -724,6 +800,22 @@ static int focus(void) {
         CHECK(v->hint.stage == HINT_ACTION && g->entries == entries);
         timed(device,2500,x,y,false);
         CASE(silent() && g->entries > entries,device,v->hint.stage,g->entries,(int)v->hint_open);
+        /* Also where the window cannot grow and the card moves the page. */
+        CHECK(!lesson(SQUARE) && !draw_size(v->width,300));
+        push(device,HINT);
+        CHECK(!draw_size(v->width,300) && v->scroll);
+        middle(control(WHY),&x,&y);
+        y = control(WHY)->y+PX(30);
+        entries = g->entries;
+        im_fixed shown = y-PX(v->scroll);
+        timed(device,4000,x,shown,false);
+        CHECK(v->hint.stage == HINT_ACTION && !draw_size(v->width,300));
+        CHECK(shown+PX(v->scroll) >= control(DO_HINT)->y);
+        timed(device,4200,x,shown,true);
+        CHECK(v->hint.stage == HINT_ACTION && g->entries == entries);
+        /* A click, then Enter: the key does what now stands there. */
+        press(ENTER);
+        CHECK(silent() && g->entries > entries);
     }
     return 0;
 }
@@ -954,7 +1046,7 @@ static int counted(void) {
 int im_main(void) {
     static const struct { const wchar_t *name; int (*run)(void); } parts[] = {
         {L"walk",walk}, {L"rules",rules}, {L"refusals",refusals}, {L"full",full}, {L"undone",undone}, {L"keys",keys},
-        {L"paused",paused}, {L"ended",ended}, {L"sized",sized}, {L"stored",stored}, {L"restarted",restarted},
+        {L"paused",paused}, {L"ended",ended}, {L"sized",sized}, {L"owed",owed}, {L"stored",stored}, {L"restarted",restarted},
         {L"focus",focus}, {L"ringed",ringed}, {L"lines",lines}, {L"switched",switched}, {L"counted",counted},
     };
     bool one = false;
