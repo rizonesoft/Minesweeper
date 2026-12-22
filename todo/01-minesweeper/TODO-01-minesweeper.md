@@ -58,8 +58,10 @@ title: "TODO-01 -- Minesweeper"
 | 24 | §24 | Large boards, zoom and maximise | §12, §17, §21 | [ ] |
 | 25 | §25 | Screen reader | §13, §15, §18, §20, §19, §17, §16 | [ ] |
 | 26 | §26 | Every scale, contrast and size | §23, §24, §18, §20, §19, §16, §10 | [ ] |
-| 27 | §27 | Endurance, notices and the archive | §25, §26, §22 | [ ] |
+| 27 | §27 | Endurance, notices and the archive | §25, §26, §22, §30 | [ ] |
 | 28 | §28 | The operator's look | §27 | [ ] |
+| 29 | §29 | Redraw only what changed | §23 | [ ] |
+| 30 | §30 | Speed and resource limits | §29 | [ ] |
 
 ## 1. Board and rules
 > **Started:** 2026-12-17T02:51:41Z
@@ -1170,6 +1172,83 @@ The design was approved by eye, so the program is looked at too. No other sectio
 - [ ] Commit: `docs: the operator's look`
 
 **Test checkpoint:** `python3 scripts/todo-graph.py validate` exits 0 with each remark of `docs/operator-look.md` owned by a section.
+
+## 29. Redraw only what changed
+
+A move and a hover are seen at once, on the largest board too.
+
+**Measured 2026-12-22 at 150 percent** on the real window of `3eefee9`, with the computer busy (load 15 on 6 cores), from the input to the end of the paint after it. The operator found Calculator sluggish for the same reason, and the watcher asked for these numbers.
+
+| Board | Hover, median and worst | Flag, median and worst | Whole window again, median |
+| --- | --- | --- | --- |
+| Easy, 641 by 860 pixels | 54 and 61 ms | 121 and 129 ms | 54 ms |
+| Medium, 933 by 1035 | 93 and 115 ms | 202 and 233 ms | 106 ms |
+| Hard, 1460 by 1211 | 166 and 187 ms | 354 and 361 ms | 187 ms |
+
+A hover costs as much as the whole window. A press costs two whole paints: `view_tick` in `src/window.c` and `close_request` in `src/session.c` invalidate everything, the SDK does so for each event that is handled, and `view_draw` draws everything whatever `canvas->dirty_rects` says. `src/board_view.c` keeps the pictures of squares, so the time goes into the ground, the cards, the texts and copying.
+
+**Phase:** 2
+**Needs:** display-session
+**Surface:** yes
+**Fidelity:** `design/SPEC.md` "Motion and sound" and "Acceptance", `design/frames/`, `design/layout.json`.
+**Job:** see at once what the hand did.
+**Treatment:** the same pictures; only how much of them is drawn changes.
+**Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; part of the window is uncovered or its surface is lost at any moment; the computer is busy with other work.
+
+**Build order:**
+
+1. Measure from input to picture. Done when: `tools/measure_input.py` prints the table above for a build.
+2. Find what changed after each event. Done when: a partial paint equals a whole one, pixel for pixel.
+3. Draw only that. Done when: the limit of 50 ms holds on each board.
+
+- [ ] Measure hover, flag, opening and key from input to the end of the paint in `tools/measure_input.py`, on a private desktop at 150 percent, on the three levels and both shapes. Done when: it prints median, 95th percentile and worst of at least 100 inputs of each kind that changed the picture, and a planted wait of 60 ms in the paint makes it exit 1. Cheaper substitute: timing `view_draw` alone.
+- [ ] Say which rectangles of the window an event changed in `src/window.c`: squares by hover, press, mark, opening, hint and motion, buttons, counters, message, menu, dialog and focus ring. Done when: a test plays 1,000 random events of every kind on both shapes at 100, 150 and 300 percent and finds every pixel that differs from the frame before inside them. Cheaper substitute: the bounding box of all.
+- [ ] Invalidate those alone, through `im_window_invalidate_rects`, in `view_event` and `view_tick`. Done when: a test counts the pixels asked for by a hover, a flag and a second of the clock and finds no more than the squares, buttons or digits concerned. Cheaper substitute: the whole board.
+- [ ] Draw only what lies in `canvas->dirty_rects` in `view_draw` of `src/window.c` and `board_draw` of `src/board_view.c`. Done when: over the same 1,000 events a partial paint on the last frame equals a whole paint pixel for pixel, also when Windows uncovers a part, and after a change of theme, scale or size everything is drawn. Cheaper substitute: equal by eye.
+- [ ] Paint once for one event. Done when: a test counts one paint after a press, a release, a key and a flag, and a save that takes 200 ms begins only after the picture of the move was shown. Cheaper substitute: two smaller paints.
+- [ ] Keep the limit in `tests/test_window.py`. Done when: the 95th percentile of hover, flag and key is under 50 ms at 150 percent on every level and shape with four busy cores beside it, the first frame of an opening too, and the limit fails on the build of `3eefee9`. Cheaper substitute: an idle computer.
+- [ ] File in the SDK what of the time is its own, with `python3 ../SDK/tools/contribute.py`, when the limit cannot be met here. Done when: the parts of a paint are measured in `docs/performance.md` and none of the SDK's is left without an owner there. Cheaper substitute: a cache here that hides it.
+- [ ] Commit: `window: redraw only what changed`
+
+**Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
+
+## 30. Speed and resource limits
+
+Operator, 2026-12-22: "Speed tests and low resource usage tests should be build into all Impossible repos." It follows a Calculator whose keys lit up late, while every test was green.
+
+Impossible SDK owns the check, its program builder runs it, and it reads the limits from `app.json`. This section sets the limits of this program and keeps them in every build. §29 makes the program fast enough and has its own measurement until then; the SDK's takes its place here. If the pinned SDK has no such check yet, move the pin; if no SDK commit has it, ask `impossible/apps` and go on with the next row.
+
+| Limit | At most |
+| --- | --- |
+| Hover, press or key to picture, at 150 percent, on the Hard board of both shapes | 50 ms |
+| Start to first picture, with a kept Hard game | 300 ms, as §27 has it |
+| Processor time in 10 seconds while nothing happens, paused or before the first move | none |
+| Processor time in 10 seconds of play without input, with the clock shown | as measured plus a tenth |
+| Memory, handles and drawing objects after 1,000 repeated actions | what they were after the first 100 |
+| Private memory on the Hard board | 40 MB, as §27 has it, or as measured plus a tenth when that is less |
+| Size of `Minesweeper.exe` | as measured plus a tenth |
+
+**Phase:** 2
+**Needs:** windows-host, display-session
+**Surface:** no
+**Threat model:** Windows 11 on x64 through the pinned SDK, measured on a private desktop and on GitHub's machines; the computer is busy with other builds, so counts of work decide where a time would blur; input comes from the check alone; no file outside the check's own temporary folder is touched.
+
+**Build order:**
+
+1. Measure this program with the SDK's check. Done when: each limit has a number beside it.
+2. Repair what is over its limit. Done when: the check passes.
+3. Keep it in the build and in CI. Done when: a planted slow draw fails both.
+
+- [ ] Write the limits above and the heaviest view, a Hard hexagon board in play, in `app.json`. Done when: the check reads each and a missing one fails. Cheaper substitute: numbers in a document.
+- [ ] Repeat what a player does 1,000 times: hover, flag and unflag, open and start again, hint, menus, dialogs, pause and a change of theme. Done when: memory, handles and drawing objects are what they were after 100, and a planted leak of one picture for each fails by name. Cheaper substitute: hovers alone.
+- [ ] Rest when nothing happens, in `view_paint` of `src/window.c`. Done when: the check counts no wake-up in 10 seconds before the first move, in a pause, after the end of a game, minimised and locked, and one a second in play with the clock. Cheaper substitute: a slower timer.
+- [ ] Hold every limit at the heaviest view. Done when: the check passes on a real window, and counts of work (pixels drawn, allocations, wake-ups) decide where a busy computer would blur the time. Cheaper substitute: an empty window.
+- [ ] Prove the check. Done when: a planted 60 ms draw, a timer that never stops and a leaked handle each fail the build by name. Cheaper substitute: a check that only prints.
+- [ ] Take out `tools/measure_input.py` of §29 where the SDK's check measures the same. Done when: each limit is measured by one tool only and `tests/test_window.py` still fails on the build of `3eefee9` through it. Cheaper substitute: two measurements that disagree.
+- [ ] Commit: `tests: limits on speed and resources`
+
+**Test checkpoint:** `python3 ../SDK/tools/app_build.py .` runs the check and exits 0, and exits 1 with each planted fault.
 
 ## Verification
 

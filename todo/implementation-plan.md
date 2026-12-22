@@ -29,7 +29,7 @@ Sections: 6 | Checklist items: 38
 
 ### Phase 2: Window
 
-Sections: 19 | Checklist items: 162
+Sections: 21 | Checklist items: 177
 
 | Status | Reference   | Deliverable                                 | Needs                           | Items |
 | ------ | ----------- | ------------------------------------------- | ------------------------------- | ----- |
@@ -52,6 +52,8 @@ Sections: 19 | Checklist items: 162
 | [ ]    | D01 T01 §24 | Large boards, zoom and maximise             | display-session, scroll         | 7     |
 | [ ]    | D01 T01 §25 | Screen reader                               | display-session, uia            | 7     |
 | [ ]    | D01 T01 §26 | Every scale, contrast and size              | display-session                 | 7     |
+| [ ]    | D01 T01 §29 | Redraw only what changed                    | display-session                 | 8     |
+| [ ]    | D01 T01 §30 | Speed and resource limits                   | windows-host, display-session   | 7     |
 
 ### Phase 3: Endurance and release
 
@@ -69,6 +71,6 @@ Sections: 1 | Checklist items: 3
 | ------ | ----------- | ------------------- | -------- | ----- |
 | [ ]    | D01 T01 §28 | The operator's look | operator | 3     |
 
-Progress: 21/28 verified sections, 2 ready to run now.
+Progress: 21/30 verified sections, 3 ready to run now.
 
-Checklist: 172/216 items completed (includes Commit items).
+Checklist: 172/231 items completed (includes Commit items).
