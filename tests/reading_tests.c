@@ -573,9 +573,9 @@ static int scrolled(void) {
                     CHECK(!draw_size(360,182) && open_as(what));
                     CASE(down ? v->dialog.offset >= at : v->dialog.offset <= at,z,what,way,step);
                     title = named(titles[what]);
-                    const Element *button = control(ALTERNATE);
+                    const Element *panel = named("dlg"), *close = control(ALTERNATE), *first = control(FORGET);
+                    CHECK((first != NULL) == (what != HELP));
                     CHECK(title->y >= PX(32) && title->y+title->height <= l->content.top+PX(32));
-                    CHECK(button->y >= l->content.bottom+PX(32) && button->y+button->height <= PX(32+182));
                     int changed = 0;
                     for (int py = 0; py < high; py++) for (int px = 0; px < wide; px++) {
                         if (pixels[py*wide+px] == first_frame[py*wide+px]) continue;
@@ -593,7 +593,16 @@ static int scrolled(void) {
                         CHECK(pixel(x,y) != pixel(x,y+PX(4)) && pixel(x,y+PX(4)) == pixel(x,y-PX(4)));
                     }
                     CHECK(!painted(tall_top,wide));
-                    CHECK(button->y-PX(8) >= l->commands.top+PX(32) && button->y+button->height+PX(8) <= l->commands.bottom+PX(32));
+                    for (int i = 0; i < (first ? 2 : 1); i++) {
+                        /* Each whole in its own part of a panel that is whole in the window. */
+                        const Element *button = i ? first : close;
+                        CASE(button->height == PX(32) && button->y-PX(8) >= l->commands.top+PX(32) &&
+                             button->y+button->height+PX(8) <= l->commands.bottom+PX(32) &&
+                             button->x >= panel->x+PX(24) && button->x+button->width <= panel->x+panel->width-PX(24),z,what,way,i);
+                    }
+                    CHECK(!first || first->x+first->width+PX(8) <= close->x);
+                    CHECK(l->commands.top >= l->content.bottom && l->commands.bottom == panel->y+panel->height-PX(32) &&
+                          panel->x >= 0 && panel->x+panel->width <= PX(v->width) && panel->y >= PX(32) && panel->y+panel->height <= PX(32+182));
                     if (v->dialog.offset == at) break;
                 }
                 CASE(v->dialog.offset == (down ? l->limit : 0),z,what,way,down);
