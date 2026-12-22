@@ -375,7 +375,7 @@ static int caption(void) {
 }
 
 /* A game that is lost in a real window, with its frames and its clock. */
-static struct { bool played, still, bad; uint64_t at; int between; uint32_t last, rest; } wave;
+static struct { bool played, still, bad; uint64_t at; int seen; uint32_t before, last, rest, frame[64]; } wave;
 
 static void wave_tick(im_window *window) {
     if (!wave.played) {
@@ -401,18 +401,17 @@ static void wave_tick(im_window *window) {
 
 static void wave_paint(im_window *window, im_canvas *canvas) {
     view_paint(window,canvas);
-    if (!wave.played) {
-        if (!im_window_request_frame(window,40)) im_window_close(window);
-        return;
-    }
     im_rect top = tile_box(&v,0,v.scale,v.caption_live ? 0 : 32);
     im_rect end = tile_box(&v,v.game.board.count-1,v.scale,v.caption_live ? 0 : 32);
     uint32_t sum = 2166136261u;
     for (int y = top.top/IM_ONE; y < end.bottom/IM_ONE && y < canvas->height; y++)
         for (int x = top.left/IM_ONE; x < end.right/IM_ONE; x++) sum = (sum^canvas->pixels[y*canvas->width+x])*16777619u;
-    if (v.motion.length) {
+    if (!wave.played) {
+        wave.before = sum;
+        if (!im_window_request_frame(window,40)) im_window_close(window);
+    } else if (v.motion.length) {
         /* A frame of the way, asked for by the program alone. */
-        if (v.now > wave.at && sum != wave.last) wave.between++;
+        if (v.now > wave.at && sum != wave.last && sum != wave.before && wave.seen < 64) wave.frame[wave.seen++] = sum;
         wave.last = sum;
     } else if (v.now-wave.at < 1000) {
         if (wave.still && wave.rest && wave.rest != sum) wave.bad = true;
@@ -446,7 +445,9 @@ static int moving(void) {
         window.tick = wave_tick;
         CHECK(im_window_run(&window,false));
         CHECK(!wave.bad && wave.rest && !v.failed);
-        CHECK(still || system.reduced_animation ? !wave.between : wave.between >= 2);
+        int between = 0;
+        for (int i = 0; i < wave.seen; i++) between += wave.frame[i] != wave.rest;
+        CHECK(still || system.reduced_animation ? !wave.seen : between >= 2);
         rest[still] = wave.rest;
         square_release(&v);
     }

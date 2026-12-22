@@ -3,6 +3,16 @@
 #include <impossible/appearance.h>
 #include <impossible/thread.h>
 
+/* Memory that is given out until a number of times has passed. */
+#undef im_alloc
+IM_MEMORY void *im_alloc(size_t bytes);
+static int allocations = -1; /* no limit */
+void *test_alloc(size_t bytes) {
+    if (!allocations) return NULL;
+    if (allocations > 0) allocations--;
+    return im_alloc(bytes);
+}
+
 /* The look that Windows has. */
 static im_appearance windows_look;
 bool test_appearance(const im_window *w, im_appearance *out) {
@@ -200,7 +210,9 @@ static int run_out(int number) {
     for (int64_t at = 0; at < length; at += 16) {
         ms = start+at;
         CHECK(!paint());
-        CASE(next_frame == (uint32_t)(length-at < 16 ? length-at : 16) || (next_frame && next_frame <= 1000-board_elapsed(&g->board,ms)%1000),number,(int)at,(int)next_frame,(int)length);
+        uint32_t due = length-at < 16 ? (uint32_t)(length-at) : 16;
+        if (g->board.state == PLAYING && 1000-board_elapsed(&g->board,ms)%1000 < due) due = (uint32_t)(1000-board_elapsed(&g->board,ms)%1000);
+        CASE(next_frame == due,number,(int)at,(int)next_frame,(int)due);
         for (int i = 0; i < all; i++) if (turn[i] != UINT16_MAX) {
             int64_t gone = at-turn[i];
             int share = gone <= 0 ? 0 : gone >= fade ? 256 : (int)(gone*256/fade);
@@ -326,7 +338,7 @@ static int at_rest(int a, int b, int c) {
 static int blended(void) {
     static const float scales[] = {1,1.5f,3};
     for (int z = 0; z < 3; z++) for (int theme = 0; theme < 3; theme++) for (int shape = 0; shape < 2; shape++)
-        for (int move = MOST; move <= WRONG_NUMBER; move += WRONG_NUMBER-MOST) {
+        for (int move = MOST; move <= WIN; move += move == MOST ? WRONG_NUMBER-MOST : 1) {
             int device = (z+theme+shape+move)%2 ? MOUSE : KEYS; /* the keys bring the ring */
             scale = scales[z];
             int number = 1000*z+100*theme+10*shape+device;
@@ -336,19 +348,22 @@ static int blended(void) {
             go(move,device);
             CHECK(!snap);
             int64_t start = ms;
-            uint32_t fade = v->motion.fade;
-            int seen = 0;
+            uint32_t fade = v->motion.fade, whole = v->motion.length;
+            int seen = 0, flags = 0;
             for (int i = 0; i < all; i++) {
                 uint32_t turn = v->motion.turn[i];
-                if (turn == UINT16_MAX || (turn && (seen > 3 || i%2))) continue;
+                if (turn == UINT16_MAX || (turn && (seen > 3 || (i%2 && move != WIN)))) continue;
+                if (!turn && device == KEYS && v->focus != GRID) continue; /* the ring went to the message */
                 seen++;
+                flags += board_face(&g->board,i) == FLAGGED;
                 im_rect r = tile_box(v,i,v->scale,32);
                 int cut = shape ? 4 : 0; /* neighbours share the corners of a hexagon's box */
                 int high = (r.bottom-r.top)/IM_ONE, broad = (r.right-r.left)/IM_ONE;
                 for (uint32_t quarter = 0; quarter <= 4; quarter++) {
                     ms = start+turn+quarter*fade/4;
+                    v->motion.length = whole; /* the last one may have ended it, and the clock goes back */
                     CHECK(!paint() && (motion_share(v,i) == (int)quarter*64));
-                    if (v->height != tall) CHECK(move == WRONG_NUMBER);
+                    if (v->height != tall) CHECK(move != MOST);
                     int worst = 0;
                     for (int y = r.top/IM_ONE+(cut ? high/cut : 0); y < r.bottom/IM_ONE-(cut ? high/cut : 0); y++)
                         for (int x = r.left/IM_ONE+(cut ? broad/cut : 0); x < r.right/IM_ONE-(cut ? broad/cut : 0); x++) {
@@ -364,6 +379,7 @@ static int blended(void) {
                 }
             }
             CHECK(seen > 2);
+            if (move == WIN) CHECK(flags > 2); /* the flags of a win fade too */
             ms = start+700;
             CHECK(!paint() && !at_rest(number,move,0));
         }
@@ -502,6 +518,24 @@ static int again(void) {
 
 static int changing(void) {
     CHECK(!again());
+    /* Where outlines share pixels, the frames of a whole wave, some squares
+       done and some not, are those of a first frame. */
+    static const float scales[] = {1,1.25f,2.5f};
+    for (int z = 0; z < 3; z++) for (int theme = 0; theme < 3; theme += 2) for (int move = MOST; move <= HIT_MINE; move += HIT_MINE-MOST) {
+        scale = scales[z];
+        windows_look = look(theme);
+        CHECK(!lay(EASY,HEXAGON,false,true) && !prepare(move));
+        go(move,KEYS);
+        for (int i = 0; i < 9; i++) {
+            CHECK(!paint());
+            CASE(!as_first(),z,theme,move,i);
+            CHECK(!paint());
+            ms += move == MOST ? 32 : 77;
+        }
+        CHECK(!v->motion.length);
+    }
+    scale = 1;
+    windows_look = look(0);
     enum { SCALES, LIGHT, CONTRAST, UNFOCUSED, RING, POINTER, SIZED, WAYS };
     for (int shape = 0; shape < 2; shape++) for (int way = 0; way < WAYS; way++) for (int late = 40; late < 200; late += 80) {
         int64_t at = ms;
@@ -540,9 +574,8 @@ static int changing(void) {
             }
             CHECK(!paint());
             if (animated) {
-                /* What was kept of the frames before is what a first frame shows. Hexagons
-                   whose edges touch are only sure to do so again after the motion. */
-                if (!shape || (way != CONTRAST && late < 100)) CASE(!as_first(),shape,way,late,0);
+                /* What was kept of the frames before is what a first frame shows. */
+                CASE(!as_first(),shape,way,late,0);
                 CASE(v->motion.length == was.length && v->motion.start == was.start && !memcmp(was.turn,v->motion.turn,sizeof was.turn),shape,way,late,0);
                 for (int i = 0; i < all; i++) CHECK(motion_share(v,i) == share[i]);
                 /* In the new colours and the new place: each square lies between its two pictures of now. */
@@ -656,7 +689,37 @@ static int by_clock(void) {
     return 0;
 }
 
+/* No room for the pictures: the board as it is, and no frame for a motion. */
+static int short_of_memory(void) {
+    for (int shape = 0; shape < 2; shape++) for (int theme = 0; theme < 3; theme += 2) for (int room = 0; room < 3; room++) {
+        CHECK(!unmoved(EASY,shape,HIT_MINE,MOUSE,theme,100) && !lay(EASY,(Shape)shape,false,true) && !prepare(HIT_MINE));
+        go(HIT_MINE,MOUSE);
+        CHECK(!paint());
+        ms += 100;
+        square_release(v);
+        allocations = 1+room; /* the board's own, which paths do not use */
+        CHECK(!paint());
+        allocations = -1;
+        CASE(!v->motion.length && !next_frame && !at_rest(shape,theme,room),shape,theme,room,(int)next_frame);
+    }
+    windows_look = look(0);
+    return 0;
+}
+
 static int sparing(void) {
+    CHECK(!short_of_memory());
+    /* One hexagon in a contrast theme: no more than its lines hold, to the end. */
+    windows_look = look(2);
+    CHECK(!lay(HARD,HEXAGON,false,true) && !prepare(ONE));
+    go(ONE,MOUSE);
+    CHECK(!paint());
+    for (int at = 0; at <= 160; at += 16) {
+        ms += 16;
+        CHECK(!paint());
+        CASE(v->tile_draws <= 3*wide,at,v->tile_draws,0,0);
+        CHECK((v->tile_draws > 0) == (at <= 96)); /* the last at 112 */
+    }
+    windows_look = look(0);
     for (int level = EASY; level <= HARD; level += HARD-EASY) for (int shape = 0; shape < 2; shape++) {
         CHECK(!lay(level,(Shape)shape,false,true) && !prepare(MOST));
         go(MOST,MOUSE);
@@ -706,6 +769,7 @@ static int sparing(void) {
 static int cost(void) {
     if (!im_has_argument(L"cost")) return 0;
     for (int size = 1; size <= 3; size += 2) for (int shape = 0; shape < 2; shape++) for (int animated = 0; animated < 2; animated++) {
+        windows_look = look(im_has_argument(L"contrast") ? 2 : 0);
         CHECK(!lay(HARD,(Shape)shape,false,true) && !prepare(MOST));
         static uint32_t big[3600*2000];
         im_canvas c = {.pixels=big,.scale=(float)size,.width=v->width*size,.height=(v->height-32)*size};

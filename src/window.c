@@ -659,7 +659,6 @@ void view_paint(im_window *window, im_canvas *canvas) {
         if (!delay || hold < delay) delay = hold;
     }
     uint32_t motion = motion_next(v,v->game.settings.animations && !system.reduced_animation);
-    if (motion && (!delay || motion < delay)) delay = motion;
     if (v->resize_due) {
         uint32_t resize = v->resize_due > v->now ? (uint32_t)(v->resize_due-v->now) : 1;
         if (!delay || resize < delay) delay = resize;
@@ -679,7 +678,10 @@ void view_paint(im_window *window, im_canvas *canvas) {
         }
         v->away = away;
     }
-    if (!view_draw(v,canvas,window->active,window->backdrop_active,v->caption_live ? 0 : 32) ||
+    bool drawn = view_draw(v,canvas,window->active,window->backdrop_active,v->caption_live ? 0 : 32);
+    /* Without room for its pictures the motion has ended in this frame. */
+    if (v->motion.length && (!delay || motion < delay)) delay = motion;
+    if (!drawn ||
         (delay && !im_window_request_frame(window,delay))) {
         v->failed = window->failed = true;
     }
