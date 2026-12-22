@@ -721,7 +721,7 @@ Hints are shown on the board itself.
 1. Write `src/practice_view.c`. Done when: the state passes.
 2. Finish a board by hints. Done when: the walk passes.
 
-- [ ] Switch practice on and off from the entry that §15 hands on in `View.entry`, with the same question before a running game ends, its title naming practice in `question` of `src/dialog.c` as it names a level or a shape there, and the minimum window width of 400 in practice. Done when: a test turns it on and off by the menu, the question says which of the two starts, Cancel keeps the game, and the check stands in the menu while it is on. Cheaper substitute: a start option.
+- [ ] Switch practice on and off from the entry that §15 hands on in `View.entry`, with the same question before a running game ends, its title naming practice, handed to `game_replace` in `src/play.c` as `choose` of `src/menus.c` hands a level or a shape, and the minimum window width of 400 in practice. Done when: a test turns it on and off by the menu, the question says which of the two starts, Cancel keeps the game, and the check stands in the menu while it is on. Cheaper substitute: a start option.
 - [ ] Show the two practice buttons only in practice in `src/practice_view.c`. Done when: the row equals the states with and without practice. Cheaper substitute: grey buttons.
 - [ ] Mark the numbers to look at, then the squares, with the reason under the board. Done when: the state Practice hint passes and all three steps are read back. Cheaper substitute: the answer.
 - [ ] Do the move from the message. Done when: Open them and Flag them do what they say and can be undone. Cheaper substitute: leaving it to the player.

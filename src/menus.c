@@ -269,6 +269,8 @@ bool menu_draw(View *v, im_surface s, int title) {
 }
 
 static void choose(View *v, int i) {
+    static const char *const questions[] = {"Start an Easy game?","Start a Medium game?","Start a Hard game?",NULL,
+                                            "Start with square tiles?","Start with hexagon tiles?"};
     Setup next = game_setup(v);
     if (v->menu_button == MORE || i == CUSTOM) {
         v->entry = v->menu_items[i].label;
@@ -278,7 +280,7 @@ static void choose(View *v, int i) {
         next.size = board_level((Difficulty)i);
         next.level = i;
     } else next.shape = i == 4 ? SQUARE : HEXAGON;
-    game_replace(v,next);
+    game_replace(v,next,questions[i]);
 }
 
 bool menu_event(View *v, const im_event *event) {
@@ -311,16 +313,17 @@ bool menu_event(View *v, const im_event *event) {
     input.dev_y -= box.top;
     input.timestamp_ms = (uint32_t)v->now;
     if (event->kind == IM_KEY_DOWN && event->key == F10) input.key = IM_VK_MENU;
-    size_t hover = m->hover, pressed = m->pressed;
-    im_fixed offset = m->offset;
+    im_menu old = *m;
     im_menu_input(m,&input,v->scale);
     int choice = v->menu_choice;
     v->menu_choice = 0;
     if (choice) {
         v->keyboard = key;
-        v->dialog_time = event->timestamp_ms;
+        v->chosen = *event;
         menu_close(v);
         if (choice > 0) choose(v,choice-1);
     } else view_layout(v);
-    return choice || key || hover != m->hover || pressed != m->pressed || offset != m->offset;
+    /* Everything that menu_draw or its timer reads. */
+    return choice || key || old.hover != m->hover || old.pressed != m->pressed || old.offset != m->offset ||
+           old.edge != m->edge || old.focus != m->focus || old.keyboard != m->keyboard;
 }

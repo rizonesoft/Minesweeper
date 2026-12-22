@@ -2,7 +2,7 @@
 #include "play.h"
 #include <impossible/win_host.h>
 
-enum { ENTER = 13, ALT = 18, SPACE = 32, SECOND_TAP_MS = 500 };
+enum { ENTER = 13, ALT = 18, SPACE = 32, SECOND_TAP_MS = 500, SECOND_TAP_REACH = 24 };
 
 static Control control(im_dialog_button b) {
     return b == IM_DIALOG_PRIMARY ? ACCEPT : b == IM_DIALOG_CLOSE ? ALTERNATE : NO_CONTROL;
@@ -16,18 +16,10 @@ static im_dialog_response note(im_content_dialog *d, im_dialog_event event, im_d
     return IM_DIALOG_ALLOW;
 }
 
-/* The question names what was chosen, so that a slip in the menu shows. */
-static const char *question(const View *v) {
-    static const char *const levels[] = {"Start an Easy game?","Start a Medium game?","Start a Hard game?","Start a Custom game?"};
-    if (v->next.shape != v->game.board.shape)
-        return v->next.shape == HEXAGON ? "Start with hexagon tiles?" : "Start with square tiles?";
-    return levels[v->next.level];
-}
-
 /* Ask before v->next ends the game in play. */
-bool dialog_ask(View *v) {
+bool dialog_ask(View *v, const char *question) {
     im_dialog_options options = {
-        .title=question(v),.content="This board and its time will be lost.",
+        .title=question,.content="This board and its time will be lost.",
         .buttons={[IM_DIALOG_PRIMARY]={.label="Start"},[IM_DIALOG_CLOSE]={.label="Cancel"}},
         .default_button=IM_DIALOG_DEFAULT_PRIMARY,.reduced_motion=true,.notify=note,.ctx=v
     };
@@ -113,6 +105,18 @@ bool dialog_draw(View *v, im_surface *s, int index, int title) {
     return true;
 }
 
+/* Whether this press is the second of a double click or tap whose first
+   chose the menu entry. Windows marks the clicks. A tap elsewhere is a new one. */
+static bool second_press(const View *v, const im_event *event) {
+    const im_event *first = &v->chosen;
+    if (!first->kind) return false;
+    if (event->is_double_click) return true;
+    int64_t reach = (int64_t)SECOND_TAP_REACH*v->scale/IM_ONE, x = event->x-first->x, y = event->y-first->y;
+    return first->kind == IM_TOUCH_UP && event->kind == IM_TOUCH_DOWN && first->pointer_kind == event->pointer_kind &&
+           first->timestamp_ms && event->timestamp_ms && event->timestamp_ms-first->timestamp_ms < SECOND_TAP_MS &&
+           x*x+y*y <= reach*reach;
+}
+
 bool dialog_event(View *v, const im_event *event) {
     bool key = event->kind == IM_KEY_DOWN || event->kind == IM_KEY_UP;
     /* Alt alone must not open the system menu. Alt+F4 and Alt+Space are Windows'. */
@@ -121,12 +125,8 @@ bool dialog_event(View *v, const im_event *event) {
     if (event->kind == IM_KEY_DOWN && event->key_repeat && (event->key == ENTER || event->key == SPACE)) return true;
     bool down = event->kind == IM_POINTER_DOWN || event->kind == IM_TOUCH_DOWN;
     if (down) {
-        /* The second press of a double click or tap belongs to the menu
-           entry that brought the question up. */
-        if (event->is_double_click) return true;
-        if (event->timestamp_ms && v->dialog_time && event->kind == IM_TOUCH_DOWN &&
-            event->timestamp_ms-v->dialog_time < SECOND_TAP_MS) return true;
-        v->dialog_time = 0;
+        if (second_press(v,event)) return true;
+        v->chosen = (im_event){0};
         v->keyboard = false;
     } else if (event->kind == IM_KEY_DOWN) v->keyboard = true;
     im_input_event input;

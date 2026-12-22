@@ -9,7 +9,7 @@ enum { PLACEMENT_BYTES = 22, SAVE_WITH_PLACEMENT = SAVE_LIMIT+PLACEMENT_BYTES };
 typedef struct {
     int32_t left, top;
     uint16_t width, height, dpi;
-    bool maximized;
+    bool maximized, unfitted; /* unfitted: the next restore gives it the size of its board */
 } SavedWindow;
 
 typedef struct {

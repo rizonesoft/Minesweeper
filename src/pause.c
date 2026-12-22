@@ -20,6 +20,7 @@ bool pause_event(View *v, const im_event *event) {
 
 bool view_pause(View *v, bool pause) {
     if (!board_pause(&v->game.board,pause,v->now)) return false;
+    overlay_close(v); /* first, since it gives the focus back */
     play_cancel(v);
     v->hover = v->held = NO_CONTROL;
     v->tile_hover = v->tile_held = -1;

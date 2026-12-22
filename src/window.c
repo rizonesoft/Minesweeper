@@ -511,7 +511,6 @@ static bool dispatch(im_window *window, const im_event *event) {
 static void fit(im_window *window, View *v) {
     int width = v->width;
     view_measure(v);
-    v->late_height -= v->growth;
     v->growth = 0;
     v->fit = FITTED;
     if (!window->state) {
@@ -523,7 +522,6 @@ static void fit(im_window *window, View *v) {
         v->width = width;
         v->fit = FIT_ON_RESTORE;
     }
-    if (v->fit == FITTED) v->late_width = v->late_height = 0;
     view_layout(v);
 }
 

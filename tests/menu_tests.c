@@ -33,7 +33,11 @@ static uint32_t pixels[WIDE*TALL];
 static int row_length;
 static float scale = 1;
 
-bool test_frame(im_window *w, uint32_t delay) { return w == &window && delay; }
+static uint32_t next_frame;
+bool test_frame(im_window *w, uint32_t delay) {
+    next_frame = delay;
+    return w == &window && delay;
+}
 bool test_invalidate(im_window *w, int x, int y, int right, int bottom) {
     return w == &window && !x && !y && right > 0 && bottom > 0;
 }
@@ -116,7 +120,7 @@ static bool key(int k, bool down) {
     return window.event(&window,&(im_event){.kind=down ? IM_KEY_DOWN : IM_KEY_UP,.key=k});
 }
 static void press(int k) { key(k,true); key(k,false); }
-static void letter(uint32_t c) { window.event(&window,&(im_event){.kind=IM_TEXT_INPUT,.codepoint=c}); }
+static bool letter(uint32_t c) { return window.event(&window,&(im_event){.kind=IM_TEXT_INPUT,.codepoint=c}); }
 
 static im_event contact(int device, bool down, im_fixed x, im_fixed y) {
     return (im_event){.kind=device == MOUSE ? (down ? IM_POINTER_DOWN : IM_POINTER_UP) : down ? IM_TOUCH_DOWN : IM_TOUCH_UP,
@@ -130,11 +134,21 @@ static bool send(int device, bool down, im_fixed x, im_fixed y) {
     return window.event(&window,&e);
 }
 static void tap(int device, im_fixed x, im_fixed y) { send(device,true,x,y); send(device,false,x,y); }
-static void hover(im_fixed x, im_fixed y) {
+static int timed(int device, uint32_t at, im_fixed x, im_fixed y, bool second) {
+    im_event e = contact(device,true,x,y);
+    e.timestamp_ms = at;
+    e.is_double_click = second && device == MOUSE;
+    window.event(&window,&e);
+    e = contact(device,false,x,y);
+    e.timestamp_ms = at+80;
+    window.event(&window,&e);
+    return 0;
+}
+static bool hover(im_fixed x, im_fixed y) {
     im_event e = contact(MOUSE,false,x,y);
     e.kind = IM_POINTER_MOVE;
     e.mouse_button = 0;
-    window.event(&window,&e);
+    return window.event(&window,&e);
 }
 
 static Element *control(Control id) {
@@ -309,8 +323,8 @@ static int keyboard(void) {
     CHECK(focused("Easy"));
     press(TAB);
     CHECK(focused("Easy"));
-    letter('m');
-    CHECK(focused("Medium"));
+    CHECK(letter('m') && focused("Medium")); /* true asks Windows for a paint */
+    CHECK(!letter('q') && focused("Medium"));
     letter('H');
     CHECK(focused("Hard"));
     letter('h');
@@ -422,32 +436,32 @@ static int pointer(void) {
         CHECK(v->menu.open && !v->entry);
         press(ESCAPE);
         CHECK(v->focus == GRID && untouched(1,revision));
-        /* The question ignores what is left of a double click or tap. */
-        CHECK(!show(device,LEVEL));
-        row(1,&x,&y);
-        e = contact(device,true,x,y);
-        e.timestamp_ms = 5000;
-        window.event(&window,&e);
-        e = contact(device,false,x,y);
-        e.timestamp_ms = 5080;
-        window.event(&window,&e);
-        CHECK(v->dialog.owner);
-        middle(control(ACCEPT),&x,&y);
-        e = contact(device,true,x,y);
-        e.timestamp_ms = 5200;
-        e.is_double_click = device == MOUSE;
-        window.event(&window,&e);
-        e = contact(device,false,x,y);
-        e.timestamp_ms = 5280;
-        window.event(&window,&e);
-        CHECK(v->dialog.owner && g->revision == revision);
-        e = contact(device,true,x,y);
-        e.timestamp_ms = 6200;
-        window.event(&window,&e);
-        e = contact(device,false,x,y);
-        e.timestamp_ms = 6280;
-        window.event(&window,&e);
-        CHECK(!v->dialog.owner && g->board.state == READY && g->level == MEDIUM);
+        /* The question ignores what is left of a double click or tap. In this
+           small window its Start lies where the entry was. */
+        x = PX(100);
+        y = PX(187);
+        for (int last = 0; last < 3; last++) {
+            CHECK(!easy(AT_PLAYING) && !draw_size(360,182));
+            revision = g->revision;
+            CHECK(!show(device,LEVEL));
+            CHECK(!timed(device,5000,x,y,false) && named("Start with square tiles?") && !draw_size(360,182));
+            Element *start = control(ACCEPT);
+            CHECK(x > start->x && x < start->x+start->width && y > start->y && y < start->y+start->height);
+            if (last == 2) {
+                /* A tap at another place is a new one, however soon it comes. */
+                CHECK(!timed(device,5200,start->x+PX(4),start->y+start->height/2,false));
+                CHECK(!v->dialog.owner && g->board.state == READY && g->revision != revision);
+                continue;
+            }
+            CHECK(!timed(device,5200,x+PX(3),y-PX(3),true) && v->dialog.owner && g->revision == revision);
+            if (last) {
+                middle(control(ALTERNATE),&x2,&y2);
+                CHECK(!timed(device,5300,x2,y2,false) && !v->dialog.owner && g->revision == revision);
+            } else {
+                CHECK(!timed(device,6200,x,y,false));
+                CHECK(!v->dialog.owner && g->board.state == READY && g->revision != revision);
+            }
+        }
     }
     return 0;
 }
@@ -485,7 +499,7 @@ static int modal(void) {
         next.level = HARD;
         if (question) {
             menu_close(v);
-            game_replace(v,next);
+            game_replace(v,next,"Start a Hard game?");
             CHECK(v->dialog.owner);
         }
         ms += 900;
@@ -559,7 +573,10 @@ static int interruptions(void) {
             CHECK(board_pause(&twin.board,true,ms) && v->notice && v->focus == ACCEPT);
             write_status = FILE_SAVED;
             press(ENTER);
-            CHECK(!v->notice);
+            /* The notice is gone, and the pause that came with it is not. */
+            CHECK(!v->notice && v->focus == RESUME && v->tile_focus == 34);
+            press(SPACE);
+            CHECK(!g->board.paused && v->focus == GRID && board_pause(&twin.board,false,ms));
         } else {
             CHECK(v->focus == back && v->tile_focus == 34);
             press(back == GRID ? RIGHT : SPACE);
@@ -591,7 +608,7 @@ static int question(void) {
             continue;
         }
         static const char *const titles[] = {"Start an Easy game?","Start a Medium game?","Start a Hard game?",NULL,
-                                             "Start an Easy game?","Start with hexagon tiles?"};
+                                             "Start with square tiles?","Start with hexagon tiles?"};
         CHECK(named(titles[chosen[i]]) && named("This board and its time will be lost."));
         CHECK(im_equal(control(ACCEPT)->name,"Start") && im_equal(control(ALTERNATE)->name,"Cancel"));
         ms += 5000;
@@ -744,6 +761,43 @@ static int repaint(im_window_state_kind state, void *handle) {
     window.state = handle;
     CHECK(!v->failed);
     window.tick(&window);
+    return 0;
+}
+
+/* Chosen in a maximised window that is closed so. The size of before says
+   nothing of the new board, since the player may have changed it. */
+static int relaunched(void) {
+    static int handle;
+    for (int shape = 0; shape < 2; shape++) {
+        CHECK(!deal(board_level(EASY),EASY,(Shape)shape,false,AT_READY));
+        placed = refuse = true;
+        /* The other way is a screen that is too small. */
+        im_window_state_kind chosen_in = shape ? IM_WINDOW_NORMAL : IM_WINDOW_MAXIMIZED;
+        CHECK(!repaint(chosen_in,&handle));
+        CHECK(!pick(MOUSE,LEVEL,1) && v->fit == FIT_ON_RESTORE);
+        CHECK(game_decode(&twin,disk,length) == SAVE_OK && twin.level == MEDIUM);
+        CHECK(twin.placement.maximized == !shape && twin.placement.unfitted && twin.placement.width == 400);
+        window.state = NULL;
+        CHECK(window.on_close(&window));
+        square_release(v);
+        memset(&session,0,sizeof session);
+        CHECK(session_init(&session,&window) && g->level == MEDIUM && v->fit == FIT_ON_RESTORE);
+        v->clock_ns = sample;
+        asked = 0;
+        refuse = false;
+        CHECK(!repaint(chosen_in,&handle) && !asked);
+        CHECK(!repaint(shape ? IM_WINDOW_MINIMIZED : IM_WINDOW_MAXIMIZED,&handle) && !asked && !repaint(IM_WINDOW_NORMAL,&handle));
+        CHECK(asked == 1 && asked_width == v->width && asked_height == v->height-32 && v->fit == FITTED);
+        /* The file learns it, so a size that the player gives it later stays. */
+        window.state = NULL;
+        im_canvas c = {.pixels=pixels,.scale=1,.width=v->width,.height=v->height-32};
+        window.paint(&window,&c);
+        CHECK(!v->failed && v->resize_due);
+        ms += 900;
+        window.tick(&window);
+        CHECK(game_decode(&twin,disk,length) == SAVE_OK && !twin.placement.unfitted && !twin.placement.maximized);
+        placed = false;
+    }
     return 0;
 }
 
@@ -935,6 +989,22 @@ static int small(void) {
             else CHECK(i < 3 ? g->level == i : g->board.shape == (Shape)(i-4));
         }
     scale = 1;
+    /* A pointer that comes straight to the edge and rests there scrolls on a still board. */
+    scale = 1;
+    CHECK(!easy(AT_READY) && !draw_size(360,182) && !show(MOUSE,LEVEL) && !draw_size(360,182));
+    im_rect box = v->menu_box;
+    hover(box.right+PX(20),box.top+PX(20));
+    CHECK(hover((box.left+box.right)/2,box.bottom-PX(6)) && !v->menu.offset);
+    im_canvas c = {.pixels=pixels,.scale=1,.width=360,.height=182};
+    for (int i = 0; i < 40; i++) {
+        next_frame = 0;
+        view_paint(&window,&c);
+        CHECK(!v->failed && next_frame && next_frame <= 60);
+        ms += next_frame;
+        window.tick(&window);
+        if (v->menu.offset == v->menu.layout.extent-v->menu.layout.height) break;
+    }
+    CHECK(v->menu.offset == v->menu.layout.extent-v->menu.layout.height && in_view(5));
     return 0;
 }
 
@@ -1056,6 +1126,7 @@ int im_main(void) {
         {L"replaced",replaced},
         {L"unsaved",unsaved},
         {L"refused",refused},
+        {L"relaunched",relaunched},
         {L"painted",painted},
         {L"small",small},
         {L"dialog",dialog},

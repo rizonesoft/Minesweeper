@@ -47,8 +47,6 @@ static void begin(View *v, Setup s) {
         v->headline[0] = v->detail[0] = 0;
         v->scroll = 0;
         v->fit = FIT_NOW;
-        v->late_width += v->width-old_width;
-        v->late_height += v->height-old_height;
     }
     v->width = width;
     view_layout(v);
@@ -65,10 +63,11 @@ void game_begin(View *v) {
     begin(v,v->next);
 }
 
-void game_replace(View *v, Setup next) {
+/* The question names what was chosen, so that a slip in the menu shows. */
+void game_replace(View *v, Setup next, const char *question) {
     v->next = next;
     if (v->unsaved || v->game.board.state != PLAYING) game_begin(v);
-    else dialog_ask(v);
+    else dialog_ask(v,question);
 }
 
 static void act(View *v, Control control, int tile, Move move) {

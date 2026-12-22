@@ -285,7 +285,7 @@ static int endings(Shape shape) {
         if (!test) {
             CHECK(!frame(shape ? "won-hex.png" : "won-square.png"));
             CHECK(v->growth == v->message && v->growth > 0);
-            g->placement = (SavedWindow){-101,230,626,811,144,true};
+            g->placement = (SavedWindow){-101,230,626,811,144,true,false};
             g->extra_length = EXTRA_LIMIT;
             g->extra[1] = (EXTRA_LIMIT-3)%256;
             g->extra[2] = (EXTRA_LIMIT-3)/256;

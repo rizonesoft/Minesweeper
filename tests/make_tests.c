@@ -113,14 +113,22 @@ static int safety(void) {
     int n = game_encode(&game,5000,bytes,sizeof bytes);
     CHECK(n == SAVE_LIMIT && game_decode(&loaded,bytes,n) == SAVE_OK);
     CHECK(loaded.extra_length == EXTRA_LIMIT && loaded.extra[EXTRA_LIMIT-1] == 23 && loaded.entries == HISTORY_LIMIT);
-    game.placement = (SavedWindow){-812,77,640,450,144,true};
+    game.placement = (SavedWindow){-812,77,640,450,144,true,true};
     CHECK(!game_encode(&game,5000,bytes,SAVE_LIMIT));
     n = game_encode(&game,5000,bytes,sizeof bytes);
     CHECK(n == SAVE_WITH_PLACEMENT && game_decode(&loaded,bytes,n) == SAVE_OK);
     for (int cut = SAVE_LIMIT+1; cut < n; cut++) CHECK(game_decode(&loaded,bytes,cut) == SAVE_DAMAGED);
     CHECK(loaded.extra_length == EXTRA_LIMIT && loaded.extra[EXTRA_LIMIT-1] == 23 && loaded.entries == HISTORY_LIMIT);
     CHECK(loaded.placement.left == -812 && loaded.placement.top == 77 && loaded.placement.width == 640 &&
-          loaded.placement.height == 450 && loaded.placement.dpi == 144 && loaded.placement.maximized);
+          loaded.placement.height == 450 && loaded.placement.dpi == 144 && loaded.placement.maximized &&
+          loaded.placement.unfitted);
+    for (int state = 0; state < 4; state++) {
+        game.placement.maximized = state & 1;
+        game.placement.unfitted = state>>1;
+        CHECK(game_encode(&game,5000,bytes,sizeof bytes) == n && bytes[n-5] == state);
+        CHECK(game_decode(&loaded,bytes,n) == SAVE_OK);
+        CHECK(loaded.placement.maximized == (state & 1) && loaded.placement.unfitted == state>>1);
+    }
     game.placement = (SavedWindow){0};
     game.extra_length = 0;
     return 0;

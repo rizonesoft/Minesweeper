@@ -83,10 +83,9 @@ typedef struct {
     im_content_dialog dialog;
     Control dialog_back;
     int dialog_answer;
-    uint32_t dialog_time;
+    im_event chosen; /* what chose the menu entry that brought the question up */
     Setup next;
     Fit fit;
-    int late_width, late_height; /* by how much the board changed while the window could not follow */
     bool away, bar, bar_keyboard;
     Control bar_back;
     int tap;
@@ -123,7 +122,7 @@ void menu_close(View *v);
 void menu_layout(View *v);
 bool menu_draw(View *v, im_surface s, int title);
 bool menu_event(View *v, const im_event *event);
-bool dialog_ask(View *v);
+bool dialog_ask(View *v, const char *question);
 void dialog_cancel(View *v);
 void dialog_layout(View *v);
 bool dialog_draw(View *v, im_surface *s, int index, int title);

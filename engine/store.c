@@ -206,7 +206,7 @@ enum { RECORD_BYTES = 7 };
 static const uint64_t record_tag = 0x54534542000442ull;
 
 /* Final optional TLV: tag 80, length 19, WND1 and 15 bytes of
-   normal outer bounds, source DPI and maximized state. */
+   normal outer bounds, source DPI and a byte of state: 1 maximized, 2 unfitted. */
 static const uint64_t window_tag = 0x31444e57001350ull;
 
 static int valid_window(SavedWindow w) {
@@ -220,7 +220,7 @@ static void encode_window(uint8_t *p, SavedWindow w) {
     put(p+15,w.width,2);
     put(p+17,w.height,2);
     put(p+19,w.dpi,2);
-    p[21] = w.maximized;
+    p[21] = (uint8_t)(w.maximized | w.unfitted<<1);
 }
 
 static int extensions(const uint8_t *p, int n, int limit) {
@@ -420,8 +420,8 @@ Decode game_decode(Game *g, const uint8_t *p, int n) {
         int prefix = extra-PLACEMENT_BYTES;
         if (get(field,7) == window_tag && extensions(fields,prefix,EXTRA_LIMIT+RECORD_BYTES)) {
             placement = (SavedWindow){(int32_t)get(field+7,4),(int32_t)get(field+11,4),
-                get(field+15,2),get(field+17,2),get(field+19,2),field[21] != 0};
-            if (!valid_window(placement) || field[21] > 1) return SAVE_UNSUPPORTED;
+                get(field+15,2),get(field+17,2),get(field+19,2),field[21] & 1,field[21]>>1 & 1};
+            if (!valid_window(placement) || field[21] > 3) return SAVE_UNSUPPORTED;
             extra = prefix;
         }
     }

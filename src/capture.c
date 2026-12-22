@@ -202,7 +202,7 @@ static bool capture(const Scene *scene, const char *theme, const char *folder) {
         Setup next = game_setup(&v);
         next.size = board_level(MEDIUM);
         next.level = MEDIUM;
-        game_replace(&v,next);
+        game_replace(&v,next,"Start a Medium game?");
     }
     /* The engine counts the first running second as 001. */
     b->elapsed = scene->seconds ? (scene->seconds-1)*1000 : 0;

@@ -227,13 +227,13 @@ class Window(unittest.TestCase):
             return (size[0]*dpi/96 + 32 <= user.GetSystemMetrics(59) and
                     size[1]*dpi/96 + 32 <= user.GetSystemMetrics(60))
 
-        def measure(copy, size, before=None, slack=1.01):
+        def measure(copy, size, before=None):
             """The client has this size, or still the one of before on a screen too small for it."""
             if not fits(copy, size):
                 size = before
             if size:
                 for have, want in zip(copy.size(), size, strict=True):
-                    self.assertLess(abs(have - want), slack, (copy.size(), size))
+                    self.assertLess(abs(have - want), 1.01, (copy.size(), size))
 
         with launch() as game:
             size = wanted(0, 0)
@@ -302,7 +302,14 @@ class Window(unittest.TestCase):
             game.command(0xf120)
             self.assertFalse(game.zoomed())
             measure(game, wanted(0, 0))
-            # Chosen while maximised and closed so: the restore comes in the next run.
+            # Chosen while maximised and closed so: the restore comes in the next run. A size
+            # that the player had given the window before says nothing of the new board.
+            rect = w.RECT()
+            user.GetWindowRect(game.window, ct.byref(rect))
+            wide = round(100*user.GetDpiForWindow(game.window)/96)
+            user.SetWindowPos(game.window, None, 0, 0, rect.right - rect.left + wide, rect.bottom - rect.top, 0x16)
+            game.paint()
+            self.assertAlmostEqual(game.size()[0], wanted(0, 0)[0] + 100, delta=1.01)
             game.command(0xf030)
             game.choose(5)
         with launch() as game:
@@ -310,7 +317,7 @@ class Window(unittest.TestCase):
             self.assertEqual(saved(), (0, 1, 10, 10, 0))
             game.command(0xf120)
             self.assertFalse(game.zoomed())
-            measure(game, wanted(0, 1), slack=2.01)
+            measure(game, wanted(0, 1))
         # Two running copies choose different games. The file holds the last one whole.
         with launch() as first, launch() as second:
             first.choose(1)

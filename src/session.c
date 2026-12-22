@@ -89,6 +89,7 @@ static void load(im_window *w) {
     im_window_placement placement = {saved.left,saved.top,saved.width,saved.height,saved.dpi,
         saved.maximized ? IM_WINDOW_MAXIMIZED : IM_WINDOW_NORMAL};
     bool restored = saved.width && im_window_set_placement(w,&placement);
+    if (restored && saved.unfitted) v->fit = FIT_ON_RESTORE;
     if (!restored && w->state && im_window_set_client_size(w,v->width,v->height-32+v->caption_height)) {
         v->client_height = v->height-32;
     }
@@ -103,17 +104,11 @@ static bool sample_placement(Session *s) {
     if (s->restoring || !im_window_get_placement(s->window,&p)) return false;
     SavedWindow *saved = &s->view.game.placement;
     bool zoom = p.state == IM_WINDOW_MINIMIZED ? saved->maximized : p.state == IM_WINDOW_MAXIMIZED;
-    if (zoom && s->view.fit != FITTED) {
-        /* The program can end before the restore that takes the new size. */
-        int width = p.width+s->view.late_width*(int)p.dpi/96, height = p.height+s->view.late_height*(int)p.dpi/96;
-        if (width > 0 && width <= 32767 && height > 0 && height <= 32767) {
-            p.width = width;
-            p.height = height;
-        }
-    }
+    /* The program can end before the restore that takes the new size. */
+    bool unfitted = s->view.fit != FITTED;
     bool changed = saved->width && (saved->left != p.left || saved->top != p.top ||
-        saved->width != p.width || saved->height != p.height || saved->dpi != p.dpi || saved->maximized != zoom);
-    *saved = (SavedWindow){p.left,p.top,p.width,p.height,p.dpi,zoom};
+        saved->width != p.width || saved->height != p.height || saved->dpi != p.dpi || saved->maximized != zoom || saved->unfitted != unfitted);
+    *saved = (SavedWindow){p.left,p.top,p.width,p.height,p.dpi,zoom,unfitted};
     return changed;
 }
 
