@@ -1179,6 +1179,8 @@ The design was approved by eye, so the program is looked at too. No other sectio
 
 ## 29. Redraw only what changed
 
+> **Started:** 2026-12-22T19:03:44Z
+
 A move and a hover are seen at once, on the largest board too.
 
 **Measured 2026-12-22 at 150 percent** on the real window of `3eefee9`, with the computer busy (load 15 on 6 cores), from the input to the end of the paint after it. The operator found Calculator sluggish for the same reason, and the watcher asked for these numbers.
