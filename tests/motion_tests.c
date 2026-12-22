@@ -245,11 +245,11 @@ static int waves(void) {
             }
         }
     /* A practice game by its hints alone. */
-    for (int board = 0; board < 8; board++) {
-        int shape = board%2;
+    for (int board = 0, more = 20; board < 8; board++) {
+        int shape = board%2, level = board/2%2 ? HARD : EASY;
         int opened[2] = {0}, marked = 0;
         static Game made; /* the program lays its mines, so that a hint is always found */
-        CHECK(game_ready(&made,board_level(EASY),EASY,(Shape)shape,true));
+        CHECK(game_ready(&made,board_level((Difficulty)level),level,(Shape)shape,true));
         made.settings = (Settings){.questions=1,.timer=1,.animations=1};
         length = game_encode(&made,ms,disk,sizeof disk);
         CHECK(length && !start_with(0) && !paint());
@@ -280,7 +280,22 @@ static int waves(void) {
                 opened[targets > 1]++;
             }
         }
+        if (g->board.state == CLEARED && more--) {
+            board--; /* solved before all kinds of hints were seen */
+            continue;
+        }
         CASE(opened[0] && opened[1] && marked,shape,opened[0]*10+opened[1],marked,v->hint.stage*100+g->board.state);
+        /* A mine is hit with a hint on the board: the wave is that of the mine. */
+        ms += 1000;
+        press('H');
+        CHECK(v->hint_open);
+        int mine = 0;
+        while (!g->cells[mine].mine || g->cells[mine].mark == FLAG) mine++;
+        CHECK(!paint());
+        remember();
+        play(MOUSE,mine);
+        CASE(g->board.state == LOST && g->board.hit == mine && !v->motion.turn[mine] && v->motion.length == 600,level,shape,mine,(int)v->motion.length);
+        CHECK(!turns(&(int16_t){(int16_t)mine},1,2000+level) && !run_out(2000+level));
     }
     return 0;
 }
@@ -406,8 +421,21 @@ static int unhindered(void) {
             CHECK(!paint() && !!v->motion.length == on);
             if (on) CHECK(motion_share(v,all-wide-wide/2) == (late < 100 ? late*256/100 : 256));
             remember();
+            snap = !animated;
             play(device,all-1);
-            CASE(g->cells[all-1].open && g->board.state == CLEARED,shape,device,late,animated);
+            CASE(!snap && g->cells[all-1].open && g->board.state == CLEARED,shape,device,late,animated);
+            if (animated) {
+                /* Its first frame has the board as it was while the move was held down,
+                   with nothing left of the wave before. */
+                CHECK(!paint());
+                for (int i = 0; i < all; i++) {
+                    if (i == all-1 && device == KEYS) continue; /* the ring went to the message */
+                    im_rect r = tile_box(v,i,v->scale,32);
+                    int high = shape ? (r.bottom-r.top)/4/IM_ONE : 0, broad = shape ? (r.right-r.left)/4/IM_ONE : 0;
+                    for (int y = r.top/IM_ONE+high; y < r.bottom/IM_ONE-high; y++) for (int x = r.left/IM_ONE+broad; x < r.right/IM_ONE-broad; x++)
+                        CASE(pixels[y*row_length+x] == old_frame[y*row_length+x],10*shape+device,late,i,y*1000+x);
+                }
+            }
             int n = game_encode(g,ms,after,sizeof after);
             if (!animated) {
                 size = n;
