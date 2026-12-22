@@ -19,8 +19,10 @@ static int entries(void) {
         CHECK(!easy(AT_PLAYING));
         v->entry = "none";
         CHECK(!pick(device,i < 4 ? MORE : LEVEL,i < 4 ? i : 3));
-        CHECK(im_equal(v->entry,i < 4 ? more_names[i] : level_names[3]));
-        CHECK(!v->dialog.owner && g->board.state == PLAYING && !g->board.paused && !writes);
+        bool reads = i < 3;
+        CHECK(reads ? !v->entry && v->dialog.owner && named(more_names[i]) && v->focus == ALTERNATE :
+                      !v->dialog.owner && im_equal(v->entry,i < 4 ? more_names[i] : level_names[3]));
+        CHECK(g->board.state == PLAYING && !g->board.paused && !writes);
         CHECK(v->keyboard == (device == KEYS));
     }
     CHECK(!easy(AT_READY) && !show(MOUSE,LEVEL));
@@ -136,10 +138,11 @@ static int keyboard(void) {
     window.event(&window,&(im_event){.kind=IM_KEY_DOWN,.key=ENTER,.key_repeat=true});
     CHECK(v->menu.open && !v->entry);
     key(ENTER,false);
-    CHECK(!v->menu.open && im_equal(v->entry,"Statistics") && v->focus == MORE);
-    v->entry = NULL;
+    CHECK(!v->menu.open && !v->entry && v->dialog.owner && named("Statistics") && v->focus == ALTERNATE);
     key(ENTER,false);
-    CHECK(!v->entry && !v->menu.open);
+    CHECK(v->dialog.owner && !v->menu.open);
+    press(ESCAPE);
+    CHECK(!v->dialog.owner && v->focus == MORE);
     /* The first arrow after a pointer opened it finds the first entry. */
     CHECK(!easy(AT_READY) && !show(MOUSE,LEVEL) && !v->menu.keyboard);
     press(DOWN);
@@ -213,13 +216,13 @@ static int pointer(void) {
         row(3,&x2,&y2);
         send(device,true,x,y);
         send(device,false,x2,y2);
-        CHECK(v->menu.open && !v->entry);
+        CHECK(v->menu.open && !v->entry && !v->dialog.owner);
         send(device,true,x,y);
         im_event e = contact(device,true,x,y);
         e.kind = device ? IM_TOUCH_CANCEL : IM_POINTER_CANCEL;
         window.event(&window,&e);
         send(device,false,x,y);
-        CHECK(v->menu.open && !v->entry);
+        CHECK(v->menu.open && !v->entry && !v->dialog.owner);
         press(ESCAPE);
         CHECK(v->focus == GRID && untouched(1,revision));
         /* The question ignores what is left of a double click or tap. In this
@@ -718,6 +721,7 @@ static int small(void) {
             }
             CHECK(!v->menu.open);
             if (more && !i) CHECK(g->practice && !v->entry);
+            else if (more && i < 3) CHECK(v->dialog.owner && named(more_names[i]));
             else if (more || i == 3) CHECK(im_equal(v->entry,more ? more_names[i] : level_names[3]));
             else CHECK(i < 3 ? g->level == i : g->board.shape == (Shape)(i-4));
         }

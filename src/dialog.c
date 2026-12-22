@@ -2,10 +2,12 @@
 #include "play.h"
 #include <impossible/win_host.h>
 
-enum { ENTER = 13, ALT = 18, SPACE = 32, SECOND_TAP_MS = 500, SECOND_TAP_REACH = 24 };
+enum { ENTER = 13, ALT = 18, SPACE = 32, PAGE_UP = 33, PAGE_DOWN = 34, UP = 38, DOWN = 40, SECOND_TAP_MS = 500,
+       SECOND_TAP_REACH = 24, LINE = 20, NOTCH = 48 };
 
-static Control control(im_dialog_button b) {
-    return b == IM_DIALOG_PRIMARY ? ACCEPT : b == IM_DIALOG_CLOSE ? ALTERNATE : NO_CONTROL;
+/* Only the start of a game is the button that goes on. */
+static Control control(const View *v, im_dialog_button b) {
+    return b == IM_DIALOG_PRIMARY ? v->dialog_kind == ASKING ? ACCEPT : FORGET : b == IM_DIALOG_CLOSE ? ALTERNATE : NO_CONTROL;
 }
 
 static im_dialog_response note(im_content_dialog *d, im_dialog_event event, im_dialog_result result,
@@ -16,22 +18,40 @@ static im_dialog_response note(im_content_dialog *d, im_dialog_event event, im_d
     return IM_DIALOG_ALLOW;
 }
 
-/* Ask before v->next ends the game in play. */
-bool dialog_ask(View *v, const char *question) {
+static bool show(View *v, DialogKind kind, const char *title, const char *content) {
+    static const char *const first[] = {"Start","Reset…",NULL,"Reset"}, *const last[] = {"Cancel","Close","Close","Cancel"};
+    const Score *all = &v->game.scores[v->game.board.shape][ALL_LEVELS];
     im_dialog_options options = {
-        .title=question,.content="This board and its time will be lost.",
-        .buttons={[IM_DIALOG_PRIMARY]={.label="Start"},[IM_DIALOG_CLOSE]={.label="Cancel"}},
-        .default_button=IM_DIALOG_DEFAULT_PRIMARY,.reduced_motion=true,.notify=note,.ctx=v
+        .title=title,.content=content,
+        .buttons={[IM_DIALOG_PRIMARY]={.label=first[kind],.disabled=kind == STATISTICS && !all->games},
+                  [IM_DIALOG_CLOSE]={.label=last[kind]}},
+        .default_button=kind == ASKING ? IM_DIALOG_DEFAULT_PRIMARY : IM_DIALOG_DEFAULT_CLOSE,
+        .reduced_motion=true,.notify=note,.ctx=v
     };
-    Control back = v->focus;
     if (im_content_dialog_show(&v->dialog,&v->dialog_owner,&options) != IM_DIALOG_OK) return false;
+    v->dialog_kind = kind;
+    v->dialog_answer = 0;
+    return true;
+}
+
+static bool open(View *v, DialogKind kind, const char *title, const char *content) {
+    Control back = v->focus;
+    if (!show(v,kind,title,content)) return false;
     play_cancel(v);
     v->held = v->hover = NO_CONTROL;
     v->tile_held = v->tile_hover = -1;
     v->dialog_back = back;
-    v->dialog_answer = 0;
     view_layout(v);
     return true;
+}
+
+/* Ask before v->next ends the game in play. */
+bool dialog_ask(View *v, const char *question) {
+    return open(v,ASKING,question,"This board and its time will be lost.");
+}
+
+bool dialog_open(View *v, DialogKind kind) {
+    return open(v,kind,kind == STATISTICS ? "Statistics" : "How to play",NULL);
 }
 
 static void closed(View *v) {
@@ -48,43 +68,64 @@ void dialog_cancel(View *v) {
     closed(v);
 }
 
-/* The measures of the contract's dialogs. The padding gives way where the
-   window is too low for all of it. */
+static void scroll(im_content_dialog *d, int64_t to) {
+    d->offset = to < 0 ? 0 : to > d->layout.limit ? d->layout.limit : (im_fixed)to;
+}
+
+/* The measures of the contract's dialogs. The padding gives way first where
+   the window is too low for all of it, then what is between the title and
+   the buttons scrolls. */
 void dialog_layout(View *v) {
     im_content_dialog *d = &v->dialog;
     int client = v->client_height ? v->client_height : v->height-32;
-    int pad = (client-8-93)/4;
-    if (pad > 24) pad = 24;
-    if (pad < 4) pad = 4;
     int width = v->width-24 < 360 ? v->width-24 : 360;
-    im_fixed h = PX(93+4*pad), x = PX(v->width-width)/2, y = PX(32)+(PX(client)-h)/2;
-    im_fixed left = x+PX(24), inner = PX(width-48), button = (inner-PX(8))/2;
+    im_fixed x = PX(v->width-width)/2, left = x+PX(24), inner = PX(width-48), up = PX(32);
     Colour ink = MS_TextFillColorPrimary;
-    v->focus = control(d->focus);
-    v->hover = control(d->hover);
+    v->focus = control(v,d->focus);
+    v->hover = control(v,d->hover);
     v->pressed = d->space_pressed ? v->focus : d->captured && d->hover == d->pressed ? v->hover : NO_CONTROL;
-    Element *smoke = view_box(v,"smoke",0,PX(32),PX(v->width),PX(client),ink);
+    v->text_width = inner;
+    Element *smoke = view_box(v,"smoke",0,up,PX(v->width),PX(client),ink);
     smoke->fill = MS_SmokeFillColorDefault;
-    Element *panel = view_box(v,"dlg",x,y,PX(width),h,ink);
+    Element *panel = view_box(v,"dlg",x,0,PX(width),0,ink);
     panel->radius = 8;
     panel->fill = MS_SolidBackgroundFillColorBase;
-    Element *top = view_box(v,"top",x,y,PX(width),PX(60+2*pad),ink);
+    Element *top = view_box(v,"top",x,0,PX(width),0,ink);
     top->fill = MS_dialogtop;
-    Element *title = view_text(v,d->options.title,left,y+PX(pad),28,20,600,ink);
+    Element *title = view_text(v,d->options.title,left,0,28,20,600,ink);
     title->width = inner;
-    Element *body = view_text(v,d->options.content,left,y+PX(pad+40),20,14,400,ink);
-    body->width = inner;
-    im_fixed row = y+h-PX(pad+32);
-    view_action_wide(v,ACCEPT,d->options.buttons[IM_DIALOG_PRIMARY].label,left,row,button);
-    view_action_wide(v,ALTERNATE,d->options.buttons[IM_DIALOG_CLOSE].label,left+button+PX(8),row,button);
-    im_fixed up = PX(32);
-    d->layout = (im_dialog_layout){.scale=v->scale,
+    im_fixed all = reading_layout(v,left,inner), room = PX(client-8-73);
+    int pad = (room-all)/PX(4);
+    if (pad > 24) pad = 24;
+    if (pad < 8) pad = 8;
+    room -= PX(4*pad);
+    im_fixed high = all < room ? all : room;
+    im_fixed h = high+PX(73+4*pad), y = up+(PX(client)-h)/2;
+    panel->y = top->y = y;
+    panel->height = h;
+    top->height = high+PX(40+2*pad);
+    title->y = y+PX(pad);
+    im_fixed text = title->y+PX(40), row = y+h-PX(pad+32);
+    im_fixed offset = d->offset;
+    d->layout = (im_dialog_layout){.scale=v->scale,.limit=all-high,
         .bounds={x,y-up,x+PX(width),y+h-up},
         .title={left,title->y-up,left+inner,title->y+title->height-up},
-        .content={left,body->y-up,left+inner,body->y+body->height-up},
+        .content={left,text-up,left+inner,text+high-up},
         .commands={x,row-PX(pad)-up,x+PX(width),y+h-up}};
-    d->layout.buttons[IM_DIALOG_PRIMARY] = (im_rect){left,row-up,left+button,row+PX(32)-up};
-    d->layout.buttons[IM_DIALOG_CLOSE] = (im_rect){left+button+PX(8),row-up,left+inner,row+PX(32)-up};
+    scroll(d,offset);
+    for (int i = v->text_first; i < v->text_end; i++) v->items[i].y += text-d->offset;
+    const im_dialog_action *first = &d->options.buttons[IM_DIALOG_PRIMARY];
+    im_fixed button = first->label ? (inner-PX(8))/2 : inner;
+    if (first->label) {
+        Element *e = view_action_wide(v,control(v,IM_DIALOG_PRIMARY),first->label,left,row,button);
+        if (first->disabled) {
+            e->state = IM_DISABLED;
+            e->ink = MS_TextFillColorDisabled;
+        }
+        d->layout.buttons[IM_DIALOG_PRIMARY] = (im_rect){left,row-up,left+button,row};
+    }
+    view_action_wide(v,ALTERNATE,d->options.buttons[IM_DIALOG_CLOSE].label,left+inner-button,row,button);
+    d->layout.buttons[IM_DIALOG_CLOSE] = (im_rect){left+inner-button,row-up,left+inner,row};
 }
 
 /* Paint the smoke with the panel's shadow and outline, or its upper part. */
@@ -93,20 +134,20 @@ bool dialog_draw(View *v, im_surface *s, int index, int title) {
     const Element *e = &v->items[index];
     im_fixed scale = s->scale, a = 8*scale, b = 9*scale;
     if (e->fill == MS_dialogtop) {
-        im_rect r = view_bounds(e,scale,title);
+        im_rect r = view_snapped(e,scale,title);
         im_fill_argb(s,r,(im_radii){a,a,0,0},colour[MS_dialogtop]);
         im_fill_argb(s,(im_rect){r.left,r.bottom,r.right,r.bottom+scale},(im_radii){0},colour[MS_CardStrokeColorDefault]);
         return true;
     }
-    im_fill_argb(s,view_bounds(e,scale,title),(im_radii){0},colour[MS_SmokeFillColorDefault]);
-    im_rect r = view_bounds(e+1,scale,title);
+    im_fill_argb(s,view_snapped(e,scale,title),(im_radii){0},colour[MS_SmokeFillColorDefault]);
+    im_rect r = view_snapped(e+1,scale,title);
     if (v->style.palette.theme != IM_CONTRAST && !shadow_draw(v,s,r,8,32,32,0x55)) return false;
     im_stroke_argb(s,im_inset(r,-scale),(im_radii){b,b,b,b},scale,colour[MS_SurfaceStrokeColorDefault]);
     return true;
 }
 
 /* Whether this press is the second of a double click or tap whose first
-   chose the menu entry or asked for the reason of a hint. Windows marks
+   brought up or closed a dialog or asked for the reason of a hint. Windows marks
    the clicks. A tap elsewhere is a new one. */
 bool second_press(const View *v, const im_event *event) {
     const im_event *first = &v->chosen;
@@ -132,14 +173,37 @@ bool dialog_event(View *v, const im_event *event) {
     } else if (event->kind == IM_KEY_DOWN) v->keyboard = true;
     im_input_event input;
     if (!im_win_event_to_menu_input(event,&input)) return true;
-    im_content_dialog_input(&v->dialog,&input,false);
+    im_content_dialog *d = &v->dialog;
+    im_fixed page = d->layout.content.bottom-d->layout.content.top-PX(LINE), notch = page < PX(NOTCH) ? page : PX(NOTCH);
+    if (event->kind == IM_KEY_DOWN && (event->key == PAGE_UP || event->key == PAGE_DOWN || event->key == UP || event->key == DOWN)) {
+        /* A line of the page before stays, so that each is whole at one time. */
+        im_fixed step = event->key == PAGE_UP || event->key == PAGE_DOWN ? page : PX(LINE);
+        scroll(d,(int64_t)d->offset+(event->key == PAGE_UP || event->key == UP ? -step : step));
+    } else if (input.kind == IM_INPUT_POINTER_WHEEL) scroll(d,d->offset-(int64_t)input.wheel_dy*notch/120);
+    else im_content_dialog_input(d,&input,false);
     int answer = v->dialog_answer;
     v->dialog_answer = 0;
     if (!answer) {
         view_layout(v);
         return true;
     }
+    if (event->kind == IM_POINTER_UP || event->kind == IM_TOUCH_UP) v->chosen = *event;
+    DialogKind kind = v->dialog_kind;
+    if (kind == FORGETTING || (kind == STATISTICS && answer > 0)) {
+        static const char *const lost[] = {"Best times, games and streaks with square tiles will be lost.",
+                                           "Best times, games and streaks with hexagon tiles will be lost."};
+        Shape shape = v->game.board.shape;
+        if (kind == FORGETTING && answer > 0) {
+            game_forget(&v->game,shape);
+            v->forgot = true;
+        }
+        bool next = kind == STATISTICS ? show(v,FORGETTING,"Reset these statistics?",lost[shape]) : show(v,STATISTICS,"Statistics",NULL);
+        if (next) {
+            view_layout(v);
+            return true;
+        }
+    }
     closed(v);
-    if (answer > 0) game_begin(v);
+    if (kind == ASKING && answer > 0) game_begin(v);
     return true;
 }

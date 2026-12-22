@@ -72,6 +72,8 @@ def capture():
         next(item for item in reversed(layout["items"]) if item["text"])["box"][0] += 1
     elif mode == "answer":
         next(item for item in layout["items"] if item["name"] == "Open them")["box"][0] += 1
+    elif mode.startswith("move:"):
+        next(item for item in reversed(layout["items"]) if item["name"] == mode[5:])["box"][1] += 1
     elif mode == "title":
         layout["items"][1]["text"] = "wrong"
     elif mode == "ink":
@@ -157,6 +159,13 @@ class Native(unittest.TestCase):
         self.check("practice-hint", "--below-title", target="*", success=True)
         output = self.check("practice-hint", "--below-title", fault="answer", target="*", ready="practice-hint")
         self.assertIn("Failed comparison for practice-hint", output)
+
+    def test_dialogs(self):
+        for state, names in (("statistics", ("41 (64%)", "Reset\u2026")), ("how-to-play", ("Flag", "Close"))):
+            self.check(state, "--below-title", target="*", success=True)
+            for name in names:
+                output = self.check(state, "--below-title", fault="move:" + name, target="*", ready=state)
+                self.assertIn("Failed comparison for " + state, output)
 
     def test_full_scratch(self):
         sys.path.insert(0, str(ROOT))

@@ -11,7 +11,7 @@
 
 #define PX(x) ((x)*IM_ONE)
 
-typedef enum { NO_CONTROL, LEVEL, BACK, HINT, FLAGS, PAUSE, MORE, NEW_GAME, GRID, AGAIN, REVERSE, RESUME, ACCEPT, ALTERNATE, CONTINUE_GAME, CLOSE_HINT, WHY, DO_HINT } Control;
+typedef enum { NO_CONTROL, LEVEL, BACK, HINT, FLAGS, PAUSE, MORE, NEW_GAME, GRID, AGAIN, REVERSE, RESUME, ACCEPT, ALTERNATE, CONTINUE_GAME, CLOSE_HINT, WHY, DO_HINT, FORGET } Control;
 typedef struct {
     const char *name;
     im_fixed x, y, width, height;
@@ -35,6 +35,9 @@ typedef struct {
     int level, practice;
     Shape shape;
 } Setup;
+
+/* What the open dialog is. */
+typedef enum { ASKING, STATISTICS, RULES, FORGETTING } DialogKind;
 
 typedef enum { FITTED, FIT_NOW, FIT_ON_RESTORE } Fit;
 
@@ -96,8 +99,13 @@ typedef struct {
     im_dialog_window dialog_owner;
     im_content_dialog dialog;
     Control dialog_back;
+    DialogKind dialog_kind;
     int dialog_answer;
-    im_event chosen; /* what brought up the question or the reason of a hint */
+    int text_first, text_end; /* the elements between its title and its buttons */
+    im_fixed text_width;
+    char figures[8][24]; /* the numbers of the statistics */
+    bool forgot; /* the statistics were cleared and are not saved yet */
+    im_event chosen; /* what brought up or closed a dialog, or asked for the reason of a hint */
     Setup next;
     Fit fit;
     bool away, bar, bar_keyboard;
@@ -107,6 +115,7 @@ typedef struct {
 } View;
 
 im_rect view_bounds(const Element *e, im_fixed scale, int title);
+im_rect view_snapped(const Element *e, im_fixed scale, int title);
 bool view_draw_symbol(View *v, im_surface *surface, const Element *e, im_rect r);
 Element *view_box(View *v, const char *name, im_fixed x, im_fixed y, im_fixed w, im_fixed h, Colour ink);
 Element *view_text(View *v, const char *name, im_fixed x, im_fixed y, int h, int size, int weight, Colour ink);
@@ -147,11 +156,16 @@ void menu_layout(View *v);
 bool menu_draw(View *v, im_surface s, int title);
 bool menu_event(View *v, const im_event *event);
 bool dialog_ask(View *v, const char *question);
+bool dialog_open(View *v, DialogKind kind);
 void dialog_cancel(View *v);
 void dialog_layout(View *v);
 bool dialog_draw(View *v, im_surface *s, int index, int title);
 bool dialog_event(View *v, const im_event *event);
 void overlay_close(View *v);
+im_fixed reading_layout(View *v, im_fixed x, im_fixed width);
+bool reading_draw(View *v, im_surface *s, int title);
+int view_flow(View *v, const Element *e, im_fixed indent, im_surface *s, int title);
+void clock_text(char *digits, unsigned seconds);
 bool pause_event(View *v, const im_event *event);
 bool view_pause(View *v, bool pause);
 void pause_layout(View *v, const Element *board);

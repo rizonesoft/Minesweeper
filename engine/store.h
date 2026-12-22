@@ -43,6 +43,8 @@ uint32_t win_percent(const Score *score);
 /* New games have no mine positions until game_first. */
 int game_ready(Game *g, Level size, int level, Shape shape, int practice);
 int game_move(Game *g, int index, Move move, uint64_t now);
+/* Clear the scores of one shape. */
+void game_forget(Game *g, Shape shape);
 int game_full(const Game *g);
 int game_undo(Game *g, uint64_t now);
 /* Apply a verified, ordered practice action as one undo group. */

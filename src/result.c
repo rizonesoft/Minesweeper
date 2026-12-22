@@ -1,16 +1,20 @@
 #include "board_view.h"
 #include <impossible/text.h>
 
-/* All clocks are 00:01 through 16:39. Fill the final mm:ss. in place
-   so showing the result never needs a heap allocation. */
+/* All clocks are 00:01 through 16:39. Five digits and colon in place,
+   so showing a time never needs a heap allocation. */
+void clock_text(char *digits, unsigned seconds) {
+    digits[0] = '0'+seconds/600;
+    digits[1] = '0'+seconds/60%10;
+    digits[2] = ':';
+    digits[3] = '0'+seconds%60/10;
+    digits[4] = '0'+seconds%10;
+}
+
 static void timed(char *out, const char *text, unsigned seconds) {
     size_t length = im_length(text);
     memcpy(out,text,length+1);
-    char *digits = out+length-6;
-    digits[0] = '0'+seconds/600;
-    digits[1] = '0'+seconds/60%10;
-    digits[3] = '0'+seconds%60/10;
-    digits[4] = '0'+seconds%10;
+    clock_text(out+length-6,seconds);
 }
 
 void result_show(View *v, unsigned previous, bool record) {
@@ -43,6 +47,40 @@ void result_show(View *v, unsigned previous, bool record) {
     v->hover = NO_CONTROL;
     v->tile_hover = -1;
     view_layout(v);
+}
+
+/* Set a text in lines as wide as its box, 20 apart, the first after `indent`.
+   Draws them when there is a surface. Returns how many there are. */
+int view_flow(View *v, const Element *e, im_fixed indent, im_surface *s, int title) {
+    char line[128];
+    Element part = *e;
+    part.name = line;
+    part.height = PX(19);
+    int lines = 0;
+    const char *p = e->name;
+    do {
+        size_t fit = 0, from = 0;
+        for (;;) {
+            size_t end = from;
+            while (p[end] && p[end] != ' ') end++;
+            if (end >= sizeof line) { v->failed = true; return lines; }
+            memcpy(line,p,end);
+            line[end] = 0;
+            if (indent+view_label(v,&part,NULL,0) > e->width && (fit || indent)) break;
+            fit = end;
+            if (!p[end]) break;
+            from = end+1;
+        }
+        line[fit] = 0;
+        part.inset = e->inset+indent;
+        if (s) view_label(v,&part,s,title);
+        part.y += PX(20);
+        indent = 0;
+        lines++;
+        p += fit;
+        while (*p == ' ') p++;
+    } while (*p);
+    return lines;
 }
 
 /* The bold introduction and the following words share the first line.

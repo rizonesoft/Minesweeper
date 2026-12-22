@@ -37,6 +37,12 @@ static void finish(Score *s, int win, uint32_t seconds) {
     s->seconds += seconds;
 }
 
+void game_forget(Game *g, Shape shape) {
+    for (int i = 0; i < 4; i++) g->scores[shape][i] = (Score){0};
+    if (g->board.shape == shape) g->new_best = false;
+    g->revision++;
+}
+
 static int record(Game *g, const int16_t *indices, int count, Move move, int questions, uint64_t now);
 
 int game_move(Game *g, int index, Move move, uint64_t now) {

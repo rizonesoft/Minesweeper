@@ -183,6 +183,15 @@ im_rect view_bounds(const Element *e, im_fixed scale, int title) {
                      scaled(e->x+e->width,scale),scaled(e->y+e->height-PX(title),scale)};
 }
 
+/* Whole pixels of the device, each edge rounded once. */
+static im_rect snapped(im_rect r) {
+    return (im_rect){PX(whole(r.left)),PX(whole(r.top)),PX(whole(r.right)),PX(whole(r.bottom))};
+}
+
+im_rect view_snapped(const Element *e, im_fixed scale, int title) {
+    return snapped(view_bounds(e,scale,title));
+}
+
 bool view_draw_symbol(View *v, im_surface *surface, const Element *e, im_rect r) {
     im_surface device = *surface;
     device.scale = IM_ONE; /* bounds already converted to device pixels */
@@ -196,11 +205,16 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
     int count = v->menu.open ? v->menu_first : v->count;
     for (int i = 0; i < count; i++) {
         Element *e = &v->items[i];
+        if (v->dialog.owner && i == v->text_first) {
+            if (!reading_draw(v,&s,title)) return false;
+            i = v->text_end-1;
+            continue;
+        }
         if (e->fill == MS_SmokeFillColorDefault || e->fill == MS_dialogtop) {
             if (!dialog_draw(v,&s,i,title)) return false;
             continue;
         }
-        im_rect r = view_bounds(e,scale,title);
+        im_rect r = v->dialog.owner ? view_snapped(e,scale,title) : view_bounds(e,scale,title);
         if (v->pressed == NEW_GAME && (e->control == NEW_GAME || e->icon == IM_ICON_REFRESH)) {
             im_fixed inset = (r.right-r.left)*3/100;
             r = im_inset(r,inset);
@@ -209,7 +223,7 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
         im_radii radii = {a,a,a,a};
         bool primary = view_primary(e->control);
         if (primary || e->control == REVERSE || e->control == ALTERNATE ||
-            e->control == CONTINUE_GAME || e->control == CLOSE_HINT) {
+            e->control == CONTINUE_GAME || e->control == CLOSE_HINT || e->control == FORGET) {
             if (primary && e->state != IM_DISABLED) {
                 if (v->style.palette.theme == IM_CONTRAST) {
                     im_fill_argb(&s,r,radii,v->style.colour[e->fill]);
@@ -234,11 +248,7 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
         else if (e->size) view_label(v,e,&s,title);
         else if (e->icon) {
             /* Snap the edges of the symbol viewport once at the target DPI. */
-            r.left = ((int64_t)r.left+IM_ONE/2)/IM_ONE*IM_ONE;
-            r.top = ((int64_t)r.top+IM_ONE/2)/IM_ONE*IM_ONE;
-            r.right = ((int64_t)r.right+IM_ONE/2)/IM_ONE*IM_ONE;
-            r.bottom = ((int64_t)r.bottom+IM_ONE/2)/IM_ONE*IM_ONE;
-            if (!view_draw_symbol(v,&s,e,r)) return false;
+            if (!view_draw_symbol(v,&s,e,snapped(r))) return false;
         } else if (e->fill == MS_base) {
             im_fill_argb(&s,r,radii,v->style.colour[e->fill]);
             im_stroke_argb(&s,r,radii,scale,v->style.colour[MS_line]);
@@ -454,12 +464,15 @@ static bool dispatch(im_window *window, const im_event *event) {
         v->tile_hover = v->tile_held = -1;
         v->held = v->hover = v->pressed = NO_CONTROL;
         break;
-    case IM_POINTER_DOWN: case IM_TOUCH_DOWN:
+    case IM_POINTER_DOWN: case IM_TOUCH_DOWN: {
         if (v->held) {
             if (event->kind != IM_POINTER_DOWN || v->pointer_kind != IM_POINTER_KIND_MOUSE) return false;
             play_combine(v,event,tile_hit(v,event->x,event->y));
             return true;
         }
+        im_event place = view_unscrolled(v,event);
+        if (second_press(v,&place)) return true;
+        v->chosen = (im_event){0};
         if (event->kind == IM_POINTER_DOWN) {
             /* A second press still belongs to the original control, even
                when the first release exposed a tile under the pointer. */
@@ -473,10 +486,6 @@ static bool dispatch(im_window *window, const im_event *event) {
         v->pointer_id = event->pointer_id;
         v->pointer_kind = event->pointer_kind;
         v->hover = NO_CONTROL;
-        if (hit(v,event->x,event->y) == DO_HINT) {
-            im_event place = view_unscrolled(v,event);
-            if (second_press(v,&place)) return true;
-        }
         v->held = v->pressed = hit(v,event->x,event->y);
         if (v->held == LEVEL || v->held == MORE) v->menu_back = v->focus;
         v->focus = v->held;
@@ -485,6 +494,7 @@ static bool dispatch(im_window *window, const im_event *event) {
         if (v->tile_held >= 0) v->tile_focus = v->tile_held;
         play_down(v,event);
         return true;
+    }
     case IM_POINTER_UP: case IM_TOUCH_UP:
         if (!v->held) return false;
         if (event->kind == IM_POINTER_UP && v->mouse_mask &&

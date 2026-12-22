@@ -277,6 +277,10 @@ static void choose(View *v, int i) {
         game_replace(v,next,next.practice ? "Start with practice mode?" : "Start without practice mode?");
         return;
     }
+    if (v->menu_button == MORE && i < 3) {
+        dialog_open(v,i == 1 ? STATISTICS : RULES);
+        return;
+    }
     if (v->menu_button == MORE || i == CUSTOM) {
         v->entry = v->menu_items[i].label;
         return;

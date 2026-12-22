@@ -17,7 +17,8 @@ static const Scene scenes[] = {
     {"medium",PLAYING,64,0}, {"hexagon-tiles",PLAYING,27,0}, {"paused",PLAYING,42,4},
     {"difficulty-menu",PLAYING,42,4}, {"more-menu",PLAYING,42,4}, {"custom-board",PLAYING,42,4},
     {"statistics",PLAYING,42,4}, {"how-to-play",PLAYING,42,4}, {"settings",PLAYING,42,4},
-    {"end-game",PLAYING,42,4} /* the question, which has no frame in the design */
+    /* The two questions, which have no frame in the design. */
+    {"end-game",PLAYING,42,4}, {"reset-statistics",PLAYING,42,4}
 };
 
 static void number(im_text *s, int n) { im_add_number(s,n,1); }
@@ -98,15 +99,7 @@ static void board_layout(im_text *s, const View *v, im_rect board) {
     }
 }
 
-/* Scene names and text come only from the fixed in-program vocabulary. */
-static void layout(im_text *s, const View *v, const Scene *scene) {
-    im_add(s,"{\""); im_add(s,scene->name); im_add(s,"\":{\"size\":[");
-    number(s,v->width); im_add(s,","); number(s,v->height); im_add(s,"],\"items\":[");
-    im_add(s,"{\"name\":\"win");
-    properties(s,&v->style,(im_rect){0,0,PX(v->width),PX(v->height)},0,MS_TextFillColorPrimary,MS_surfaceTop);
-    im_add(s,"},{\"name\":\"Minesweeper");
-    properties(s,&v->style,v->title_box,0,MS_TextFillColorPrimary,MS_COUNT);
-    im_add(s,",\"text\":\"Minesweeper\",\"type\":[12,400]}");
+static void elements(im_text *s, const View *v) {
     for (int i = 0; i < v->count; i++) {
         const Element *e = &v->items[i];
         im_add(s,",");
@@ -120,6 +113,27 @@ static void layout(im_text *s, const View *v, const Scene *scene) {
         im_add(s,"}");
         if (e->fill == MS_base) board_layout(s,v,r);
     }
+}
+
+/* Scene names and text come only from the fixed in-program vocabulary. */
+static void layout(im_text *s, View *v, const Scene *scene) {
+    im_add(s,"{\""); im_add(s,scene->name); im_add(s,"\":{\"size\":[");
+    number(s,v->width); im_add(s,","); number(s,v->height); im_add(s,"],\"items\":[");
+    im_add(s,"{\"name\":\"win");
+    properties(s,&v->style,(im_rect){0,0,PX(v->width),PX(v->height)},0,MS_TextFillColorPrimary,MS_surfaceTop);
+    im_add(s,"},{\"name\":\"Minesweeper");
+    properties(s,&v->style,v->title_box,0,MS_TextFillColorPrimary,MS_COUNT);
+    im_add(s,",\"text\":\"Minesweeper\",\"type\":[12,400]}");
+    if (v->dialog.owner) {
+        /* The page behind a dialog is a layout of its own. */
+        im_dialog_window *owner = v->dialog.owner;
+        v->dialog.owner = NULL;
+        view_layout(v);
+        elements(s,v);
+        v->dialog.owner = owner;
+        view_layout(v);
+    }
+    elements(s,v);
     im_add(s,"]}}");
 }
 
@@ -198,6 +212,21 @@ static bool capture(const Scene *scene, const char *theme, const char *folder) {
     }
     if (im_equal(name,"difficulty-menu") && !menu_open(&v,LEVEL)) return false;
     if (im_equal(name,"more-menu") && !menu_open(&v,MORE)) return false;
+    if (im_equal(name,"statistics") || im_equal(name,"reset-statistics")) {
+        Score *scores = v.game.scores[SQUARE];
+        scores[EASY] = (Score){40,30,3,9,38,30*57};
+        scores[MEDIUM] = (Score){20,11,0,4,171,11*200};
+        scores[HARD] = (Score){4,0,0,0,0,0};
+        scores[ALL_LEVELS] = (Score){64,41,3,9,38,30*57+11*200};
+        if (!dialog_open(&v,STATISTICS)) return false;
+        if (im_equal(name,"reset-statistics")) {
+            const im_event keys[] = {{.kind=IM_KEY_DOWN,.key=9}, {.kind=IM_KEY_DOWN,.key=13}};
+            for (int i = 0; i < 2; i++) dialog_event(&v,&keys[i]);
+            v.keyboard = false;
+            if (v.dialog_kind != FORGETTING) return false;
+        }
+    }
+    if (im_equal(name,"how-to-play") && !dialog_open(&v,RULES)) return false;
     if (im_equal(name,"practice-hint")) {
         hint_ask(&v);
         hint_act(&v,WHY);

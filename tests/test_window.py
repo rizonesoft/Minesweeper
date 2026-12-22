@@ -76,6 +76,9 @@ class Window(unittest.TestCase):
     def test_hints(self):
         self.native("hint-tests.exe", 300)
 
+    def test_reading(self):
+        self.native("reading-tests.exe", 600)
+
     def test_play(self):
         self.native("play-tests.exe", 120)
 
@@ -90,7 +93,8 @@ class Window(unittest.TestCase):
         exe = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve() / "window-capture.exe"
         for args in (["Ready", "Playing", "Medium", "Hexagon tiles"],
                      ["Lost", "Cleared", "Paused"],
-                     ["Difficulty menu", "More menu", "Practice hint", "--below-title"]):
+                     ["Difficulty menu", "More menu", "Practice hint", "--below-title"],
+                     ["Statistics", "How to play", "--below-title"]):
             subprocess.run([sys.executable, ROOT / "tools/check_native.py", "--program", exe, *args], check=True)
 
     def test_launch_and_capture(self):
@@ -330,6 +334,7 @@ class Window(unittest.TestCase):
             second.choose(4)
             self.assertEqual(saved(), (0, 0, 10, 10, 0))
         self.practise(launch, measure, target, user)
+        self.read(launch, target)
 
     def practise(self, launch, measure, target, user):
         """Practice on the narrowest board: its width, its message and what a relaunch keeps."""
@@ -412,6 +417,60 @@ class Window(unittest.TestCase):
         with launch() as game:
             game.paint()
             measure(game, (400, tall))
+
+    def read(self, launch, target):
+        """Statistics and How to play by keys, and what a reset leaves in the file."""
+        import struct
+        import zlib
+
+        with launch() as game:
+            game.choose(0)
+            if target.read_bytes()[12]:
+                game.key(13)  # Start, where a game was in play
+        score = struct.pack("<5IQ", 5, 3, 2, 2, 71, 300)
+        shape = (score + bytes(56) + score)
+        data = bytearray(target.read_bytes())
+        self.assertEqual(data[5:7], bytes((0, 0)))
+        data[26:250] = shape*2
+        struct.pack_into("<I", data, len(data) - 4, zlib.crc32(data[:-4]))
+        target.write_bytes(data)
+
+        def scores():
+            return target.read_bytes()[26:250]
+
+        with launch(crash=True) as game:
+            self.assertEqual(scores(), shape*2)
+            game.key(39)
+            game.key(13)
+            self.assertEqual(target.read_bytes()[12], 1)
+            playing = target.read_bytes()
+            for entry in (2, 1):
+                game.choose(entry, more=True)
+                game.key(33)
+                game.key(34)
+                game.key(13)  # Close has the focus
+                game.key(27)  # and the first row had it before
+                self.assertEqual(target.read_bytes(), playing)
+            game.choose(1, more=True)
+            game.key(9)
+            game.key(13)  # Reset…
+            game.paint()
+            game.key(13)  # Cancel has the focus
+            self.assertEqual(target.read_bytes(), playing)
+            game.key(9)
+            game.key(13)
+            game.key(9)
+            game.key(13)  # Reset
+            game.paint()
+            self.assertEqual(scores(), bytes(112) + shape)
+            self.assertEqual(target.read_bytes()[252:-4], playing[252:-4])
+        with launch() as game:
+            self.assertEqual(scores(), bytes(112) + shape)
+            game.choose(1, more=True)
+            game.key(9)  # Reset… is off, so the focus stays on Close
+            game.key(13)
+            game.key(27)
+        self.assertEqual(scores(), bytes(112) + shape)
 
     def exercise(self, build, folder):
         import ctypes as ct

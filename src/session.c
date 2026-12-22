@@ -203,7 +203,10 @@ static bool event(im_window *w, const im_event *input) {
     }
     Board *board = &v->game.board;
     if (before != v->game.revision || paused != board->paused) {
-        save(s,false);
+        /* A reset is a request of its own, so its failure is told. */
+        bool forgot = v->forgot;
+        v->forgot = false;
+        save(s,forgot);
         if (paused && board->state == PLAYING && !board->paused)
             board->resumed = (uint64_t)v->clock_ns()/1000000;
     }

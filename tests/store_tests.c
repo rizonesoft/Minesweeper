@@ -128,8 +128,44 @@ static int histories(void) {
     return 0;
 }
 
+static int alike(const void *a, const void *b, unsigned n) {
+    const uint8_t *x = a, *y = b;
+    while (n && *x == *y) x++, y++, n--;
+    return !n;
+}
+
+/* A reset takes the scores of one shape and nothing else. */
+static int forgotten(void) {
+    static Game before;
+    for (int shape = 0; shape < 2; shape++) for (int level = 0; level <= CUSTOM; level++) for (int state = READY; state <= LOST; state++) {
+        for (int s = 0; s < 2; s++) for (int k = 0; k < 4; k++) game.scores[s][k] = (Score){0};
+        game.settings = (Settings){2,1,1,0,1};
+        CHECK(start(level,shape,0));
+        if (state != READY) CHECK(game_move(&game,game.board.left,OPEN,100));
+        if (state == LOST) CHECK(game_move(&game,0,OPEN,5100));
+        for (int i = game.board.left; state == CLEARED && i < game.board.count; i++) if (!game.cells[i].open) game_move(&game,i,OPEN,5100);
+        CHECK(game.board.state == (State)state && game.new_best == (state == CLEARED && level != CUSTOM));
+        for (int s = 0; s < 2; s++) if (s != shape || state < CLEARED)
+            game.scores[s][HARD] = game.scores[s][ALL_LEVELS] = (Score){5,3,2,2,71,300};
+        uint8_t *to = (uint8_t *)&before;
+        const uint8_t *from = (const uint8_t *)&game;
+        for (unsigned i = 0; i < sizeof game; i++) to[i] = from[i];
+        game_forget(&game,(Shape)shape);
+        CHECK(game.revision == before.revision+1);
+        before.revision++;
+        before.new_best = false;
+        for (int k = 0; k < 4; k++) before.scores[shape][k] = (Score){0};
+        CHECK(alike(&before,&game,sizeof game));
+        int n = game_encode(&game,6000,bytes,sizeof bytes);
+        CHECK(n && game_decode(&loaded,bytes,n) == SAVE_OK && !loaded.new_best && loaded.board.state == game.board.state);
+        CHECK(alike(loaded.scores,game.scores,sizeof game.scores));
+    }
+    return 0;
+}
+
 int store_tests(void) {
     int result = scores();
+    if (!result) result = forgotten();
     if (result) return result;
     CHECK(start(CUSTOM,0,1));
     game.settings = (Settings){2,1,1,0,1};
