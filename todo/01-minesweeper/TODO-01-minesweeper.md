@@ -51,7 +51,7 @@ title: "TODO-01 -- Minesweeper"
 | 17 | §17 | Custom board | §15, §4 | [ ] |
 | 18 | §18 | Practice in the window | §5, §15, §14 | [x] |
 | 19 | §19 | Statistics and help | §6, §15 | [x] |
-| 20 | §20 | Settings | §6, §15, §8 | [ ] |
+| 20 | §20 | Settings | §6, §15, §8 | [x] |
 | 21 | §21 | The game that waits | §6, §14 | [x] |
 | 22 | §22 | Sounds | §20 | [ ] |
 | 23 | §23 | Motion | §11, §12, §20 | [ ] |
@@ -893,9 +893,12 @@ Each setting acts at once and is kept.
 - [x] Replace the placeholder for Settings in `tests/menu_tests.c`. Done when: the entry opens the dialog by mouse, touch, pen and keys there, and Custom is checked as before. Cheaper substitute: dropping the entry from the test.
 - [x] Walk the built program in `tests/test_window.py`. Done when: all five are changed by keys, read from the file, and, after the program was ended without a close and started again, seen again: the window has the chosen theme's colours and no clock before the first key, and the reopened dialog turns each back with one key press; a running game's board and history are the same bytes. Cheaper substitute: the fakes alone.
 - [x] Register `src/settings.c`, a test program `settings-tests` in `CMakeLists.txt` and `tests/test_window.py`, and the state Settings in the frames that `test_square_frames` compares. Done when: the suite runs them and `tests/test_check_native.py` fails when a switch or a card is moved by a pixel. Cheaper substitute: a check by hand.
-- [ ] Commit: `window: settings`
+- [x] Commit: `window: settings`
 
 **Test checkpoint:** `python3 -m unittest tests.test_window tests.test_check_native` passes with `settings-tests.exe`, `menu-tests.exe`, `reading-tests.exe` and the native walk of Settings, and `python3 tools/check_native.py "Settings" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
+
+> **Verified:** 2026-12-22 | §20 | 167d0f26a8b7f02fc96427884ebf6d4ba90758c1
+> **Review:** `docs/reviews/d01-t01-s20.json`
 
 ## 21. The game that waits
 
