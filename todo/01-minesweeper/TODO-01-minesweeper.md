@@ -843,7 +843,23 @@ Two dialogs to read.
 
 ## 20. Settings
 
+> **Started:** 2026-12-22T10:47Z
+
 Each setting acts at once and is kept.
+
+**Corrected 2026-12-22:** The section named the five settings and left open how the list of themes behaves inside the dialog, what turning a setting changes in a game that runs, when it is saved and how a failure is told, and what a low window shows. The SDK's dialog and menus are there since `37bea67`, so no pin has to move. The knob of a switch that is on is white in the light theme (`design/minesweeper.html`, `.light .sw`, and the frame `settings-light.png`); `MS_toggleKnob` in `src/colours.c` and its row in `tests/test_appearance.py` have the dark one for both.
+
+**Opening and closing:** The entry Settings of the menu More opens the dialog, by pointer and by keys, as §19 opens its two. Board, title row and keys behind it are dead, the clock of a running game runs on and a paused game stays paused. Close, Enter on Close and Escape lead back to the focus of before. A save notice, minimising and a locked session take the dialog and an open list of themes away; what was turned stays turned. Close has the focus at the start. Tab goes from Close to the theme, the four switches in their order and back to Close; Shift+Tab the other way. Close is not orange.
+
+**Theme:** The button shows the choice: "Use system setting", "Light" or "Dark". Click, tap, Enter, Space or Alt+Down opens a list of the three with a check mark at the choice: the menu of §15 with its keys, 4 below the button, except that Left and Right do nothing in it. Escape or a press beside it closes the list and nothing else; the focus is on the button again. A choice closes the list and colours the whole window, title bar and dialog included, in the next frame, Windows' own frame and caption buttons through `im_window_set_theme_mode`. A contrast theme of Windows wins over the choice, which is kept and seen once contrast is off. "Use system setting" follows a change of Windows at once.
+
+**Switches:** Question marks, Show the timer, Sounds and Animations. A click or tap that is pressed and released on the switch turns it, as do Space and Enter; a touch has at least 44 by 44 around it. A held key, a cancelled contact, a lost focus and a release elsewhere turn nothing. The second press of a double click turns it back, as it does in Windows. Hover, press and focus are seen.
+
+**What each does:** With Question marks off, right click goes flag and empty; question marks on the board stay and the next mark of such a square is a flag; the history is untouched. With Show the timer off, the clock's symbol and digits are gone in the game and in pause, for a relaunch too; it counts on, and the message of a cleared game and the statistics still name times. Sounds and Animations are kept for §22 and §23 and change nothing yet.
+
+**Kept:** Every turn and every choice of another theme saves at once as an explicit request; choosing the theme that is chosen saves nothing. Board, clock, history, statistics and the focus in the dialog are untouched. When a save fails, the save notice stands there instead of the dialog, the setting stays as it was turned, and the notice's retry writes it.
+
+**A window lower or narrower than the dialog:** As in §19: title and Close stay, the cards scroll by wheel, finger, page keys and arrows. A control that Tab brings the focus to is scrolled whole into view. The words of a card wrap beside its control, and the card grows by them. A finger that turned the page has turned no switch. The list of themes stays inside the window.
 
 **Phase:** 2
 **Needs:** display-session, settings
@@ -852,21 +868,34 @@ Each setting acts at once and is kept.
 **Job:** make it one's own.
 **Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
 **Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
-**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program or copy holds the files, the disk is full or the program ends at any moment.
+
+**Not here:** Sounds are §22, motion §23, reading the dialog aloud §25, larger text of Windows §26.
 
 **Build order:**
 
-1. Write `src/settings.c`. Done when: the state passes.
-2. Turn each one both ways. Done when: each is read back.
+1. Give the View the settings' effects: theme, timer, explicit save. Done when: each is read from the game in play.
+2. Write `src/settings.c`: cards, switches and the button of the list, with their scene. Done when: the state passes.
+3. The list of themes above the dialog, keys, interruptions and low windows. Done when: the matrix and the native walk pass.
 
-- [ ] Build with an SDK that has switches, menus and the content dialog, by moving `sdk.json` to a green commit in a commit of its own when the pinned one lacks it. Done when: `python3 tools/sdk_ready.py --pinned settings` exits 0 and the build passes. Cheaper substitute: an unpinned copy.
-- [ ] Show theme, question marks, timer, sounds and animations in `src/settings.c`. Done when: the state Settings passes. Cheaper substitute: a menu of ticks.
-- [ ] Apply each at once. Done when: the next frame shows theme, marks and timer; sounds and animations are kept for the sections that make them. Cheaper substitute: a restart.
-- [ ] Change the theme in a running game. Done when: board, clock and focus are unchanged. Cheaper substitute: a new game.
-- [ ] Keep all five. Done when: each is read back after a restart. Cheaper substitute: some.
+- [x] Build with an SDK that has switches, menus and the content dialog. Shipped by §15 in `08224f9`. Done when: `python3 tools/sdk_ready.py --pinned settings` exits 0 and the build passes. Cheaper substitute: an unpinned copy.
+- [ ] Colour the window by the chosen theme in `view_paint` of `src/window.c`. Done when: a test paints the window for the three choices under a dark, a light and a contrast Windows and finds each time the colours of the theme that wins, title bar included, the window's theme mode set to the same choice, and the change of Windows followed only under "Use system setting". Cheaper substitute: the page without its title bar.
+- [ ] Leave the clock out in `view_counters` of `src/counters.c` while the timer is off. Done when: a test finds no clock element in Ready, Playing, paused, Cleared and Game over, the same seconds counted as in a twin, the time in the message of a win and in the statistics, and the clock back at its place after turning it on. Cheaper substitute: a colour that hides it.
+- [ ] Show the five cards in `src/settings.c` as "Settings" of `design/layout.json` has them. Done when: the test checkpoint exits 0. Cheaper substitute: a menu of ticks.
+- [ ] Correct `MS_toggleKnob` in `src/colours.c` to white in light, with its row in `tests/test_appearance.py`. Done when: that test, which names the colours of the page, and the light frame of Settings pass. Cheaper substitute: a colour in the drawing code.
+- [ ] Draw switches on and off, at rest, hovered, pressed and with the focus. Done when: a test reads track, knob and ring from the pixels in light, dark and a contrast theme at 100, 150 and 300 percent, and on and off differ by the knob's place and not by colour alone. Cheaper substitute: the two states of the frame.
+- [ ] Turn the four switches as "Switches" above says. Done when: a test turns each both ways by click, tap, pen, Space and Enter and reads it from the game, and a held key, a cancelled contact, a lost focus, a release elsewhere and a drag of the text turn nothing. Cheaper substitute: one device.
+- [ ] Open the list of themes above the dialog in `src/menus.c`. Done when: a test opens it by click, tap, pen, Enter, Space and Alt+Down, chooses each of the three by pointer and by arrows, finds the check mark at the choice, and finds the dialog open with the focus on the button after a choice, after Escape and after a press beside it, which turns nothing. Cheaper substitute: a button that goes through the three.
+- [ ] Open and close the dialog as "Opening and closing" above says. Done when: a test does it by pointer, touch, pen and keys from Ready, Playing, paused, Cleared and Game over, goes round by Tab and Shift+Tab, finds the encoded game of a twin but for the settings, and finds dialog and list gone after minimising, a lock and a save notice, both kept after a change of Windows' theme, and after a change of scale or a lost focus the dialog kept and the list closed, as the menus of §15 are. Cheaper substitute: Close only.
+- [ ] Change what question marks do in a running game. Done when: a test marks a covered square through its whole circle with them on and off, turns them off with a question mark on the board and finds it there and a flag after the next mark, and Undo in practice brings each step back, also after a restart. Cheaper substitute: a new game.
+- [ ] Keep all five in `src/session.c`. Done when: a test finds each value in the file after each turn, one save for one turn and none for the same theme, the same after a restart, and when the save fails, also after "Play on" of an earlier failure, the notice, the value as it was turned, and the file right after the retry. Cheaper substitute: saving at the end.
+- [ ] Scroll the cards in a low window. Done when: a test at 360 by 182 brings every card whole into view by wheel, finger, page keys and arrows, finds the control with the focus whole in view after every Tab, a drag that starts on a switch turn nothing, the offset inside its limits after a change of size and scale, and compares the scrolled pixels with those of a tall window. Cheaper substitute: cutting it off.
+- [ ] Replace the placeholder for Settings in `tests/menu_tests.c`. Done when: the entry opens the dialog by mouse, touch, pen and keys there, and Custom is checked as before. Cheaper substitute: dropping the entry from the test.
+- [ ] Walk the built program in `tests/test_window.py`. Done when: all five are changed by keys, read from the file, and read again after the program was ended without a close and started again; a running game's board and history are the same bytes. Cheaper substitute: the fakes alone.
+- [ ] Register `src/settings.c`, a test program `settings-tests` in `CMakeLists.txt` and `tests/test_window.py`, and the state Settings in the frames that `test_square_frames` compares. Done when: the suite runs them and `tests/test_check_native.py` fails when a switch or a card is moved by a pixel. Cheaper substitute: a check by hand.
 - [ ] Commit: `window: settings`
 
-**Test checkpoint:** `python3 tools/check_native.py "Settings" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
+**Test checkpoint:** `python3 -m unittest tests.test_window tests.test_check_native` passes with `settings-tests.exe`, `menu-tests.exe`, `reading-tests.exe` and the native walk of Settings, and `python3 tools/check_native.py "Settings" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
 
 ## 21. The game that waits
 

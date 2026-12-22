@@ -29,7 +29,7 @@ Sections: 6 | Checklist items: 38
 
 ### Phase 2: Window
 
-Sections: 19 | Checklist items: 146
+Sections: 19 | Checklist items: 156
 
 | Status | Reference   | Deliverable                                 | Needs                           | Items |
 | ------ | ----------- | ------------------------------------------- | ------------------------------- | ----- |
@@ -45,7 +45,7 @@ Sections: 19 | Checklist items: 146
 | [ ]    | D01 T01 §17 | Custom board                                | display-session, dialog, number | 7     |
 | [x]    | D01 T01 §18 | Practice in the window                      | display-session                 | 19    |
 | [x]    | D01 T01 §19 | Statistics and help                         | display-session, dialog         | 16    |
-| [ ]    | D01 T01 §20 | Settings                                    | display-session, settings       | 6     |
+| [ ]    | D01 T01 §20 | Settings                                    | display-session, settings       | 16    |
 | [x]    | D01 T01 §21 | The game that waits                         | display-session, placement      | 7     |
 | [ ]    | D01 T01 §22 | Sounds                                      | display-session, sound          | 6     |
 | [ ]    | D01 T01 §23 | Motion                                      | display-session                 | 5     |
@@ -71,4 +71,4 @@ Sections: 1 | Checklist items: 3
 
 Progress: 19/28 verified sections, 2 ready to run now.
 
-Checklist: 145/200 items completed (includes Commit items).
+Checklist: 146/210 items completed (includes Commit items).
