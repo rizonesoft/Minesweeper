@@ -54,7 +54,7 @@ title: "TODO-01 -- Minesweeper"
 | 20 | §20 | Settings | §6, §15, §8 | [x] |
 | 21 | §21 | The game that waits | §6, §14 | [x] |
 | 22 | §22 | Sounds | §20 | [ ] |
-| 23 | §23 | Motion | §11, §12, §20 | [ ] |
+| 23 | §23 | Motion | §11, §12, §20 | [x] |
 | 24 | §24 | Large boards, zoom and maximise | §12, §17, §21 | [ ] |
 | 25 | §25 | Screen reader | §13, §15, §18, §20, §19, §17, §16 | [ ] |
 | 26 | §26 | Every scale, contrast and size | §23, §24, §18, §20, §19, §16, §10 | [ ] |
@@ -1025,9 +1025,12 @@ The wave of opening squares, and nothing that makes one wait.
 - [x] Follow the setting and Windows' own in `view_paint` of `src/window.c`. Done when: a test with each off, and with each turned off in the middle, finds no frame between two states, and with both on a frame asked for 16 ms ahead until the end; and a clock, a long press, a menu's edge and a resize that are due keep their time with a motion, without one and after one was ended. Cheaper substitute: the setting only.
 - [x] Keep time by the clock. Done when: a test finds two frames at one time equal, no step while the clock stands, the right share of each fade after frames that were left out and after frames of 100 ms, and the last frame with no motion left after a jump by a minute. Cheaper substitute: counting frames.
 - [x] Register `src/motion.c` and a test program `motion-tests` in `CMakeLists.txt` and `tests/test_window.py`, and see a wave in a real window. Done when: the suite runs the program's parts; `tests/window_tests.c`, with the frames and the clock of Windows, loses a game with Animations on and finds at least two different frames between the first and the last, then with Animations off finds the last at once, both the same at rest; and the native walk finds the same board at rest with the setting on and off. Cheaper substitute: the fakes alone.
-- [ ] Commit: `window: motion`
+- [x] Commit: `window: motion`
 
 **Test checkpoint:** `python3 -m unittest tests.test_window` passes with `motion-tests.exe` and the native walk, `python3 tools/check_native.py --below-title "Playing" "Lost" "Cleared" "Hexagon tiles"` exits 0, and each part of `motion-tests` fails on a planted fault of what it checks.
+
+> **Verified:** 2026-12-22 | §23 | 3eefee968d044c8ea3867ae265a889dae5bfe42c
+> **Review:** `docs/reviews/d01-t01-s23.json`
 
 ## 24. Large boards, zoom and maximise
 
