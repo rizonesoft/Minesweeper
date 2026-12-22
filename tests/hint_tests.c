@@ -172,8 +172,10 @@ static int rules(void) {
     uint32_t random = 11;
     for (int shape = 0; shape < 2; shape++) {
         seen[shape] = clues[shape] = 0;
-        for (int i = 0; i < 600; i++) {
-            Level size = board_custom(8,8,5+i%10);
+        for (int i = 0; i < 600+shape; i++) {
+            Level size = board_custom(8,8,i < 600 ? 5+i%10 : 14);
+            /* On hexagons several flags by all arrangements are rare: a board that has them. */
+            if (i == 600) random = 850327237;
             memset(map,0,sizeof map);
             for (int n = 0; n < size.mines;) {
                 random = random*1664525u+1013904223u;
@@ -199,9 +201,9 @@ static int rules(void) {
                 touch_tile(MOUSE,tile);
             }
         }
-        /* Each rule opened and flagged, one square and several, but for the
-           rarest, several flags by all arrangements; none, one and several numbers. */
-        CASE((seen[shape] & 0x7ff) == 0x7ff && clues[shape] == 7,shape,(int)seen[shape],(int)clues[shape],0);
+        /* Each of the three rules opened and flagged one square and several;
+           none, one and several numbers were marked. */
+        CASE(seen[shape] == 0xfff && clues[shape] == 7,shape,(int)seen[shape],(int)clues[shape],0);
     }
     return 0;
 }
@@ -1071,8 +1073,9 @@ static int switched(void) {
     for (int s = 0; s < SITUATIONS; s++) for (int on = 0; on < 2; on++) for (int way = 0; way < 2; way++) for (int custom = 0; custom < 2; custom++) {
         Level size = custom ? board_custom(8,9,10) : board_level(EASY);
         CHECK(!deal(size,custom ? CUSTOM : EASY,(Shape)way,!on,s));
-        if (!on && s == AT_PLAYING) ask(MOUSE);
-        CHECK(!show(way ? KEYS : MOUSE,MORE) && checked(0) == !on);
+        int device = way ? KEYS : MOUSE; /* and nothing else from here to the new game */
+        if (!on && s == AT_PLAYING) ask(device);
+        CHECK(!show(device,MORE) && checked(0) == !on);
         press(ESCAPE);
         if (way) press(ESCAPE);
         Settings settings = g->settings;
@@ -1081,7 +1084,7 @@ static int switched(void) {
         bool asks = s == AT_PLAYING || s == AT_PAUSED;
         CHECK(!!control(BACK) == !on && !!control(HINT) == !on);
         if (asks) {
-            CHECK(!follow() && !pick(way ? KEYS : MOUSE,MORE,0) && v->dialog.owner);
+            CHECK(!follow() && !pick(device,MORE,0) && v->dialog.owner);
             CHECK(named(on ? "Start with practice mode?" : "Start without practice mode?"));
             ms += 4000;
             CHECK(!draw() && !same());
@@ -1090,8 +1093,11 @@ static int switched(void) {
             CHECK(!v->dialog.owner && !same() && g->practice == !on && !writes);
         }
         uint64_t revision = g->revision;
-        CHECK(!pick(way ? KEYS : MOUSE,MORE,0));
-        if (asks) push(MOUSE,ACCEPT);
+        CHECK(!pick(device,MORE,0));
+        if (asks) {
+            CHECK(v->dialog.owner && v->keyboard == (way == 1) && (!way || v->focus == ACCEPT));
+            go(device,ACCEPT);
+        }
         CASE(g->practice == on && !v->dialog.owner && g->board.state == READY && !g->board.paused,s,on,way,custom);
         CHECK(g->level == (custom ? CUSTOM : EASY) && g->board.shape == (Shape)way && silent());
         CHECK(g->board.width == size.width && g->board.count == size.width*size.height && g->board.left == size.mines);
@@ -1101,7 +1107,7 @@ static int switched(void) {
         CHECK(window.min_width == (on ? 400 : 360) && (!custom || v->width == (on ? 400 : way ? 367 : 360)));
         CHECK(!!control(BACK) == on && !!control(HINT) == on && !draw() && im_equal(v->seconds,"000"));
         CHECK(named(on ? "Practice: hints and undo, not counted" : "No guessing needed"));
-        CHECK(!show(MOUSE,MORE) && checked(0) == on);
+        CHECK(!show(device,MORE) && checked(0) == on);
         press(ESCAPE);
         CHECK(!again(false) && g->practice == on && g->board.state == READY && !g->entries && window.min_width == (on ? 400 : 360));
     }
