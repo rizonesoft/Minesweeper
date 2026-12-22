@@ -280,17 +280,18 @@ static int waves(void) {
                 opened[targets > 1]++;
             }
         }
-        if (g->board.state == CLEARED && more--) {
-            board--; /* solved before all kinds of hints were seen */
+        int mine = 0;
+        while (mine < all && (!g->cells[mine].mine || g->cells[mine].mark == FLAG)) mine++;
+        if ((g->board.state == CLEARED || mine == all) && more-- > 0) {
+            board--; /* solved, or no mine left to hit, before all kinds of hints were seen */
             continue;
         }
+        CHECK(mine < all);
         CASE(opened[0] && opened[1] && marked,shape,opened[0]*10+opened[1],marked,v->hint.stage*100+g->board.state);
         /* A mine is hit with a hint on the board: the wave is that of the mine. */
         ms += 1000;
         press('H');
         CHECK(v->hint_open);
-        int mine = 0;
-        while (!g->cells[mine].mine || g->cells[mine].mark == FLAG) mine++;
         CHECK(!paint());
         remember();
         play(MOUSE,mine);
