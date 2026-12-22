@@ -34,7 +34,9 @@
     "mouse-buttons",
     "key-repeat",
     "pause-events",
-    "placement"
+    "placement",
+    "limits",
+    "site-kit"
   ],
   "probes": {
     "windows-host": [
@@ -126,6 +128,11 @@
       "python3",
       "tools/sdk_ready.py",
       "placement"
+    ],
+    "limits": [
+      "python3",
+      "tools/sdk_ready.py",
+      "limits"
     ]
   }
 }

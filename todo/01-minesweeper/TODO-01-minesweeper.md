@@ -58,10 +58,15 @@ title: "TODO-01 -- Minesweeper"
 | 24 | §24 | Large boards, zoom and maximise | §12, §17, §21 | [ ] |
 | 25 | §25 | Screen reader | §13, §15, §18, §20, §19, §17, §16 | [ ] |
 | 26 | §26 | Every scale, contrast and size | §23, §24, §18, §20, §19, §16, §10 | [ ] |
-| 27 | §27 | Endurance, notices and the archive | §25, §26, §22, §30 | [ ] |
+| 27 | §27 | Endurance, notices and the archive | §25, §26, §22, §30, §31 | [ ] |
 | 28 | §28 | The operator's look | §27 | [ ] |
 | 29 | §29 | Redraw only what changed | §23 | [ ] |
-| 30 | §30 | Speed and resource limits | §29 | [ ] |
+| 30 | §30 | Speed and resource limits | §29, §33 | [ ] |
+| 31 | §31 | README, banner and pictures | §32, §33 | [ ] |
+| 32 | §32 | User guide | §19, §20, §21 | [ ] |
+| 33 | §33 | Build and tests on GitHub | §9 | [ ] |
+| 34 | §34 | Website | §31 | [ ] |
+| 35 | §35 | Drift checks and repair | §31, §33 | [ ] |
 
 ## 1. Board and rules
 > **Started:** 2026-12-17T02:51:41Z
@@ -1123,7 +1128,7 @@ The frames are proved at 96 DPI, some of them without the title bar. This proves
 
 ## 27. Endurance, notices and the archive
 
-What a person downloads, proved over time.
+What a person downloads, proved over time. The README and its pictures are §31's since 2026-12-22.
 
 **Phase:** 3
 **Needs:** display-session
@@ -1139,7 +1144,6 @@ What a person downloads, proved over time.
 - [ ] Start it in under 300 ms and use under 40 MB, measured by `tools/measure.py`. Done when: both are in `docs/performance.md` with commit and machine. Cheaper substitute: a guess.
 - [ ] Pack program, licence and the notices of Selenium UI and Impossible Symbols in `tools/package.py`. Done when: two runs give the same bytes, and leaving out a notice fails. Cheaper substitute: a link.
 - [ ] Install, run and remove it on a clean Windows. Done when: nothing is left but what the person made. Cheaper substitute: the developer's machine.
-- [ ] Tell what Minesweeper does in `README.md` with pictures made by the program. Done when: each picture equals its state and no feature is named that is not there. Cheaper substitute: pictures of the page.
 - [ ] Set the version in `app.json` and write `CHANGELOG.md`. Done when: the program's own version equals it. Cheaper substitute: 0.0.0.
 - [ ] Commit: `release: endurance, notices and archive`
 
@@ -1223,7 +1227,7 @@ A hover costs as much as the whole window, because `view_draw` draws everything 
 
 Operator, 2026-12-22: "Speed tests and low resource usage tests should be build into all Impossible repos." It follows a Calculator whose keys lit up late, while every test was green.
 
-Impossible SDK owns the check, its program builder runs it, and it reads the limits from `app.json`. This section sets the limits of this program and keeps them in every build. §29 makes the program fast enough and has its own measurement until then; the SDK's takes its place here. If the pinned SDK has no such check yet, move the pin; if no SDK commit has it, ask `impossible/apps` and go on with the next row.
+Impossible SDK owns the check (its D01 T01 §25), its program builder runs it, and it reads the limits from `app.json`. This section sets the limits of this program and keeps them in every build. §29 makes the program fast enough and has its own measurement until then; the SDK's takes its place here. If the pinned SDK has no such check yet, move the pin; if no SDK commit has it, ask `impossible/apps` and go on with the next row.
 
 | Limit | At most |
 | --- | --- |
@@ -1236,7 +1240,7 @@ Impossible SDK owns the check, its program builder runs it, and it reads the lim
 | Size of `Minesweeper.exe` | as measured plus a tenth |
 
 **Phase:** 2
-**Needs:** windows-host, display-session
+**Needs:** windows-host, display-session, limits
 **Surface:** no
 **Threat model:** Windows 11 on x64 through the pinned SDK, measured on a private desktop and on GitHub's machines; the computer is busy with other builds, so counts of work decide where a time would blur; input comes from the check alone; no file outside the check's own temporary folder is touched.
 
@@ -1255,6 +1259,126 @@ Impossible SDK owns the check, its program builder runs it, and it reads the lim
 - [ ] Commit: `tests: limits on speed and resources`
 
 **Test checkpoint:** `python3 ../SDK/tools/app_build.py .` runs the check and exits 0, and exits 1 with each planted fault.
+
+## 31. README, banner and pictures
+
+Operator, 2026-12-22 20:53: "For Sudoku, Minesweeper, Calculator, and Screensavers, give their repos the premium treatment like SDK, Fonts, Brand, and OS. Update the README, add branding, add badges, add screenshots, complete the docs, etc." and "For all of this, implement drift detection and automatic repair."
+
+The README of today says that the board is still in development, which has not been true since §11. It gets the form of `../SDK/README.md`: banner for light and dark, badges, links to Impossible OS, SDK, Fonts, Brand and the programs that are public, status, pictures, what works today, build, docs and licence. It says in its first lines that there is no release yet.
+
+**Phase:** 2
+**Needs:** windows-host
+**Surface:** no
+**Threat model:** Python 3.14 on Windows and WSL, one writer; the pictures come from the program's own capture build, never from the network; a link can be dead and a badge can be down at any moment; the README is read by people and by GitHub alone; no private path, name or address is written into it.
+
+**Build order:**
+
+1. Make the pictures. Done when: two runs give the same bytes.
+2. Get the banner. Done when: it is in `identity/` in both themes.
+3. Write the README. Done when: its check passes and finds each planted fault.
+
+- [ ] Make the pictures of the program in `docs/images/` with `tools/make_pictures.py`, from `window-capture.exe` at 150 percent: a Medium board in play, hexagons, practice with a hint, a finished game, statistics and settings, each light and dark. Done when: two runs give the same bytes and `--check` fails on a picture that is missing, changed or older than what the program draws. Cheaper substitute: the frames of `design/`.
+- [ ] Ask Brand for `identity/banner-light.png` and `identity/banner-dark.png` in the family's style, from this program's icon and a real board, and take them in. Done when: both are there with their source named in `identity/README.md`. Cheaper substitute: a picture of the window as a banner.
+- [ ] Write `README.md`: what the game is and why no board needs a guess, what works today, what is not there yet, how to build and test it, where the docs are and the licence. Done when: every feature named is one a test proves, each picture has a text for those who cannot see it, and no sentence speaks of a release. Cheaper substitute: a list of features from the plan.
+- [ ] Show badges for the build of §33, the licence, C23, Windows x64 and Impossible OS. Done when: each badge links to what it claims, and the build badge shows the state of `main`. Cheaper substitute: a badge that is always green.
+- [ ] Set the description and topics of the repository on GitHub from `app.json` with `tools/check_readme.py --about`. Done when: reading them back gives the same words; the address of the site is set by §34, once it answers. Cheaper substitute: typing them once.
+- [ ] Check it all in `tools/check_readme.py`, with a test in `tests/`. Done when: a file that is linked and missing, a heading that is linked and gone, a picture without a text, a version other than that of `app.json`, a program linked that is not public and a claim of a release each fail by name. Cheaper substitute: a look.
+- [ ] Commit: `docs: README, banner and pictures`
+
+**Test checkpoint:** `python3 tools/check_readme.py`, `python3 tools/make_pictures.py --check` and `python3 -m unittest tests.test_readme` exit 0, and the last plants each fault.
+
+## 32. User guide
+
+The program explains its rules in its own Help. What a person looks for outside it is nowhere: every key, every setting, where the files are and how to get rid of them.
+
+**Phase:** 2
+**Needs:** windows-host
+**Surface:** no
+**Threat model:** Python 3.14 on Windows and WSL, one writer; the guide is text and the test reads it beside the sources; nothing outside the repository is opened; no private path, name or address is written into it.
+
+**Build order:**
+
+1. Write what the program does today. Done when: each page is linked from `docs/guide/README.md`.
+2. Hold it to the program. Done when: a key or a setting that is missing in the guide fails a test.
+
+- [ ] Write `docs/guide/playing.md`: levels, squares and hexagons, opening, flags, question marks, opening around a number, pausing, practice with hints and Undo, and why no board needs a guess. Done when: each rule equals the one of the program's own Help. Cheaper substitute: a link to the rules elsewhere.
+- [ ] Write `docs/guide/keys.md`: each key, mouse button, touch and pen gesture and what it does on the board, in menus and in dialogs. Done when: a test reads the keys that `src/play.c`, `src/menus.c` and `src/window.c` act on and finds each there, and one planted there or taken out fails. Cheaper substitute: the keys one remembers.
+- [ ] Write `docs/guide/settings.md`: each setting, what it is at first, and what clearing the statistics does. Done when: a test finds each label and first value of `src/settings.c` and `view_init`. Cheaper substitute: a picture of the dialog.
+- [ ] Write `docs/guide/files.md`: where the game, the settings and the statistics are, what each holds, that nothing leaves the computer, what "Not saved" means and how to remove it all. Done when: the test finds the folder and file names that `src/store_file.c` uses. Cheaper substitute: "in your profile".
+- [ ] Write `docs/guide/accessibility.md`: keyboard, contrast themes, text size, reduced motion and scale, and that the screen reader waits for §25. Done when: nothing is claimed that has no test. Cheaper substitute: a promise.
+- [ ] Write `docs/building.md`: the tools, the pinned SDK, build, tests and capture on Windows and WSL. Done when: its commands, run as written in a fresh clone with the SDK beside it, build the program. Cheaper substitute: the commands of this computer.
+- [ ] Commit: `docs: user guide`
+
+**Test checkpoint:** `python3 -m unittest tests.test_guide` exits 0 and fails with a key, a setting or a file name taken out of the guide.
+
+## 33. Build and tests on GitHub
+
+GitHub checks the form of each commit and nothing else: no build and no test runs there, so a break shows only on the computer that made it, and a badge would have nothing to show.
+
+**Phase:** 2
+**Needs:** windows-host
+**Surface:** no
+**Threat model:** GitHub's Windows and Linux machines and Python 3.14; a pull request from a stranger runs with a token that can only read and sees no secret; actions are pinned by commit; the SDK is fetched at the commit of `sdk.json` and nothing else; the machine is slow and shared.
+
+**Build order:**
+
+1. Build and test in `.github/workflows/build.yml`. Done when: a push to `main` is green.
+2. Prove that it can be red. Done when: a planted fault in each job is.
+
+- [ ] Build on Windows and on Linux with the SDK at the commit of `sdk.json`. Done when: both make `Minesweeper.exe` and its size and hash are in the log. Cheaper substitute: the newest SDK.
+- [ ] Run every test that needs no person: the engine, the window, the Python tests and `tools/check_native.py`. Done when: the count of tests that ran equals that of a run here, and a test that was skipped is named with its reason. Cheaper substitute: the engine alone.
+- [ ] Keep it under 20 minutes, with what the SDK builds kept between runs by its commit. Done when: three runs in a row are, and a changed pin builds the SDK anew. Cheaper substitute: fewer tests.
+- [ ] Give strangers nothing: only reading, actions pinned by commit, no secret in a pull request. Done when: a test in `tests/` reads the workflow and refuses each of the three. Cheaper substitute: the defaults.
+- [ ] Prove it. Done when: on a branch, a test that fails and a source that does not compile each turn the run red, and the branch is deleted. Cheaper substitute: a green run.
+- [ ] Commit: `ci: build and test every push`
+
+**Test checkpoint:** `python3 scripts/ci_status.py --since-last` names a green build of the commit, and the red runs of the last item are linked in the record.
+
+## 34. Website
+
+The operator asked for a site of its own at `minesweeper.impossibleos.co`. GitHub Pages, the address and the DNS are set since 2026-12-22. Impossible SDK makes one kit for the sites of all programs; this section fills it for this one. If no commit of the SDK has the kit, ask `impossible/apps` and go on with the next row.
+
+**Phase:** 2
+**Needs:** site-kit
+**Surface:** no
+**Threat model:** visitors with any browser of the last two years, phone or computer, with a keyboard or a screen reader, with or without scripts; the site is made of files alone, takes no input and loads nothing from other hosts; GitHub or the family list can be out of reach while it is built, and then the last good copy stays.
+
+**Build order:**
+
+1. Move the pin to an SDK that has the kit. Done when: `python3 tools/sdk_ready.py --pinned site-kit` says ready.
+2. Give the kit this program's words, pictures and hero. Done when: the site builds here.
+3. Publish it. Done when: the live copy equals the built one.
+
+- [ ] Write the line, topics, highlights and pictures with their texts in `app.json`. Done when: the kit's check accepts them and the README of §31 takes the same ones. Cheaper substitute: words typed twice.
+- [ ] Make the hero from a real board of the program. Done when: it is this program's own in light and dark, moves only for those who allow motion and is told in words. Cheaper substitute: the banner again.
+- [ ] Publish home page, guide of §32 and building in `.github/workflows/pages.yml`. Done when: `https://minesweeper.impossibleos.co/` answers with a valid certificate, each page equals the built one byte for byte and an unknown address shows the kit's page for it. Cheaper substitute: the README as a page.
+- [ ] Check it as a visitor. Done when: the kit's checks of contrast, keyboard, screen reader, phone width, dead links, social card and sitemap pass on the live site. Cheaper substitute: a look at the desktop.
+- [ ] Link it. Done when: the README, the About box and the family list name the address and each link answers. Cheaper substitute: the README alone.
+- [ ] Commit: `site: minesweeper.impossibleos.co`
+
+**Test checkpoint:** the kit's check of the live site exits 0 for `https://minesweeper.impossibleos.co/` and exits 1 against a copy with one changed byte.
+
+## 35. Drift checks and repair
+
+What is published goes stale without a sound, as this README did. The kit of the SDK finds it and repairs what a machine can.
+
+**Phase:** 2
+**Needs:** site-kit
+**Surface:** no
+**Threat model:** a workflow that runs by the clock and can write to `main`, so it changes generated parts alone and never runs what a pull request brings; two runs at once, a push in between, GitHub or the family list out of reach; a repair that would loop.
+
+**Build order:**
+
+1. Find drift in the build. Done when: each planted drift fails by name.
+2. Repair it by the clock. Done when: a planted drift is gone after one run without a hand.
+
+- [ ] Compare the generated parts of the README, the pictures, the guide, links, About box and the live site with their sources, in `.github/workflows/build.yml` of §33. Done when: one planted drift of each fails by name, and what cannot be reached is told as unknown and not as good. Cheaper substitute: a reminder in the plan.
+- [ ] Repair by the clock in a workflow of the kit. Done when: a changed generated part, picture and page are each made anew, committed alone and published, and a second run changes nothing. Cheaper substitute: a report.
+- [ ] Hand on what a machine cannot repair. Done when: a sentence about a key that is gone becomes one issue with its place, a second run opens no second one, and it closes when the sentence is right. Cheaper substitute: a red run that nobody reads.
+- [ ] Keep it harmless. Done when: a test finds that the workflow writes nothing outside the generated parts, yields to a push in between and stops after one try that changes nothing. Cheaper substitute: trust.
+- [ ] Commit: `ci: drift is found and repaired`
+
+**Test checkpoint:** the kit's drift check exits 0 on `main` and 1 with each planted drift, and the repair run is linked in the record.
 
 ## Verification
 

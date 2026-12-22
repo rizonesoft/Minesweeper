@@ -29,39 +29,44 @@ Sections: 6 | Checklist items: 38
 
 ### Phase 2: Window
 
-Sections: 21 | Checklist items: 177
+Sections: 26 | Checklist items: 208
 
-| Status | Reference   | Deliverable                                 | Needs                           | Items |
-| ------ | ----------- | ------------------------------------------- | ------------------------------- | ----- |
-| [x]    | D01 T01 §8  | Selenium UI and the colours of the contract | display-session                 | 5     |
-| [x]    | D01 T01 §9  | Window, first row and pages                 | display-session                 | 8     |
-| [x]    | D01 T01 §10 | Windows 11 title bar                        | display-session, caption        | 6     |
-| [x]    | D01 T01 §11 | Square board                                | display-session                 | 5     |
-| [x]    | D01 T01 §12 | Hexagon board                               | display-session                 | 4     |
-| [x]    | D01 T01 §13 | Playing by pointer, touch and keyboard      | display-session                 | 7     |
-| [x]    | D01 T01 §14 | Result under the board                      | display-session                 | 4     |
-| [x]    | D01 T01 §15 | Level and More menus                        | display-session, menus, dialog  | 16    |
-| [x]    | D01 T01 §16 | Pause                                       | display-session, pause-events   | 4     |
-| [ ]    | D01 T01 §17 | Custom board                                | display-session, dialog, number | 7     |
-| [x]    | D01 T01 §18 | Practice in the window                      | display-session                 | 19    |
-| [x]    | D01 T01 §19 | Statistics and help                         | display-session, dialog         | 16    |
-| [x]    | D01 T01 §20 | Settings                                    | display-session, settings       | 16    |
-| [x]    | D01 T01 §21 | The game that waits                         | display-session, placement      | 7     |
-| [ ]    | D01 T01 §22 | Sounds                                      | display-session, sound          | 6     |
-| [x]    | D01 T01 §23 | Motion                                      | display-session                 | 11    |
-| [ ]    | D01 T01 §24 | Large boards, zoom and maximise             | display-session, scroll         | 7     |
-| [ ]    | D01 T01 §25 | Screen reader                               | display-session, uia            | 7     |
-| [ ]    | D01 T01 §26 | Every scale, contrast and size              | display-session                 | 7     |
-| [ ]    | D01 T01 §29 | Redraw only what changed                    | display-session                 | 8     |
-| [ ]    | D01 T01 §30 | Speed and resource limits                   | windows-host, display-session   | 7     |
+| Status | Reference   | Deliverable                                 | Needs                                 | Items |
+| ------ | ----------- | ------------------------------------------- | ------------------------------------- | ----- |
+| [x]    | D01 T01 §8  | Selenium UI and the colours of the contract | display-session                       | 5     |
+| [x]    | D01 T01 §9  | Window, first row and pages                 | display-session                       | 8     |
+| [x]    | D01 T01 §10 | Windows 11 title bar                        | display-session, caption              | 6     |
+| [x]    | D01 T01 §11 | Square board                                | display-session                       | 5     |
+| [x]    | D01 T01 §12 | Hexagon board                               | display-session                       | 4     |
+| [x]    | D01 T01 §13 | Playing by pointer, touch and keyboard      | display-session                       | 7     |
+| [x]    | D01 T01 §14 | Result under the board                      | display-session                       | 4     |
+| [x]    | D01 T01 §15 | Level and More menus                        | display-session, menus, dialog        | 16    |
+| [x]    | D01 T01 §16 | Pause                                       | display-session, pause-events         | 4     |
+| [ ]    | D01 T01 §17 | Custom board                                | display-session, dialog, number       | 7     |
+| [x]    | D01 T01 §18 | Practice in the window                      | display-session                       | 19    |
+| [x]    | D01 T01 §19 | Statistics and help                         | display-session, dialog               | 16    |
+| [x]    | D01 T01 §20 | Settings                                    | display-session, settings             | 16    |
+| [x]    | D01 T01 §21 | The game that waits                         | display-session, placement            | 7     |
+| [ ]    | D01 T01 §22 | Sounds                                      | display-session, sound                | 6     |
+| [x]    | D01 T01 §23 | Motion                                      | display-session                       | 11    |
+| [ ]    | D01 T01 §24 | Large boards, zoom and maximise             | display-session, scroll               | 7     |
+| [ ]    | D01 T01 §25 | Screen reader                               | display-session, uia                  | 7     |
+| [ ]    | D01 T01 §26 | Every scale, contrast and size              | display-session                       | 7     |
+| [ ]    | D01 T01 §29 | Redraw only what changed                    | display-session                       | 8     |
+| [ ]    | D01 T01 §32 | User guide                                  | windows-host                          | 7     |
+| [ ]    | D01 T01 §33 | Build and tests on GitHub                   | windows-host                          | 6     |
+| [ ]    | D01 T01 §30 | Speed and resource limits                   | windows-host, display-session, limits | 7     |
+| [ ]    | D01 T01 §31 | README, banner and pictures                 | windows-host                          | 7     |
+| [ ]    | D01 T01 §34 | Website                                     | site-kit                              | 6     |
+| [ ]    | D01 T01 §35 | Drift checks and repair                     | site-kit                              | 5     |
 
 ### Phase 3: Endurance and release
 
-Sections: 1 | Checklist items: 7
+Sections: 1 | Checklist items: 6
 
 | Status | Reference   | Deliverable                        | Needs           | Items |
 | ------ | ----------- | ---------------------------------- | --------------- | ----- |
-| [ ]    | D01 T01 §27 | Endurance, notices and the archive | display-session | 7     |
+| [ ]    | D01 T01 §27 | Endurance, notices and the archive | display-session | 6     |
 
 ### Phase 99: Manual, operator only
 
@@ -71,6 +76,6 @@ Sections: 1 | Checklist items: 3
 | ------ | ----------- | ------------------- | -------- | ----- |
 | [ ]    | D01 T01 §28 | The operator's look | operator | 3     |
 
-Progress: 21/30 verified sections, 3 ready to run now.
+Progress: 21/35 verified sections, 5 ready to run now.
 
-Checklist: 172/231 items completed (includes Commit items).
+Checklist: 172/261 items completed (includes Commit items).
