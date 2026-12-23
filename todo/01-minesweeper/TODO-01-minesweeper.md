@@ -1367,7 +1367,9 @@ The program explains its rules in its own Help. What a person looks for outside 
 
 ## 33. Build and tests on GitHub
 
-> **Started:** 2026-12-23T06:33:29Z
+> **Started:** 2026-12-23T06:33Z
+
+**Corrected 2026-12-23:** re-planned with `todo-graph.py replan`; the build first began at 2026-12-23T06:33:29Z; its review chain is kept as `docs/reviews/01-minesweeper/D01-T01-s33-chain1.md`.
 
 GitHub checks the form of each commit and nothing else: no build and no test runs there, so a break shows only on the computer that made it, and a badge would have nothing to show.
 
