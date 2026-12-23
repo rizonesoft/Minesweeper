@@ -1296,7 +1296,9 @@ The window is invalidated whole, as now, so nothing depends on guessing in an ev
 
 ## 30. Speed and resource limits
 
-> **Started:** 2026-12-23T13:32:30Z
+> **Started:** 2026-12-23T13:32Z
+
+**Corrected 2026-12-23:** re-planned with `todo-graph.py replan`; the build first began at 2026-12-23T13:32:30Z; its review chain is kept as `docs/reviews/01-minesweeper/D01-T01-s30-chain1.md`.
 
 Operator, 2026-12-22: "Speed tests and low resource usage tests should be build into all Impossible repos." It follows a Calculator whose keys lit up late, while every test was green.
 
