@@ -30,7 +30,7 @@
       "c23",
       "impossible-os"
     ],
-    "address": null,
+    "address": "https://minesweeper.impossibleos.co/",
     "repository": "https://github.com/rizonesoft/Minesweeper",
     "highlights": [
       "No guessing: every board can be solved by reasoning alone, and the first square you open is never a mine.",
