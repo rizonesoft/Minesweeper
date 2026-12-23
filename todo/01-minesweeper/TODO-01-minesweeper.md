@@ -1339,12 +1339,13 @@ The program explains its rules in its own Help. What a person looks for outside 
 - **Accessibility** claims stand in a table with the test program and the function that holds each. The test finds the function defined and called in that program, with a check of the claim's own words in it (a pattern beside the row), and `python3 -m unittest tests.test_window` runs those programs. A row without its function, or a function that is no longer called or no longer checks it, fails.
 - **Network:** the page says what can be proved: the program has no function of Windows for a network, because the build refuses every function outside tier 1, and it has no account, no update check and no telemetry. The test holds the tier of `Minesweeper` in `CMakeLists.txt`; `tools/app_build.py` of the SDK checks the program's imports in each build, not this test, so this one needs no built program.
 - **Private data:** the test refuses the private paths, an address with an at sign, a computer or user name of the one who builds (`getpass`, `socket`), and I read each page whole before the commit.
+- **What the threat model means by "nothing outside the repository is opened":** `tests/test_guide.py`. The commands of `docs/building.md`, which a person runs, use the SDK beside the repository and the build folder.
 - **Links:** each link of the guide's index and pages leads to a tracked file and, with `#`, to a heading of it. A missing one, one to another page's name and one out of `docs/` each fail.
 
 **Phase:** 2
 **Needs:** windows-host
 **Surface:** no
-**Threat model:** Python 3.14 on Windows and WSL, one writer; the guide is text and the test reads it beside the sources; `tests/test_guide.py` opens nothing outside the repository, and only the commands of `docs/building.md` use the SDK beside it and the build folder; no private path, name or address is written into it.
+**Threat model:** Python 3.14 on Windows and WSL, one writer; the guide is text and the test reads it beside the sources; nothing outside the repository is opened; no private path, name or address is written into it.
 
 **How the test reads the program:** `tests/test_guide.py` takes each comparison (and each `switch` of `settings_input`) of `k`, `key`, `event->key` and `input->key` with a name, a letter or a number, each `case` of `destination` and each range of names in the six sources, and turns it into the name that the guide uses ("Page Up"). A comparison that it cannot name is a failure, so a new key cannot pass unseen. A table row of `keys.md` holds its keys in backticks, and a key there that no source has is a failure too. Labels, captions, first values, notices, levels and rules are read from the string literals of their sources, and each has to stand in its page word for word. A source without a single match is a failure, so a renamed function cannot empty the test.
 
