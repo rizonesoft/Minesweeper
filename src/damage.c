@@ -19,9 +19,10 @@ static bool look_add(View *v, Picture *p, int from, int to, bool over) {
         size_t row = 0;
         for (int j = v->menu_first+1; j < i; j++) row += !v->items[j].size && !v->items[j].icon;
         bool menu = v->menu.open && i > v->menu_first && !e->size && !e->icon;
+        /* The board has no ring of its own. That of a square is the square's. */
         *look = (Look){.element=*e,.text=text,.over=over,
             .ring=menu ? v->menu.keyboard && v->menu.focus == row :
-                  v->keyboard && !v->menu.open && e->control && e->control == v->focus && e->state != IM_DISABLED,
+                  v->keyboard && !v->menu.open && e->control && e->control != GRID && e->control == v->focus && e->state != IM_DISABLED,
             .lit=menu && (v->menu.hover == row || v->menu.pressed == row),
             .sunk=v->pressed == NEW_GAME && (e->control == NEW_GAME || e->icon == IM_ICON_REFRESH)};
     }

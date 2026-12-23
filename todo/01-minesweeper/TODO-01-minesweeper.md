@@ -1257,6 +1257,8 @@ The window is invalidated whole, as now, so nothing depends on guessing in an ev
 
 **Found by the twin on 2026-12-22:** over Mica the shadow below a menu and a dialog was drawn on the canvas and then covered by the layer, so it never showed, since those sections were built. `shadow_draw` in `src/menus.c` draws it where the rest of the picture is now, and the part `shadow` of `damage-tests` holds it.
 
+**Found on measuring all boards, 2026-12-23:** the first press after a key drew the whole board, 125 ms on Medium and up to 471 on Custom beside four busy cores, one in 100 and so below what a 95th percentile shows. `src/damage.c` counted the ring of the focus for the board's box as well as for the square that carries it. It counts for the square alone now, and `damage-tests little` goes from the pointer to the keys and back on each level and shape and holds what is drawn to four squares.
+
 **The first opening** deals its board first, which §4 limits to 100 ms on a level and 2 seconds on a Custom board. Its press shows within 50 ms like any other, and the picture of the opening comes within 50 ms after the deal.
 
 **The save stays before the picture.** Handling the release of a flag takes 10 ms in the median, 18 at the 95th percentile and 25 at worst on all three levels, nearly all of it the save, and the press before it 0.2 ms. A paint has what is left of the 50 ms. Saving after the picture would be faster still, but a program killed in between would lose the last move, which §21 promises to keep. **Corrected 2026-12-23:** other programs that hold the disk can make the save alone longer than the limit, so §36 puts the picture first and keeps that promise. The limit here stays as it is and is proved beside four busy cores.

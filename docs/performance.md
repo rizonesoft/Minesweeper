@@ -10,18 +10,18 @@ It reads from the pixels of the very square whether an input shows. A flag and a
 
 ## Measured
 
-On 2026-12-23, at 150 percent beside four busy cores, on a computer with 6 cores that had other work as well (a load of about 20). Each number is the median and then the 95th percentile of 100 inputs, 300 on Easy with hexagons, in milliseconds.
+On 2026-12-23, at 150 percent beside four busy cores and with sounds off, on a computer with 6 cores that had other work as well (a load of 20 to 30). Each number is the median and then the 95th percentile of 100 inputs, 200 on Hard with hexagons, in milliseconds. The slowest single one was a press that took 471.5 ms, on Custom with hexagons: the first with the mouse after a key, in each run and on each board. The board counted as changed as a whole then, because the ring of the focus was counted for it as well as for its square. That is repaired since, and the slowest press of a run on a computer that is not made busy is 6.2 ms, where it was 49.8 on Hard.
 
 | Board | Hover | Press | Flag | Opening | Key |
 | --- | --- | --- | --- | --- | --- |
-| Easy, squares | 4.9, 6.4 | 3.1, 4.3 | 17.3, 23.2 | 14.2, 19.8 | 7.8, 9.0 |
-| Easy, hexagons | 6.8, 7.9 | 4.7, 5.9 | 17.8, 23.6 | 16.3, 21.1 | 8.7, 9.7 |
-| Medium, squares | 4.9, 5.9 | 3.3, 4.3 | 17.0, 23.3 | 14.7, 22.0 | 8.1, 9.2 |
-| Medium, hexagons | 7.0, 8.3 | 4.9, 6.0 | 18.2, 23.2 | 16.8, 21.0 | 9.3, 10.7 |
-| Hard, squares | 5.4, 6.5 | 3.5, 4.7 | 17.5, 22.3 | 15.1, 20.4 | 8.4, 9.5 |
-| Hard, hexagons | 7.3, 8.5 | 5.2, 6.3 | 18.4, 23.4 | 17.7, 30.5 | 9.3, 10.6 |
-| Custom 40 by 24, squares | 6.2, 7.1 | 4.3, 5.8 | 19.8, 27.6 | 16.8, 21.5 | 9.3, 10.9 |
-| Custom 40 by 24, hexagons | 8.3, 9.8 | 6.1, 7.4 | 20.6, 28.1 | 17.9, 24.9 | 10.3, 11.9 |
+| Easy, squares | 3.9, 7.3 | 1.8, 3.5 | 16.3, 21.2 | 12.6, 17.6 | 7.0, 8.5 |
+| Easy, hexagons | 5.8, 8.1 | 3.9, 5.9 | 18.6, 27.7 | 17.5, 29.4 | 7.9, 9.9 |
+| Medium, squares | 4.0, 4.6 | 1.9, 2.3 | 15.2, 19.6 | 13.6, 20.8 | 7.2, 8.3 |
+| Medium, hexagons | 5.9, 7.4 | 3.9, 6.0 | 19.3, 32.3 | 17.1, 27.9 | 8.7, 11.3 |
+| Hard, squares | 5.1, 7.5 | 2.6, 5.9 | 19.1, 31.4 | 13.9, 26.9 | 7.1, 8.6 |
+| Hard, hexagons | 6.1, 7.7 | 4.0, 4.7 | 16.5, 24.5 | 15.3, 23.4 | 8.3, 9.8 |
+| Custom 40 by 24, squares | 6.7, 8.9 | 5.4, 9.7 | 20.8, 27.3 | 18.3, 25.9 | 9.7, 10.8 |
+| Custom 40 by 24, hexagons | 8.8, 10.3 | 7.0, 13.9 | 25.1, 37.6 | 25.7, 42.3 | 12.1, 21.1 |
 
 Not every run passed. The night before, with other programs building on the same disk, the flags on Easy came to 50.7 ms at the 95th percentile: over 400 flags the paint took 10.1 ms at worst and the save before it 56.5, and a bare write of a file on that disk 54.1. D01 T01 §36 shows a move before it is saved, so that the disk no longer holds up the picture.
 

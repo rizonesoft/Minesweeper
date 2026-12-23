@@ -288,7 +288,20 @@ static int little(void) {
         CASE(v->partial && drawn_pixels() <= 2*side*side && drawn_pixels() > 0,level,shape,(int)drawn_pixels(),(int)(side*side));
         CHECK(!check(3,0) && v->partial && !v->part_count);
         at_point(IM_POINTER_DOWN,(r.left+r.right)/2/IM_ONE,(r.top+r.bottom)/2/IM_ONE,MOUSE,1,1);
-        CHECK(!check(4,0) && v->partial && v->part_count);
+        CHECK(!check(4,0));
+        CASE(v->partial && v->part_count && drawn_pixels() <= 4*side*side,level,shape,(int)drawn_pixels(),(int)(side*side));
+        /* From the pointer to the keys and back only the ring of the square comes and goes. */
+        im_rect other = tile_box(v,5,v->scale,32);
+        for (int turn = 0; turn < 3; turn++) {
+            at_point(IM_POINTER_UP,(other.left+other.right)/2/IM_ONE,(other.top+other.bottom)/2/IM_ONE,MOUSE,1,0); /* no move: let go elsewhere */
+            CHECK(!check(5,turn) && !v->keyboard);
+            press(RIGHT);
+            CHECK(!check(6,turn) && v->keyboard);
+            CASE(v->partial && v->part_count && drawn_pixels() <= 4*side*side,level,shape,turn,(int)(drawn_pixels()/(side*side)));
+            at_point(IM_POINTER_DOWN,(r.left+r.right)/2/IM_ONE,(r.top+r.bottom)/2/IM_ONE,MOUSE,1,1);
+            CHECK(!check(7,turn) && !v->keyboard);
+            CASE(v->partial && v->part_count && drawn_pixels() <= 4*side*side,level,shape,turn,(int)(drawn_pixels()/(side*side)));
+        }
     }
     /* A new board between two paints can show another number, or another picture on its way out, on the same square. */
     CHECK(!begin(board_level(EASY),EASY,SQUARE,false,AT_PLAYING));
