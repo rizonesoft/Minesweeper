@@ -1379,6 +1379,8 @@ The README of today says that the board is still in development, which has not b
 
 **Corrected 2026-12-23:** the SDK is building the tool for this (`tools/program_pages.py`, SDK D01 T01 §26 and §27): it writes the head, status, pictures and licence of a README from `app.json`, takes the pictures from the program's capture build and checks both with every build. So this section waits for it (`readme-kit`) and writes what only this program knows, in place of `tools/make_pictures.py` and most of `tools/check_readme.py`. The reasons not to build them here: two tools for one README would say different things, and the SDK's stops the build of a program whose README is not its own.
 
+**Requests, 2026-12-24:** this section answers two requests on Heliograph, both taken by this repository. `1798015428811629-31cdd2` (`impossible/apps`): the speed and the limits came with the pin 8a4589b7; its pages are this section, §34 and §35, and the rows of `family_sync.py status` are looked at here before it is closed. `1797984485173521-6136c2` (`impossible/brand`): the redrawn banners and the social preview of Impossible Brand 56f9265, answered with the commit that takes them in.
+
 **Phase:** 2
 **Needs:** windows-host, readme-kit
 **Surface:** no
