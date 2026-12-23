@@ -135,9 +135,8 @@ class Window(unittest.TestCase):
         runner = windows_runner()
         tools = Path(runner.__file__).parent
         command.append(str(tools) if os.name == "nt" else windows(tools))
-        if runner.should_use_private_desktop():
-            command.append("--expect-private")
-        runner.run([*command, *options], timeout=180, check=True)
+        # On the desktop that is shown, GitHub's too, Windows tells a window of the real pointer, which ends a press.
+        runner.run([*command, "--expect-private", *options], timeout=180, check=True, force_private=True)
 
     def choices(self, build, folder):
         """Choose boards in the built program and measure its window."""
@@ -697,6 +696,10 @@ class Window(unittest.TestCase):
                     if app.poll() is None:
                         app.kill()
 
+        def done(message, key):
+            """Returns when the program has acted on it. A posted one can wait behind a slow paint, together with the next."""
+            self.assertTrue(user.SendMessageTimeoutW(w.HWND(windows[0]), message, key, 0, 2, 5000, None))
+
         def wait_save(previous=None):
             for _ in range(120):
                 if target.exists():
@@ -868,8 +871,8 @@ class Window(unittest.TestCase):
                 self.assertEqual(len(set(cover)), 1)
                 self.assertEqual(restored_flags, flags)
                 self.assertEqual(restored_clock, clock)
-                post(0x100, 13)
-                post(0x101, 13)
+                done(0x100, 13)
+                done(0x101, 13)
                 time.sleep(.12)
                 post(0x100, ord("P"))
                 post(0x101, ord("P"))
@@ -882,8 +885,8 @@ class Window(unittest.TestCase):
             # actual window transitions. Simulate lock delivery without locking Windows.
             for message, away, back in ((0x112, 0xF020, 0xF120), (0x02B1, 7, 8)):
                 with launch() as post:
-                    post(0x100, 13)
-                    post(0x101, 13)
+                    done(0x100, 13)
+                    done(0x101, 13)
                     time.sleep(.15)
                     original = bounds()
                     post(message, away)
@@ -900,8 +903,8 @@ class Window(unittest.TestCase):
                 if message == 0x02B1:
                     self.assertEqual(frozen, paused)
             with launch() as post:
-                post(0x100, 13)
-                post(0x101, 13)
+                done(0x100, 13)
+                done(0x101, 13)
                 time.sleep(.15)
                 post(0x100, ord("F"))
                 post(0x101, ord("F"))
