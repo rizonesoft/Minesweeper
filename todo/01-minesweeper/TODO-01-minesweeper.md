@@ -1226,6 +1226,7 @@ The design was approved by eye, so the program is looked at too. No other sectio
 ## 29. Redraw only what changed
 
 > **Started:** 2026-12-22T19:03:44Z
+> **Duration:** 18 h 33 min
 
 A move and a hover are seen at once, on the largest board too.
 
@@ -1292,7 +1293,7 @@ The window is invalidated whole, as now, so nothing depends on guessing in an ev
 - [x] Repair in the SDK what of the time is its own, if the limit needs it: `python3 ../SDK/tools/contribute.py start`, the repair with its test there, `finish <folder>`, then the new pin here (**corrected 2026-12-22:** the limit holds on the pinned commit without one, so none is owed). Done when: the parts of a paint are measured in `docs/performance.md`, and the limit of the item before holds on the pinned commit; an owner in the SDK's plan does not count for it. Cheaper substitute: a cache here that hides it.
 - [ ] Commit: `window: redraw only what changed`
 
-**Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
+**Test checkpoint:** `python3 tools/ci_tests.py of <commit>` finds the build of the commit green, whose Windows jobs run `damage-tests`, `session-tests` and `motion-tests`; `python3 tools/measure_input.py --busy 4` exits 0 on each board, which no machine of GitHub can tell; and the new tests fail when their production change is reverted. **Corrected 2026-12-23:** it named `python3 ../SDK/tools/prove.py .`, which the SDK keeps for when GitHub cannot answer. Since §33 GitHub runs the same tests on Windows with each push, so that tool was not run for this section.
 
 ## 30. Speed and resource limits
 
