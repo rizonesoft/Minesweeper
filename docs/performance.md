@@ -3,7 +3,7 @@
 A hover, a press, a flag, an opening and a key are seen within 50 ms in 95 of 100 cases, and half of the flags and openings within 12, at 150 percent on every board, also beside four busy cores and two programs that write to the same disk all the time. `tests/test_window.py` holds that with `tools/measure_input.py`, which plays the real program on a private desktop in a profile of its own:
 
 ```text
-python3 tools/measure_input.py --busy 4 --busy-disk 2 --move-limit 12 --sounds
+python3 tools/measure_input.py --busy 4 --busy-disk 2 --move-limit 10 --sounds
 ```
 
 It reads from the pixels of the very square whether an input shows. A flag and an opening count from the first picture on the way to what stands there in the end, so neither a square that is only let go nor an input that never shows can pass. A board that is over the limit is timed twice more, and the percentile is that of all its times: no slow one is left out. The display has to be at 150 percent. The first opening of a fresh board also deals it, so that one has the deal's own limit on top: 100 ms on a level, 2 seconds on a Custom board. It is timed 20 times a board, the least of which 95 percent leaves one out.
@@ -46,5 +46,17 @@ Nearly all of it is the shapes and the text that the SDK draws, and their number
 ## The picture first, then the save
 
 A move is on the screen before it is saved. `event` and `tick` of `src/session.c` call `im_window_paint_now` of Impossible SDK between the two, so a disk that is held up by another program holds up the save and not the picture. The message of the move returns only when the save is done, and the next input waits for that. So a program that is ended at any later moment comes back with the move. One that is ended while the save is still at work comes back with the game of before, and that is the one move that a player can have seen and loses.
+
+Milliseconds from a flag or an opening to its picture, beside four busy cores and two programs that write and flush to the same disk, half of 100 below the first number and 95 of 100 below the second (2026-12-23):
+
+| Board | Flag, squares | Opening, squares | Flag, hexagons | Opening, hexagons |
+| --- | --- | --- | --- | --- |
+| Easy | 5.1, 23.4 | 4.3, 6.8 | 4.3, 9.9 | 4.2, 6.5 |
+| Medium | 4.3, 6.2 | 4.2, 6.4 | 5.3, 8.5 | 4.6, 7.4 |
+| Hard | 7.5, 18.9 | 6.5, 15.3 | 6.3, 13.1 | 6.0, 13.9 |
+| Custom, the largest | 4.5, 7.0 | 3.9, 6.4 | 4.6, 8.4 | 4.5, 6.9 |
+| Easy, saved first | 12.0, 14.7 | 11.8, 15.1 | 12.1, 14.2 | 12.2, 78.9 |
+
+The last row is the program of before, which saved first. The median tells the two apart and the tail does not, because the tail is also of the other programs on the computer. `--move-limit 10` lies between the slowest median of the one, 7.5, and the fastest of the other, 11.8.
 
 `tests/test_picture_first.py` holds up the save of the real program, looks at its window, and ends it 50 times on each side of the save.

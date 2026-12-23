@@ -1,6 +1,6 @@
 """Time the real window from an input to the end of the paint that shows it.
 
-    python3 tools/measure_input.py [--program Minesweeper.exe] [--boards easy,custom] [--busy 4] [--busy-disk 2] [--limit 50] [--move-limit 12] [--sounds]
+    python3 tools/measure_input.py [--program Minesweeper.exe] [--boards easy,custom] [--busy 4] [--busy-disk 2] [--limit 50] [--move-limit 10] [--sounds]
 
 At 150 percent, on a private desktop and in a profile of its own. What an input
 shows is read from the pixels of the very square, so an input that never shows

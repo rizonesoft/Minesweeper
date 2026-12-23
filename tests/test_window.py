@@ -124,13 +124,13 @@ class Window(unittest.TestCase):
 
     def test_input_is_seen_at_once(self):
         """95 of 100 inputs show within 50 ms at 150 percent, on every board, with sounds, beside four busy cores and a busy disk;
-        half of the flags and openings within 12, which only a picture before the save can hold."""
+        half of the flags and openings within 10, which only a picture before the save can hold (docs/performance.md)."""
         sys.path.insert(0, str(ROOT / "tools"))
         self.addCleanup(sys.path.remove, str(ROOT / "tools"))
         import measure_input
         if reason := measure_input.why_not(os.environ.get("GITHUB_ACTIONS") == "true", measure_input.main_scale):
             self.skipTest(reason)
-        subprocess.run([sys.executable, ROOT / "tools/measure_input.py", "--busy", "4", "--busy-disk", "2", "--move-limit", "12", "--sounds", "--program",
+        subprocess.run([sys.executable, ROOT / "tools/measure_input.py", "--busy", "4", "--busy-disk", "2", "--move-limit", "10", "--sounds", "--program",
                         Path(os.environ["IMPOSSIBLE_BUILD"]) / "Minesweeper.exe"], check=True, timeout=3600)
 
     def test_play(self):
