@@ -1315,25 +1315,34 @@ The README of today says that the board is still in development, which has not b
 
 The program explains its rules in its own Help. What a person looks for outside it is nowhere: every key, every setting, where the files are and how to get rid of them.
 
+**Corrected 2026-12-23 before the plan review:** four facts of the first draft did not hold.
+
+- Keys are handled in `src/dialog.c` and `src/session.c` too, not only in `src/play.c`, `src/menus.c` and `src/window.c`. Up, Down, Home, End, Enter, Space and Escape within a menu are the SDK's (`im_menu_input`), so no source here names them; the test holds a list of those seven and `menu-tests.exe` proves that they work.
+- No notice says "Not saved". `present` in `src/session.c` has five: "Damaged save", "Close without retrying?", "Cannot open this game", "Save unconfirmed" and "Game not saved".
+- The first settings stand twice, in `view_init` of `src/window.c` and in `file_load` of `src/store_file.c`. The test reads both and fails when they differ.
+- Larger text in Windows enlarges the title bar alone. The guide says so and names no more. Zoom does not exist before §24, sounds not before §22, a screen reader not before §25: the guide says of each that it is not there yet, and each of these sections changes its page.
+
 **Phase:** 2
 **Needs:** windows-host
 **Surface:** no
 **Threat model:** Python 3.14 on Windows and WSL, one writer; the guide is text and the test reads it beside the sources; nothing outside the repository is opened; no private path, name or address is written into it.
 
+**How the test reads the program:** `tests/test_guide.py` takes each comparison of `k`, `key`, `event->key` and `input->key` with a name, a letter or a number, each `case` of `destination` and each range of names in the five sources, and turns it into the name that the guide uses ("Page Up"). A comparison that it cannot name is a failure, so a new key cannot pass unseen. A table row of `keys.md` holds its keys in backticks, and a key there that no source has is a failure too. Labels, captions, first values, notices, levels and rules are read from the string literals of their sources, and each has to stand in its page word for word. A source without a single match is a failure, so a renamed function cannot empty the test.
+
 **Build order:**
 
 1. Write what the program does today. Done when: each page is linked from `docs/guide/README.md`.
-2. Hold it to the program. Done when: a key or a setting that is missing in the guide fails a test.
+2. Hold it to the program with `tests/test_guide.py`, written first against pages that are missing. Done when: it fails before the pages stand, passes after, and each planted omission of the checkpoint fails by name.
 
-- [ ] Write `docs/guide/playing.md`: levels, squares and hexagons, opening, flags, question marks, opening around a number, pausing, practice with hints and Undo, and why no board needs a guess. Done when: each rule equals the one of the program's own Help. Cheaper substitute: a link to the rules elsewhere.
-- [ ] Write `docs/guide/keys.md`: each key, mouse button, touch and pen gesture and what it does on the board, in menus and in dialogs. Done when: a test reads the keys that `src/play.c`, `src/menus.c` and `src/window.c` act on and finds each there, and one planted there or taken out fails. Cheaper substitute: the keys one remembers.
-- [ ] Write `docs/guide/settings.md`: each setting, what it is at first, and what clearing the statistics does. Done when: a test finds each label and first value of `src/settings.c` and `view_init`. Cheaper substitute: a picture of the dialog.
-- [ ] Write `docs/guide/files.md`: where the game, the settings and the statistics are, what each holds, that nothing leaves the computer, what "Not saved" means and how to remove it all. Done when: the test finds the folder and file names that `src/store_file.c` uses. Cheaper substitute: "in your profile".
-- [ ] Write `docs/guide/accessibility.md`: keyboard, contrast themes, text size, reduced motion and scale, and that the screen reader waits for §25. Done when: nothing is claimed that has no test. Cheaper substitute: a promise.
-- [ ] Write `docs/building.md`: the tools, the pinned SDK, build, tests and capture on Windows and WSL. Done when: its commands, run as written in a fresh clone with the SDK beside it, build the program. Cheaper substitute: the commands of this computer.
+- [ ] Write `docs/guide/playing.md`: levels, squares and hexagons, opening, flags, question marks, opening around a number, pausing, practice with hints and Undo, and why no board needs a guess. Done when: the test finds each sentence of `rules` and `moves` in `src/reading.c` and the three rows of levels in `src/menus.c` word for word, and the page says what the clock counts, what a loss shows, what practice leaves out of the statistics and that a Custom board that cannot be proved is offered with fewer mines. Cheaper substitute: a link to the rules elsewhere.
+- [ ] Write `docs/guide/keys.md`: each key, mouse button, touch and pen gesture and what it does on the board, in menus and in dialogs. Done when: a test reads the keys that `src/play.c`, `src/menus.c`, `src/window.c`, `src/dialog.c` and `src/session.c` act on and finds each in the table of its place, and a key planted in a source, one taken out of the page and one that only the page has each fail by name; the times and buttons of mouse, touch and pen equal `HOLD_MS` and `play_down`. Cheaper substitute: the keys one remembers.
+- [ ] Write `docs/guide/settings.md`: each setting, what it is at first, and what clearing the statistics does. Done when: a test finds each title, caption, theme name and first value of `src/settings.c`, `view_init` and `file_load`, and a changed first value, a new card and an omitted one each fail; clearing names what `Reset…` clears and what it keeps. Cheaper substitute: a picture of the dialog.
+- [ ] Write `docs/guide/files.md`: where the game, the settings and the statistics are, what each holds, that nothing leaves the computer, what each notice means and what to do, and how to remove it all. Done when: the test finds the folder and file names that `src/store_file.c` uses, each notice, reason and button of `src/session.c`, and an import list of `Minesweeper.exe` without a network library; the page says that deleting the folder with the program closed removes everything. Cheaper substitute: "in your profile".
+- [ ] Write `docs/guide/accessibility.md`: keyboard, contrast themes, text size, reduced motion and scale, that larger text changes the title bar alone, and that the screen reader waits for §25. Done when: each claim stands in a table beside the test that holds it, and the Python test finds that test by its name in `tests/`. Cheaper substitute: a promise.
+- [ ] Write `docs/building.md`: the tools, the pinned SDK, build, tests and capture on Windows and WSL. Done when: its commands, run as written in a fresh clone in a new folder with a clone of the SDK beside it, build the program and run its tests in WSL, and the build runs in PowerShell; the test finds each file and option that a command names. Cheaper substitute: the commands of this computer.
 - [ ] Commit: `docs: user guide`
 
-**Test checkpoint:** `python3 -m unittest tests.test_guide` exits 0 and fails with a key, a setting or a file name taken out of the guide.
+**Test checkpoint:** `python3 -m unittest tests.test_guide` exits 0 and fails by name with a key, a setting, a notice, a rule or a file name taken out of the guide, with a key planted in each of the five sources, with a first value changed in one of its two places, and with a private path (`/home/`, `/mnt/`, `C:\Users\`) written into a page.
 
 ## 33. Build and tests on GitHub
 
