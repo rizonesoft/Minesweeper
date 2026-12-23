@@ -317,6 +317,17 @@ static int holds(void) {
         window.event(&window,&e);
         CHECK(v.game.cells[2].mark == FLAG && v.game.board.state == READY);
     }
+    /* A pen flags with its button held, however short the touch, and opens without it. */
+    for (int held = 1; held >= 0; held--) {
+        press(113);
+        im_event pen = point(2,IM_TOUCH_DOWN,IM_POINTER_KIND_PEN,100);
+        pen.pen_flags = held ? IM_PEN_FLAG_BARREL : 0;
+        window.event(&window,&pen);
+        pen.kind = IM_TOUCH_UP;
+        pen.timestamp_ms += 10;
+        window.event(&window,&pen);
+        CHECK(v.game.cells[2].mark == (held ? FLAG : NONE) && v.game.cells[2].open == !held);
+    }
     return 0;
 }
 

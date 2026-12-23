@@ -12,6 +12,8 @@ python ../SDK/tools/app_build.py .
 
 `engine/` has no window and calls no Windows function. `src/` is the program around it.
 
+[docs/guide](docs/guide/README.md) is the guide for players and [docs/building.md](docs/building.md) says how to build, test and capture.
+
 ## Design
 
 The Windows build opens the first row, counters, board area and footer. The board and control actions are still in development. From WSL, `python3 tools/check_native.py ready --within Difficulty` compares the native heading in both themes. It uses `window-capture.exe` from the build folder. The release program refuses capture switches.
