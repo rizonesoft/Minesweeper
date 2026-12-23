@@ -989,6 +989,16 @@ Short, quiet and our own. Off until they are wanted.
 - **The real program:** a test asks Windows' mixer for the session of the process of `Minesweeper.exe` and its own peak (`IAudioSessionManager2`, `IAudioSessionControl2`, `IAudioMeterInformation`), never the peak of the device. Two copies run at once, one with sounds and one without: only the first has a peak above zero after a move, and before its first move it has no session either.
 - **The guide:** `docs/guide/files.md` says that the program has no function for a network and names no tier. The tier stands in `tests/test_guide.py` alone. The sentence stays if the imports of tier 3 have none, which the test reads from the SDK's list.
 
+**Corrected 2026-12-23 after the second plan review.**
+
+- **From the switch to the player.** When the card Sounds is turned off, `src/settings.c` calls `View.sound(NO_SOUND)`, which is no sound but the cancellation; it is the one call that is made with the setting off. `tests/settings_tests.c` presses the card itself and reads that call apart from the sounds of moves; `tests/sounds_tests.c` proves what it does to a request, to an open that runs and to a sound that plays.
+- **What the device is given.** `tests/sounds_tests.c` asks the program's own fill function for the samples, from the frame that the player went to and in steps of 480 as the SDK does, and compares them with the recording: all four whole, with a short last step and nothing behind it, and each again when the next cuts it.
+- **The first request** starts the thread. It is timed too, against a device that never answers and after a thread that Windows refused, and is back within 100 ms.
+- **Two ways to end.** Normally `sounds_end` closes the player and joins the thread. When the thread has not come back from an open or a close after 1 second, the program ends without it. Both are tested with a call that never returns, the close in a process of its own (`sounds-tests stuck`), and each process ends with exit code 0.
+- **The times with sounds on are a test of the suite.** `test_input_is_seen_at_once` in `tests/test_window.py` runs `tools/measure_input.py --sounds`, so the limit holds with sounds from now on. It needs a display at 150 percent and a sound device, so it runs on such a computer and `NOT_THERE` names it for GitHub, as before.
+- **The files of the tests.** The program itself reads and writes no file for its sounds. The two tests that turn them on write a game into a new temporary folder that stands in for the profile, one for each copy; a copy that shows no window, keeps another setting or is unknown to the mixer makes the measurement fail, and the player's own folder is never opened.
+- §28 has an item for listening to the four sounds.
+
 **Phase:** 2
 **Needs:** display-session, sound
 **Surface:** yes
@@ -1006,7 +1016,7 @@ Short, quiet and our own. Off until they are wanted.
 
 - [ ] Build with an SDK that has sound playback, by moving `sdk.json` to a green commit in a commit of its own when the pinned one lacks it. Done when: `python3 tools/sdk_ready.py --pinned sound` exits 0 and the build passes. Cheaper substitute: an unpinned copy.
 - [ ] Make the sounds in `src/sound_data.c` with `tools/make_sounds.py` as "The sounds" says. Done when: `tools/make_sounds.py --check` exits 0, two runs with the Python of Windows and of WSL give the same bytes, and `tests/test_sounds.py` fails for a sound that is longer than 400 ms, one whose peak is over 8,231, one that does not begin and end at zero, one that is silent and one that was changed by hand. Cheaper substitute: recordings.
-- [ ] Play them in `src/sounds.c` as "Who opens the device" says. Done when: `tests/sounds_tests.c`, with a player and a clock of its own, proves that nothing is started without a request, that two requests before the thread wakes play the last alone, that a request during a sound cuts it, that the device is closed after 10 seconds and opened again by the next request, that a device that fails to open, is lost or refuses its thread or memory drops the sound and nothing else and that the next is tried, and that `sounds_end` returns in each of these states with the player closed and the thread gone. Cheaper substitute: the SDK's call within the move.
+- [ ] Play them in `src/sounds.c` as "Who opens the device" says. Done when: `tests/sounds_tests.c`, with a player and a clock of its own, proves that nothing is started without a request, that two requests before the thread wakes play the last alone, that a request during a sound cuts it, that the device is closed after 10 seconds and opened again by the next request, that a device that fails to open, is lost or refuses its thread or memory drops the sound and nothing else and that the next is tried, and that `sounds_end` returns in each of these states with the player closed and the thread gone, or after 1 second without them when the device never answers. Cheaper substitute: the SDK's call within the move.
 - [ ] Never hold up the window. Done when: with a player whose open takes 2 seconds, `sounds_play` returns in under 20 ms in each of 100 calls after the first and in under 1 ms in at least 90 of them, since a busy computer can take the processor away for longer and `sounds_end` within the open that is running, and `tools/measure_input.py` holds its limits with sounds on. Cheaper substitute: waiting for the sound.
 - [ ] Give each move its sound through `moved` as "Who plays what" says. Done when: `tests/play_tests.c` and `tests/hint_tests.c` read the sounds of an opening of one square and of more than 200, a flag, a question mark and its removal, opening around a number, a win, a loss, a followed hint, and none for Undo, New game, Pause, a refused move and a game that was read, each from the calls of `View.sound`. Cheaper substitute: a sound for each square.
 - [ ] Follow the setting, off for a new player. Done when: `tests/settings_tests.c` reads no call until Sounds is on, one for the next move after that, and none after it is off again; a sound that plays when it is turned off ends. Cheaper substitute: on at first.
@@ -1014,7 +1024,7 @@ Short, quiet and our own. Off until they are wanted.
 - [ ] Say in `docs/guide/settings.md` which sounds there are, in place of "not there yet", and hold the sentence on networks in `docs/guide/files.md` to tier 3 in `tests/test_guide.py`. Done when: `python3 -m unittest tests.test_guide` passes with that text and fails when tier 3 gets a function for a network. Cheaper substitute: the old sentence.
 - [ ] Commit: `window: sounds`
 
-**Test checkpoint:** `tier` in `app.json` is 3, `python3 tools/make_sounds.py --check`, `python3 -m unittest tests.test_sounds tests.test_guide` and the programs `sounds-tests`, `play-tests`, `hint-tests` and `settings-tests` exit 0; each new check fails when the line that it holds is taken out; the build of the commit is green at GitHub (§33).
+**Test checkpoint:** `tier` in `app.json` is 3, `python3 tools/make_sounds.py --check`, `python3 -m unittest tests.test_sounds tests.test_guide tests.test_window.Window.test_input_is_seen_at_once` and the programs `sounds-tests`, `sounds-tests stuck`, `play-tests`, `hint-tests` and `settings-tests` exit 0; each new check fails when the line that it holds is taken out; the build of the commit is green at GitHub (§33).
 
 ## 23. Motion
 
@@ -1205,6 +1215,7 @@ The design was approved by eye, so the program is looked at too. No other sectio
 2. File what comes of it. Done when: each remark has an owner.
 
 - [ ] Show the program from the archive on the operator's own screen. Done when: `docs/operator-look.md` has Approved or a remark for each state, in the operator's words. Cheaper substitute: a recording.
+- [ ] Let the operator hear the four sounds of §22 and ten quick moves behind each other. Done when: `docs/operator-look.md` has Approved or a remark for each, in the operator's words. Cheaper substitute: a look at their waveforms.
 - [ ] File each remark as a section with `add-todo`. Done when: `docs/operator-look.md` names the section beside each. Cheaper substitute: a note.
 - [ ] Commit: `docs: the operator's look`
 
