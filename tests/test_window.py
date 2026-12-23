@@ -5,7 +5,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -23,6 +25,30 @@ def windows_runner():
     finally:
         sys.path.pop(0)
         sys.dont_write_bytecode = previous
+
+
+def read_saved(path):
+    """What the game kept. While the program puts a new file in its place, Windows refuses to open it for a moment."""
+    end = time.monotonic() + 2
+    while True:
+        try:
+            return path.read_bytes()
+        except PermissionError:
+            if time.monotonic() > end:
+                raise
+            time.sleep(.005)
+
+
+class Kept(unittest.TestCase):
+    def test_a_file_that_is_being_replaced_is_read_again(self):
+        path = mock.Mock(read_bytes=mock.Mock(side_effect=[PermissionError(13, "Permission denied")]*3 + [b"MSWP"]))
+        self.assertEqual(read_saved(path), b"MSWP")
+
+    def test_one_that_stays_locked_is_an_error(self):
+        path = mock.Mock(read_bytes=mock.Mock(side_effect=PermissionError(13, "Permission denied")))
+        with mock.patch.object(time, "monotonic", side_effect=[0, 1, 3]), self.assertRaises(PermissionError):
+            read_saved(path)
+        self.assertEqual(path.read_bytes.call_count, 2)
 
 
 class Window(unittest.TestCase):
@@ -250,11 +276,11 @@ class Window(unittest.TestCase):
 
         def saved():
             """Level, shape, columns, rows and state in the file."""
-            data = target.read_bytes()
+            data = read_saved(target)
             return data[5], data[6], data[8], data[9], data[12]
 
         def marks():
-            data = target.read_bytes()
+            data = read_saved(target)
             count = data[8]*data[9]
             return [i for i in range(count) if data[252+count+i] & 12]
 
@@ -290,13 +316,13 @@ class Window(unittest.TestCase):
             self.assertEqual(marks(), [])
             game.key(13)
             self.assertEqual(saved()[4], 1)
-            playing = target.read_bytes()
+            playing = read_saved(target)
             # The question changes nothing until Start, by Enter, answers it.
             game.choose(0)
-            self.assertEqual(target.read_bytes(), playing)
+            self.assertEqual(read_saved(target), playing)
             game.key(27)
             game.key(27)  # from the level button, where the menu was opened, to the board
-            self.assertEqual(target.read_bytes(), playing)
+            self.assertEqual(read_saved(target), playing)
             game.choose(0)
             game.key(13)
             self.assertEqual(saved(), (0, 0, 10, 10, 0))
@@ -373,14 +399,14 @@ class Window(unittest.TestCase):
         import zlib
 
         def practice():
-            data = target.read_bytes()
+            data = read_saved(target)
             return data[7], data[12], struct.unpack_from("<H", data, 250)[0]
 
         # A Ready custom board of 8 by 8 with 14 mines in the file of an Easy one.
         with launch() as game:
             game.choose(4)
             game.choose(0)
-        data = bytearray(target.read_bytes())
+        data = bytearray(read_saved(target))
         self.assertEqual(data[4:13], bytes((5, 0, 0, 0, 10, 10, 14, 0, 0)))
         self.assertEqual(data[250:452], bytes(202))
         data[5], data[8:12] = 3, bytes((8, 8, 14, 0))
@@ -407,12 +433,12 @@ class Window(unittest.TestCase):
             game.key(39)
             game.key(13)
             self.assertEqual(practice(), (1, 1, 1))
-            playing = target.read_bytes()
+            playing = read_saved(target)
             game.key(ord("H"))
             game.paint()
             height = game.size()[1] - tall
             self.assertIn(round(height), (94, 114, 134))
-            self.assertEqual(target.read_bytes(), playing)
+            self.assertEqual(read_saved(target), playing)
         # It ended with a hint open: the same game, at the height of before.
         with launch() as game:
             self.assertEqual(practice(), (1, 1, 1))
@@ -455,45 +481,45 @@ class Window(unittest.TestCase):
 
         with launch() as game:
             game.choose(0)
-            if target.read_bytes()[12]:
+            if read_saved(target)[12]:
                 game.key(13)  # Start, where a game was in play
         score = struct.pack("<5IQ", 5, 3, 2, 2, 71, 300)
         shape = (score + bytes(56) + score)
-        data = bytearray(target.read_bytes())
+        data = bytearray(read_saved(target))
         self.assertEqual(data[5:7], bytes((0, 0)))
         data[26:250] = shape*2
         struct.pack_into("<I", data, len(data) - 4, zlib.crc32(data[:-4]))
         target.write_bytes(data)
 
         def scores():
-            return target.read_bytes()[26:250]
+            return read_saved(target)[26:250]
 
         with launch(crash=True) as game:
             self.assertEqual(scores(), shape*2)
             game.key(39)
             game.key(13)
-            self.assertEqual(target.read_bytes()[12], 1)
-            playing = target.read_bytes()
+            self.assertEqual(read_saved(target)[12], 1)
+            playing = read_saved(target)
             for entry in (2, 1):
                 game.choose(entry, more=True)
                 game.key(33)
                 game.key(34)
                 game.key(13)  # Close has the focus
                 game.key(27)  # and the first row had it before
-                self.assertEqual(target.read_bytes(), playing)
+                self.assertEqual(read_saved(target), playing)
             game.choose(1, more=True)
             game.key(9)
             game.key(13)  # Reset…
             game.paint()
             game.key(13)  # Cancel has the focus
-            self.assertEqual(target.read_bytes(), playing)
+            self.assertEqual(read_saved(target), playing)
             game.key(9)
             game.key(13)
             game.key(9)
             game.key(13)  # Reset
             game.paint()
             self.assertEqual(scores(), bytes(112) + shape)
-            self.assertEqual(target.read_bytes()[252:-4], playing[252:-4])
+            self.assertEqual(read_saved(target)[252:-4], playing[252:-4])
         with launch() as game:
             self.assertEqual(scores(), bytes(112) + shape)
             game.choose(1, more=True)
@@ -512,11 +538,11 @@ class Window(unittest.TestCase):
         user.GetDC.restype = w.HDC
 
         def settings():
-            return tuple(target.read_bytes()[13:18])
+            return tuple(read_saved(target)[13:18])
 
         def kept():
             """The file without the settings, the clock and the checksum."""
-            data = target.read_bytes()
+            data = read_saved(target)
             return data[:13] + data[26:-4]
 
         def light(game, x, y, width=1, height=1):
@@ -547,7 +573,7 @@ class Window(unittest.TestCase):
             game.key(13)
 
         with launch(crash=True) as game:
-            if target.read_bytes()[7] == 0:
+            if read_saved(target)[7] == 0:
                 game.choose(0, more=True)
                 game.key(13)  # Start, where a game was in play
             game.key(39)
@@ -620,7 +646,7 @@ class Window(unittest.TestCase):
             cells = 252 + count + 10*moves
             return bytes(data[4:13] + data[250:252] + data[cells:cells + count])
 
-        start = bytearray(target.read_bytes())
+        start = bytearray(read_saved(target))
         self.assertEqual((start[12], start[17]), (1, 1))
         # The board is dealt anew in every run. A square that is still covered and has no mine shows the move on each.
         columns, cells = start[8], game_of(start)[-start[8]*start[9]:]
@@ -637,9 +663,9 @@ class Window(unittest.TestCase):
                     game.key(key)
                 time.sleep(1)
                 after = board(game)
-                self.assertNotEqual(game_of(target.read_bytes()), game_of(start))
+                self.assertNotEqual(game_of(read_saved(target)), game_of(start))
                 self.assertNotEqual(before, after)
-                seen.append((after, game_of(target.read_bytes())))
+                seen.append((after, game_of(read_saved(target))))
         self.assertEqual(seen[0][1], seen[1][1])
         self.assertEqual(seen[0][0], seen[1][0])
 
@@ -710,7 +736,7 @@ class Window(unittest.TestCase):
         def wait_save(previous=None):
             for _ in range(120):
                 if target.exists():
-                    data = target.read_bytes()
+                    data = read_saved(target)
                     if data != previous:
                         return data
                 time.sleep(.05)
@@ -801,12 +827,12 @@ class Window(unittest.TestCase):
                     click(width-110, 52)
                     x, y = (width/2-181.5, 163) if shape else (width/2-175.5, 158)
                     click(x, y)
-                    data = target.read_bytes()
+                    data = read_saved(target)
                     self.assertEqual((data[4], data[6], data[12], data[352] & 12), (5, shape, 0, 4),
                                      (width, dpi, user.IsZoomed(hwnd)))
                     for mark in (8, 0):
                         click(x, y)
-                        self.assertEqual(target.read_bytes()[352] & 12, mark)
+                        self.assertEqual(read_saved(target)[352] & 12, mark)
                     click(width-110, 52)
 
                 # Operate the actual system menu by keyboard. Select by its
@@ -873,7 +899,7 @@ class Window(unittest.TestCase):
                 self.assertGreater(len(set(tiles)), 2)
                 self.assertEqual((active[12], active[250] & 12), (1, 4))
             with launch(crash=True) as post:
-                self.assertEqual(target.read_bytes(), active)
+                self.assertEqual(read_saved(target), active)
                 restored_flags, restored_clock, cover = visible()
                 self.assertEqual(len(set(cover)), 1)
                 self.assertEqual(restored_flags, flags)
@@ -887,7 +913,7 @@ class Window(unittest.TestCase):
                 self.assertGreater(int.from_bytes(frozen[18:26], "little"), 0)
             with launch() as post:
                 time.sleep(.12)
-            self.assertEqual(target.read_bytes(), frozen)
+            self.assertEqual(read_saved(target), frozen)
             # Use the private HWND only. SC_MINIMIZE and SC_RESTORE exercise
             # actual window transitions. Simulate lock delivery without locking Windows.
             for message, away, back in ((0x112, 0xF020, 0xF120), (0x02B1, 7, 8)):
@@ -903,7 +929,7 @@ class Window(unittest.TestCase):
                     post(message, back)
                     time.sleep(.12)
                     restored = bounds()
-                frozen = target.read_bytes()
+                frozen = read_saved(target)
                 self.assertEqual(frozen[:-26], paused[:-26])
                 self.assertEqual(struct.unpack_from("<iiHH", paused, len(paused)-19), original)
                 self.assertEqual(struct.unpack_from("<iiHH", frozen, len(frozen)-19), restored)
@@ -916,7 +942,7 @@ class Window(unittest.TestCase):
                 post(0x100, ord("F"))
                 post(0x101, ord("F"))
                 wait_save(frozen)
-            latest = target.read_bytes()
+            latest = read_saved(target)
             self.assertEqual(latest[251:-4], frozen[251:-4])
             self.assertEqual(latest[250] & 12, 8)
             self.assertGreater(int.from_bytes(latest[18:26], "little"), int.from_bytes(frozen[18:26], "little"))
@@ -924,7 +950,7 @@ class Window(unittest.TestCase):
             with launch() as post:
                 post(0x100, 113)
                 post(0x101, 113)
-            self.assertEqual(target.read_bytes(), b"MSWP\xff")
+            self.assertEqual(read_saved(target), b"MSWP\xff")
             with launch() as post:
                 target.write_bytes(frozen)
                 handle = w.HWND(windows[0])
@@ -939,13 +965,13 @@ class Window(unittest.TestCase):
                 for key in (113, 113, 9, 13, 13, 9, 13, 9, 13):
                     post(0x100, key)
                     post(0x101, key)
-            self.assertEqual(target.read_bytes(), b"MSWP\xff")
+            self.assertEqual(read_saved(target), b"MSWP\xff")
             target.write_bytes(b"broken")
             with launch() as post:
                 post(0x100, 13)
                 post(0x101, 13)
             self.assertEqual(target.with_suffix(".bin.damaged").read_bytes(), b"broken")
-            clean = target.read_bytes()
+            clean = read_saved(target)
             self.assertEqual(clean[4:18], bytes([5,0,0,0,10,10,14,0,0,0,1,1,0,1]))
             for shape in (1, 0):
                 board = bytearray(clean)
@@ -954,7 +980,7 @@ class Window(unittest.TestCase):
                 target.write_bytes(board)
                 with launch():
                     native_walk(shape)
-                self.assertEqual(target.read_bytes()[:-26], board[:-26])
+                self.assertEqual(read_saved(target)[:-26], board[:-26])
             for discard in (False, True):
                 with launch(abandon=True) as post:
                     hwnd = w.HWND(windows[0])
@@ -970,12 +996,12 @@ class Window(unittest.TestCase):
                             self.assertTrue(user.PostMessageW(hwnd, 0x201, 1, pt))
                             self.assertTrue(user.PostMessageW(hwnd, 0x202, 0, pt))
                         for _ in range(100):
-                            data = target.read_bytes()
+                            data = read_saved(target)
                             if data[352] & 12 or data[12]:
                                 break
                             time.sleep(.02)
                         self.assertEqual((data[12], data[352] & 12), (0, 4), (width, dpi))
-                    before = target.read_bytes()
+                    before = read_saved(target)
                     kernel = ct.WinDLL("kernel32")
                     kernel.CreateFileW.restype = w.HANDLE
                     lock = kernel.CreateFileW(str(target), 0x80000000, 0, None, 3, 0, None)
@@ -998,17 +1024,17 @@ class Window(unittest.TestCase):
                         kernel.CloseHandle(w.HANDLE(lock))
                     if not discard:
                         key(13)
-                        self.assertEqual(target.read_bytes()[352] & 12, 8)
+                        self.assertEqual(read_saved(target)[352] & 12, 8)
                         post(0x112, 0xf060)
                 if discard:
-                    self.assertEqual(target.read_bytes(), before)
+                    self.assertEqual(read_saved(target), before)
             # The retried question mark survived the discard. Clear it
             # through the game before the untouched Ready placement walk.
             with launch() as post:
-                self.assertEqual(target.read_bytes()[352] & 12, 8)
+                self.assertEqual(read_saved(target)[352] & 12, 8)
                 post(0x100, ord("F"))
                 post(0x101, ord("F"))
-            restored = target.read_bytes()
+            restored = read_saved(target)
             self.assertEqual(restored[:-26], clean[:-26])
             clean = restored
             # Move with no game action or normal close before the kill.
