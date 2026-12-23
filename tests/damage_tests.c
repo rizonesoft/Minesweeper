@@ -900,8 +900,7 @@ static int fields(void) {
 }
 
 int im_main(void) {
-    /* What stands apart takes as long as all others together. "apart" runs it, and "others" everything else. */
-    static const struct { const wchar_t *name; int (*run)(void); bool apart; } parts[] = {
+    static const struct { const wchar_t *name; int (*run)(void); } parts[] = {
         {L"fields",fields},
         {L"little",little},
         {L"not_the_last",not_the_last},
@@ -915,13 +914,14 @@ int im_main(void) {
         {L"hints",hints},
         {L"crowd",crowd},
         {L"failed_saves",failed_saves},
-        {L"chances",chances,true},
+        {L"chances",chances},
     };
+    /* chances takes as long as all others together. "apart" runs it, and "others" everything else. */
     bool one = false, apart = im_has_argument(L"apart"), others = im_has_argument(L"others");
     int result = 0;
     for (size_t i = 0; i < sizeof parts/sizeof *parts; i++) one |= im_has_argument(parts[i].name);
     for (size_t i = 0; !result && i < sizeof parts/sizeof *parts; i++) if (
-            one ? im_has_argument(parts[i].name) : apart == others || apart == parts[i].apart) {
+            one ? im_has_argument(parts[i].name) : apart == others || apart == (parts[i].run == chances)) {
         result = parts[i].run();
         if (result) CASE(false,(int)i,0,0,0);
     }
