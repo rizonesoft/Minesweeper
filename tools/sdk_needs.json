@@ -100,25 +100,24 @@
     ]
   },
   "limits": {
-    "what": "the check of speed and resources for every program",
-    "sections": [
-      "D01 T01 §25"
+    "what": "the check of speed and resources for every program in a successful SDK main build",
+    "files": [
+      "tools/program_limits.py"
     ]
   },
   "site-kit": {
-    "what": "the website kit",
-    "sections": [
-      "D01 T01 §26",
-      "D01 T01 §27",
-      "D01 T01 §28",
-      "D01 T01 §29"
+    "what": "the website kit in a successful SDK main build",
+    "files": [
+      "tools/program_pages.py",
+      "tools/program_site.py",
+      "tools/program_repair.py",
+      ".github/workflows/program-site.yml"
     ]
   },
   "readme-kit": {
-    "what": "the README and picture kit",
-    "sections": [
-      "D01 T01 §26",
-      "D01 T01 §27"
+    "what": "the README and picture kit in a successful SDK main build",
+    "files": [
+      "tools/program_pages.py"
     ]
   }
 }

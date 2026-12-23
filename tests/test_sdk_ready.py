@@ -37,6 +37,16 @@ class SdkReady(unittest.TestCase):
                     sdk_ready, "at", return_value=lambda path: "bool is_double_click;"):
                 self.assertTrue(sdk_ready.main(["key-repeat"]))
 
+    def test_a_kit_is_there_once_a_green_build_has_all_its_files(self):
+        needs = json.loads((ROOT / "tools/sdk_needs.json").read_text(encoding="utf-8"))
+        for name in ("limits", "readme-kit", "site-kit"):
+            files = needs[name]["files"]
+            for left_out in (None, *files):
+                with self.subTest(name, left_out=left_out), mock.patch.object(sdk_ready, "green_build", return_value="a"*40), mock.patch.object(
+                        sdk_ready, "at", return_value=lambda path: "" if path == left_out or path not in files else "there") as read:
+                    self.assertEqual(sdk_ready.main([name]), left_out is not None)
+                    read.assert_called_once_with("a"*40)
+
     def test_pause_waits_for_both_notifications_in_sdk_section_36(self):
         need = json.loads((ROOT / "tools/sdk_needs.json").read_text(encoding="utf-8"))["pause-events"]
         self.assertTrue(sdk_ready.missing(need, lambda _: "| [ ] | D07 T01 §36 | Window events |"))

@@ -4,7 +4,7 @@
     python3 tools/sdk_ready.py caption    the probe of that Need in todo/plan.json
     python3 tools/sdk_ready.py --pinned caption    whether the SDK this program is built with has it
 
-tools/sdk_needs.json lists what is needed. Section probes use SDK main and event fields use its latest successful main build, never its
+tools/sdk_needs.json lists what is needed. Section probes use SDK main; event fields and files use its latest successful main build, never its
 working files, where a run may be in the middle of something, or with --pinned in the commit of sdk.json. Main is fetched when the last look is ten minutes old;
 without a network the last one fetched is used. What is missing is printed.
 """
@@ -67,6 +67,8 @@ def missing(need, read):
     if "event_field" in need:
         field = need["event_field"]
         return [] if field in read("include/impossible/window.h") else [field]
+    if "files" in need:
+        return [path for path in need["files"] if not read(path)]
     plan = read("todo/implementation-plan.md")
     if not plan:
         return [f"no Impossible SDK to ask in {SDK}"]
@@ -80,7 +82,7 @@ def main(arguments):
     if len(arguments) != 1 or arguments[0] not in needs:
         raise SystemExit(f"usage: sdk_ready.py [--pinned] {'|'.join(needs)}")
     need = needs[arguments[0]]
-    if pinned or "event_field" in need:
+    if pinned or "sections" not in need:
         sha = json.loads((ROOT / "sdk.json").read_text(encoding="utf-8"))["commit"] if pinned else green_build()
         lacks = missing(need, at(sha))
     else:
