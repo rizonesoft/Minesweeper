@@ -4,15 +4,15 @@ Each line of this table is held by a test of the program, named beside it.
 
 | What you can count on | Test |
 | --- | --- |
-| Menus open, move, choose and close with the keyboard alone. | `keyboard` of `menu-tests` |
-| A practice game can be finished with the keyboard alone. | `walk` of `hint-tests` |
+| Menus work with the keyboard alone. | `keyboard` of `menu-tests` |
+| A practice game can be finished with the keyboard alone. | `focus` of `hint-tests` |
 | The square that has the keyboard shows a ring. | `focus_pixels` of `board-view-tests` |
-| In a contrast theme the lines of the squares have the colours that Windows gives. | `contrast` of `board-view-tests` |
-| In a contrast theme the ring of a hint has the highlight colour of Windows, on hexagons too. | `contrast` of `hex-view-tests` |
-| Squares do not fade when Windows has its animations off. | `followed` of `motion-tests` |
-| Squares do not fade when Animations is off in Settings. | `followed` of `motion-tests` |
-| From 100 to 300 percent every square has the same size and the same gap. | `geometry` of `board-view-tests` |
-| From 100 to 300 percent the texts of the help and the statistics can be scrolled into view in a low window. | `scrolled` of `reading-tests` |
+| In a contrast theme squares have the line colour of Windows. | `contrast` of `board-view-tests` |
+| In a contrast theme a hint has the highlight colour. | `contrast` of `hex-view-tests` |
+| Squares do not fade when Windows has animations off. | `followed` of `motion-tests` |
+| Squares do not fade when Animations is off. | `followed` of `motion-tests` |
+| From 100 to 300 percent all squares have one size. | `geometry` of `board-view-tests` |
+| In a low window long texts can be scrolled into view. | `scrolled` of `reading-tests` |
 
 All keys are in [Keys and pointer](keys.md).
 

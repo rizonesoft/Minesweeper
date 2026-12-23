@@ -21,13 +21,44 @@ Nothing leaves your computer. There is no account, no update check and no teleme
 
 ## What a notice means
 
-| Notice | What happened | What you can do |
-| --- | --- | --- |
-| **Game not saved** | The last move could not be written. The reason stands below. | **Retry** tries again. **Close** asks once more and then ends the program. **Play on** goes on with the game. |
-| **Save unconfirmed** | The move was written, but what the program then read back was not the same. | **Retry** tries again. **Close** asks once more and then ends the program. **Play on** goes on with the game. |
-| **Close without retrying?** | You chose Close while moves are not saved. | **Go back** returns to the notice before. **Close anyway** ends the program without the moves since the last save. |
-| **Cannot open this game** | The saved game is there and cannot be read now. It stays as it is. | **Retry** or **Check again** reads it again. **Close** ends the program. |
-| **Damaged save** | The saved game was not whole. It was set aside, and a fresh game began. | **Continue** goes on. |
+### Game not saved
+
+The last move could not be written. The reason stands below it.
+
+- **Retry** Tries again.
+- **Close** Asks once more and then ends the program.
+- **Play on** Goes on with the game.
+
+### Save unconfirmed
+
+The move was written, but the program could not make sure of it by reading it back. It may be saved or not.
+
+- **Retry** Tries again.
+- **Close** Asks once more and then ends the program.
+- **Play on** Goes on with the game.
+
+### Close without retrying?
+
+You chose Close, and your latest moves may not be saved.
+
+- **Go back** Returns to the notice before.
+- **Close anyway** Ends the program. Your latest moves may be lost.
+
+### Cannot open this game
+
+The saved game is there and cannot be read now. It stays as it is.
+
+- **Retry** Reads it again.
+- **Check again** Reads it again. It stands in place of Retry when the game is of a newer version.
+- **Close** Ends the program.
+
+### Damaged save
+
+The saved game was not whole and was set aside. At the start of the program a fresh game begins. While you play, your game goes on and is saved anew.
+
+- **Continue** Closes the notice.
+
+## Why a save failed
 
 Until a save succeeds, moves made after Play on are only in the open window, and the foot says "Not saved".
 

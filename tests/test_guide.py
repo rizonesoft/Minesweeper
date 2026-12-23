@@ -24,177 +24,230 @@ MENU_KEYS = ("Up", "Down", "Home", "End", "Enter", "Space", "Escape", "A letter"
 
 # keys, when, what, source, the line that does it, test program, its part, what that part has to hold
 KEYS = {
-    "Everywhere": [
+    "While no menu, dialog or notice is open": [
         ("F2", "", "Starts a new game on the same board, without asking.",
          "play", "if (k == F2)", "play", "focus_repeat",
-         r'else if \(k == 113\) CHECK'),
+         (r"\{'F',113,32,13\}",
+          r"k == 113\) CHECK\(!v\.game\.cells\[1\]\.mark\)",)),
         ("P", "", "Pauses the game and goes on with it.",
          "play", "if (k == 'P')", "play", "paused_game",
-         r"press\('P'\)"),
+         (r"key\('P',true\)",
+          r"CHECK\(b->paused && v\.focus == RESUME",)),
         ("Tab", "", "Goes to the next control.",
-         "window", "event->key == 9", "play", "paused_game",
-         r'press\(9\)'),
+         "window", "event->key == 9", "hint", "focus",
+         (r"press\(TAB\);\n    CHECK\(v->focus == CLOSE_HINT\)",)),
         ("Shift+Tab", "", "Goes to the control before.",
-         "window", "event->mods & IM_MOD_SHIFT ? -1 : 1", "play", "finish",
-         r'\.key=9,\.mods=IM_MOD_SHIFT'),
+         "window", "event->mods & IM_MOD_SHIFT ? -1 : 1", "hint", "focus",
+         (r"window\.event\(&window,&tab\);\n    CHECK\(v->focus == CLOSE_HINT\)",
+          r"\.mods=IM_MOD_SHIFT",)),
         ("Space, Enter", "on a button", "Presses it when the key is let go.",
          "play", "v->action_key = k;", "play", "controls",
-         r'press\(32\);\n    CHECK\(v\.flag_mode\);\n    press\(13\);'),
+         (r"press\(32\);\n    CHECK\(v\.flag_mode\);\n    press\(13\);\n    CHECK\(!v\.flag_mode\)",)),
         ("F", "off the board", "Turns flag mode on and off. A click or a tap then flags.",
          "play", "act(v,v->focus == GRID ? GRID : FLAGS", "play", "controls",
-         r"press\('F'\);\n    CHECK\(v\.flag_mode\);"),
+         (r"press\('F'\);\n    CHECK\(v\.flag_mode\);\n    press\('F'\);\n    CHECK\(!v\.flag_mode\)",)),
         ("H", "in practice", "Shows a hint.",
-         "play", "if (k == 'H' && !event->mods && v->game.practice", "hint", "keys",
-         r"press\('H'\)"),
+         "play", "if (k == 'H' && !event->mods && v->game.practice", "hint", "focus",
+         (r"press\('H'\);\n        CHECK\(v->focus == WHY && v->keyboard\)",)),
         ("Escape", "a hint is open", "Closes the hint.",
-         "play", "if (k == ESCAPE && v->hint_open", "hint", "refusals",
-         r'press\(ESCAPE\)'),
+         "play", "if (k == ESCAPE && v->hint_open", "hint", "focus",
+         (r"press\(ESCAPE\);\n    CHECK\(v->focus == FLAGS && v->keyboard && silent\(\)\)",)),
         ("Ctrl+Z", "in practice", "Takes the last move back.",
          "play", "if (k == 'Z' && event->mods == IM_MOD_CTRL)", "hint", "keys",
-         r"chord_key\('Z',IM_MOD_CTRL"),
+         (r"chord_key\('Z',IM_MOD_CTRL,i > 0\);\n    CHECK\(!g->entries && g->board\.state == READY\)",)),
         ("Alt, F10", "pressed alone", "Goes to the first row of the window, and back to where you were.",
          "play", "bool alone = !(event->mods & (IM_MOD_CTRL|IM_MOD_SHIFT)) && (k == ALT || (k == F10 && !event->mods));", "menu", "keyboard",
-         r'taps\[\] = \{ALT,F10\}'),
+         (r"taps\[\] = \{ALT,F10\}",
+          r"CHECK\(key\(taps\[i\],false\) && v->focus == LEVEL",
+          r"CHECK\(v->focus == GRID && v->tile_focus == 55\)",)),
     ],
     "In the first row": [
         ("Left, Right", "", "Goes between the level and More.",
          "play", "v->focus = v->focus == LEVEL ? MORE : LEVEL;", "menu", "keyboard",
-         r'press\(RIGHT\);\n        CHECK\(v->focus == MORE\)'),
+         (r"press\(RIGHT\);\n        CHECK\(v->focus == MORE\)",
+          r"press\(LEFT\);\n        CHECK\(v->focus == MORE\)",)),
         ("Down", "", "Opens the menu.",
          "play", "if (!repeat) menu_open(v,v->focus);", "menu", "keyboard",
-         r'opens\[i\] == DOWN'),
+         (r"CHECK\(key\(opens\[i\],true\) && v->menu\.open == \(opens\[i\] == DOWN\)\)",)),
         ("Escape", "you came with Alt or F10", "Goes back to where you were.",
          "play", "if (k == ESCAPE && v->bar)", "menu", "keyboard",
-         r'press\(i \? ESCAPE : taps\[i\]\)'),
+         (r"press\(ESCAPE\);\n        CHECK\(v->focus == GRID\)",)),
     ],
     "On the board": [
         ("Left, Right, Up, Down", "", "Goes to the next square that way.",
-         "play", "if (key == UP && i >= w) return i-w;", "play", "controls",
-         r'press\(37\); press\(38\)'),
+         "play", "if (key == UP && i >= w) return i-w;", "play", "finish",
+         (r"else if \(i\) press\(39\);\n            CHECK\(v\.tile_focus == i\)",
+          r"press\(36\); press\(40\)",)),
         ("Shift+Up, Shift+Down", "on hexagons", "Goes to the other of the two squares above or below.",
          "play", "hex_arrow(w,b->count,i,directions[key-LEFT],shift)", "play", "controls",
-         r'\.key=40,\.mods=IM_MOD_SHIFT'),
+         (r"\.key=40,\.mods=IM_MOD_SHIFT\}\);\n        CHECK\(v\.tile_focus == 22\)",
+          r"\.key=38,\.mods=IM_MOD_SHIFT\}\);\n        CHECK\(v\.tile_focus == 11\)",)),
         ("Home, End", "", "Goes to the first or last square of the row.",
          "play", "case HOME: return i-x;", "play", "controls",
-         r'press\(35\);[\s\S]*press\(36\)'),
+         (r"press\(35\); press\(39\);\n    CHECK\(v\.tile_focus == 9\)",
+          r"press\(36\); press\(39\); press\(38\);\n    CHECK\(v\.tile_focus == 81\)",)),
         ("Page Up, Page Down", "", "Goes to the top or bottom square of the column.",
          "play", "case PAGE_UP: return x;", "play", "controls",
-         r'press\(34\);[\s\S]*press\(33\)'),
+         (r"press\(34\); press\(40\);\n    CHECK\(v\.tile_focus == 99\)",
+          r"press\(33\); press\(40\);\n    CHECK\(v\.tile_focus == 11\)",)),
         ("Space", "", "Opens the square.",
          "play", "else v->gesture = OPEN;", "reading", "ways",
-         r'press\(SPACE\)'),
+         (r"way == 2\) press\(SPACE\)",
+          r"way < 3\) CASE\(g->cells\[tile\]\.open",)),
         ("Enter", "", "Opens the square. On an open number it opens the neighbours.",
          "play", "if (k == ENTER && v->focus == GRID && v->game.cells[v->tile_focus].open)", "reading", "ways",
-         r'press\(ENTER\)'),
+         (r"else press\(ENTER\)",
+          r"CASE\(after > before && g->cells\[16\]\.open",)),
         ("F", "", "Goes from flag to question mark to empty.",
          "play", "v->tile_focus,MARK);", "play", "mark_cycles",
-         r"press\('F'\)"),
+         (r"press\('F'\);\n",
+          r"CHECK\(v\.game\.cells\[0\]\.mark == \(i\+1\)%\(2\+q\)\)",)),
     ],
     "In menus": [
         ("Up, Down", "", "Goes to the entry above or below.",
          "menus", "im_menu_input(m,&input,v->scale);", "menu", "keyboard",
-         r'press\(DOWN\);\n    CHECK\(focused\(\"Easy\"\)\)'),
+         (r'press\(DOWN\);\n    CHECK\(focused\(\"Easy\"\)\)',
+          r'press\(UP\);\n    CHECK\(focused\(\"Hexagon tiles\"\)\)',)),
         ("Home, End", "", "Goes to the first or last entry.",
          "menus", "im_menu_input(m,&input,v->scale);", "menu", "keyboard",
-         r'press\(END\)'),
+         (r'press\(END\);\n    CHECK\(focused\(\"Hexagon tiles\"\)\)',
+          r'press\(HOME\);\n    CHECK\(focused\(\"Easy\"\)\)',)),
         ("Enter, Space", "", "Chooses the entry.",
          "menus", "im_menu_input(m,&input,v->scale);", "menu", "keyboard",
-         r'key\(ENTER,false\);\n    CHECK\(!v->menu\.open'),
-        ("Left, Right", "", "Goes to the other menu.",
+         (r"key\(ENTER,false\);\n    CHECK\(!v->menu\.open && !v->entry && v->dialog\.owner",)),
+        ("Left, Right", "in the level and More menus", "Goes to the other of the two.",
          "menus", "Control other = v->menu_button == LEVEL ? MORE : LEVEL", "menu", "keyboard",
-         r'press\(LEFT\);\n    CHECK\(focused\(\"Practice mode\"\)'),
+         (r'press\(LEFT\);\n    CHECK\(focused\(\"Practice mode\"\)',
+          r'press\(RIGHT\);\n    CHECK\(focused\(\"Easy\"\) && v->menu_button == LEVEL\)',)),
         ("Escape, Alt, F10", "", "Closes the menu.",
          "menus", "event->key == F10) input.key = IM_VK_MENU;", "menu", "keyboard",
-         r'key\(F10,true\) && !v->menu\.open'),
+         (r"press\(ESCAPE\);\n        CHECK\(!v->menu\.open",
+          r"press\(ALT\);\n    CHECK\(!v->menu\.open",
+          r"CHECK\(key\(F10,true\) && !v->menu\.open\)",)),
         ("A letter", "", "Goes to the next entry that begins with it.",
          "menus", "im_menu_input(m,&input,v->scale);", "menu", "keyboard",
-         r"letter\('m'\) && focused"),
+         (r"CHECK\(letter\('m'\) && focused\(\"Medium\"\)\)",)),
     ],
     "In dialogs": [
         ("Tab", "", "Goes to the next control of the dialog.",
          "settings", "if (key == TAB && !(event->mods & IM_INPUT_MOD_CTRL))", "settings", "opened",
-         r'press\(TAB\)'),
+         (r"press\(TAB\); CASE\(v->focus == order\[i%6\]",)),
         ("Shift+Tab", "", "Goes to the control before.",
          "settings", "event->mods & IM_INPUT_MOD_SHIFT ? COUNT : 1", "settings", "opened",
-         r'combined\(TAB,IM_MOD_SHIFT,true\)'),
+         (r"combined\(TAB,IM_MOD_SHIFT,true\);\n            CASE\(v->focus == order\[i%6\]",)),
         ("Enter, Space", "", "Presses the button or turns the switch.",
          "settings", "(key != ENTER && key != SPACE)", "settings", "turned",
-         r'press\(device == SPACED \? SPACE : ENTER\)'),
+         (r"press\(device == SPACED \? SPACE : ENTER\)",
+          r"CASE\(\*value\(id\) == !before",)),
         ("Alt+Down", "on the theme", "Opens the list of themes.",
          "dialog", "event->key == DOWN && event->mods & IM_MOD_ALT && v->focus == THEME", "settings", "listed",
-         r'list\(way\)'),
+         (r"CHECK\(!list\(way\)\)",
+          ("list", r"combined\(DOWN,IM_MOD_ALT,true\)"),
+          ("list", r"CASE\(v->menu\.open && v->menu_button == THEME"),)),
         ("Up, Down", "", "Scrolls the text by a line.",
          "dialog", "event->key == PAGE_UP || event->key == UP ? -step : step", "reading", "scrolled",
-         r'roll\(way,down\)'),
+         (("roll", r"way == 3\) press\(down \? DOWN : UP\)"),
+          r"CASE\(v->dialog\.offset == \(down \? l->limit : 0\)",)),
         ("Page Up, Page Down", "", "Scrolls the text by a page.",
          "dialog", "event->key == PAGE_UP || event->key == PAGE_DOWN ? page : PX(LINE)", "reading", "scrolled",
-         r'roll\(way,down\)'),
+         (("roll", r"way == 2\) press\(down \? 34 : 33\)"),
+          r"CASE\(v->dialog\.offset == \(down \? l->limit : 0\)",)),
         ("Escape", "", "Closes the dialog, as Cancel or Close does.",
          "dialog", "im_content_dialog_input(d,&input,false)", "menu", "question",
-         r'press\(ESCAPE\)'),
+         (r"way == 0\) press\(ESCAPE\)",
+          r"CHECK\(!v->dialog\.owner && !same\(\)\)",)),
     ],
     "In a notice about saving": [
         ("Tab, Shift+Tab", "", "Goes between its buttons.",
          "window", "event->key == 9", "session", "failures",
-         r'press\(9\)'),
+         (r"press\(9\);\n    press\(32\);\n    CHECK\(session\.confirming",)),
         ("Enter, Space", "", "Presses the button.",
          "play", "if (v->notice && k != SPACE && k != ENTER) return false;", "session", "failures",
-         r'press\(13\);\n    CHECK\(!session\.confirming'),
-        ("Escape", "the notice has Play on or Go back", "Does what that button does.",
+         (r"press\(32\);\n    CHECK\(session\.confirming",
+          r"press\(13\);\n    CHECK\(!session\.confirming",)),
+        ("Escape", "it has Play on or Go back", "Does what that button does.",
          "session", "if (s->confirming) choose(w,ACCEPT);", "session", "failures",
-         r'press\(27\)'),
+         (r"press\(27\);\n    CHECK\(!v->notice && v->unsaved\)",)),
     ],
 }
 POINTER = [
     ("Left click", "", "Opens a covered square.",
      "play", "v->gesture = v->flag_mode ? MARK : OPEN;", "reading", "ways",
-     r'tap\(way \? TOUCH : MOUSE,x,y\)'),
+     (r"way < 2\) tap\(way \? TOUCH : MOUSE,x,y\)",
+      r"way < 3\) CASE\(g->cells\[tile\]\.open",)),
     ("Right click", "", "Goes from flag to question mark to empty.",
      "play", "if (event->mouse_button == IM_MOUSE_BUTTON_SECONDARY) v->gesture = MARK;", "play", "right_click",
-     r'mark == \(i\+1\)%\(2\+q\)'),
-    ("Double click, middle click, left and right together", "on an open number", "Opens the neighbours when as many flags touch the number as it says.",
+     (r"CHECK\(v\.game\.cells\[0\]\.mark == \(i\+1\)%\(2\+q\)\)",)),
+    ("Double click or middle click", "on an open number", "Opens the neighbours.",
      "play", "else if (event->mouse_button == IM_MOUSE_BUTTON_MIDDLE ||", "play", "chords",
-     r'around\(route,true\)'),
+     (("around", r"route == 1 \? left : IM_MOUSE_BUTTON_MIDDLE"),
+      r"CHECK\(!near\[j\] \|\| b->cells\[near\[j\]\]\.open\)",)),
+    ("Left and right button together", "on an open number", "Opens the neighbours.",
+     "play", "event->mouse_buttons != both", "play", "chords",
+     (("around", r"down \? primary \| secondary : 0"),
+      r"CHECK\(!near\[j\] \|\| b->cells\[near\[j\]\]\.open\)",)),
+    ("The second button", "on another square than the first", "Ends both. Nothing happens.",
+     "play", "tile != v->tile_held ||", "play", "right_click",
+     (r"mouse\(3,buttons\[second\]",
+      r"v\.game\.revision == revision && v\.game\.board\.state == READY",)),
     ("Wheel", "over the text of a dialog", "Scrolls it.",
      "dialog", "input.kind == IM_INPUT_POINTER_WHEEL", "reading", "scrolled",
-     r'IM_POINTER_WHEEL'),
+     (("roll", r"e\.kind = IM_POINTER_WHEEL"),
+      r"CASE\(v->dialog\.offset == \(down \? l->limit : 0\)",)),
     ("Tap", "", "Opens a covered square.",
      "play", "v->gesture = v->flag_mode ? MARK : OPEN;", "reading", "ways",
-     r'tap\(way \? TOUCH : MOUSE,x,y\)'),
+     (r"way < 2\) tap\(way \? TOUCH : MOUSE,x,y\)",
+      r"way < 3\) CASE\(g->cells\[tile\]\.open",)),
     ("Long press", "finger or pen, 470 ms", "Goes from flag to question mark to empty.",
      "play", "HOLD_MS = 470", "play", "holds",
-     r'click\(2,d,470\)'),
+     (r"click\(2,d,470\);\n            CHECK\(v\.game\.cells\[2\]\.mark == FLAG",)),
     ("Pen with its button held", "", "Goes from flag to question mark to empty.",
      "play", "(event->pen_flags & IM_PEN_FLAG_BARREL)) v->gesture = MARK;", "play", "holds",
-     r'IM_PEN_FLAG_BARREL'),
+     (r"IM_PEN_FLAG_BARREL",
+      r"CHECK\(v\.game\.cells\[2\]\.mark == \(held \? FLAG : NONE\)",)),
     ("Letting go on another square", "", "Does nothing.",
      "play", "over == v->held && (over != GRID || tile == v->tile_held)", "play", "outside_release",
-     r'e\.x = -1'),
+     (r"e\.x = -1",
+      r"CHECK\(v\.game\.revision == revision",)),
 ]
-# notice, what happened, buttons and what each does, what Escape does; each text of the program in it is read from src/session.c
+# notice, what happened, its buttons in their order and what each does; the test reads which buttons a notice has from `present`
+AGAIN, LEAVE, PLAY_ON = "Tries again.", "Asks once more and then ends the program.", "Goes on with the game."
 NOTICES = [
-    ("Game not saved", "The last move could not be written. The reason stands below.",
-     "**Retry** tries again. **Close** asks once more and then ends the program. **Play on** goes on with the game."),
-    ("Save unconfirmed", "The move was written, but what the program then read back was not the same.",
-     "**Retry** tries again. **Close** asks once more and then ends the program. **Play on** goes on with the game."),
-    ("Close without retrying?", "You chose Close while moves are not saved.",
-     "**Go back** returns to the notice before. **Close anyway** ends the program without the moves since the last save."),
+    ("Game not saved", "The last move could not be written. The reason stands below it.",
+     [("Retry", AGAIN), ("Close", LEAVE), ("Play on", PLAY_ON)]),
+    ("Save unconfirmed", "The move was written, but the program could not make sure of it by reading it back. It may be saved or not.",
+     [("Retry", AGAIN), ("Close", LEAVE), ("Play on", PLAY_ON)]),
+    ("Close without retrying?", "You chose Close, and your latest moves may not be saved.",
+     [("Go back", "Returns to the notice before."), ("Close anyway", "Ends the program. Your latest moves may be lost.")]),
     ("Cannot open this game", "The saved game is there and cannot be read now. It stays as it is.",
-     "**Retry** or **Check again** reads it again. **Close** ends the program."),
-    ("Damaged save", "The saved game was not whole. It was set aside, and a fresh game began.",
-     "**Continue** goes on."),
+     [("Retry", "Reads it again."), ("Check again", "Reads it again. It stands in place of Retry when the game is of a newer version."), ("Close", "Ends the program.")]),
+    ("Damaged save", "The saved game was not whole and was set aside. At the start of the program a fresh game begins. "
+     "While you play, your game goes on and is saved anew.",
+     [("Continue", "Closes the notice.")]),
 ]
+# the line of src/session.c that does what a button says
+BUTTONS = ("if (choice == CONTINUE_GAME && v->allow_play) {", "if (v->loading || s->confirming) {\n            im_window_close(w);", "s->confirming = true;",
+           "else if (s->archived) s->archived = false;", "else if (s->confirming) s->confirming = false;", "else if (v->loading) { load(w); return; }",
+           "else { save(s,true); return; }")
 # claim, test program, its part, and what in that part checks the claim
 ACCESS = [
-    ("Menus open, move, choose and close with the keyboard alone.", "menu", "keyboard", r"press\(DOWN\)"),
-    ("A practice game can be finished with the keyboard alone.", "hint", "walk", r"step\(i%4\)"),
-    ("The square that has the keyboard shows a ring.", "board-view", "focus_pixels", r"im_stroke_argb"),
-    ("In a contrast theme the lines of the squares have the colours that Windows gives.", "board-view", "contrast", r"IM_CONTRAST"),
-    ("In a contrast theme the ring of a hint has the highlight colour of Windows, on hexagons too.", "hex-view", "contrast", r"IM_SLOT_COLOR_HIGHLIGHT"),
-    ("Squares do not fade when Windows has its animations off.", "motion", "followed", r"reduced_animation = way == SYSTEM"),
-    ("Squares do not fade when Animations is off in Settings.", "motion", "followed", r"way != SETTING"),
-    ("From 100 to 300 percent every square has the same size and the same gap.", "board-view", "geometry", r"r\.right-r\.left == PX\(9\*q\)"),
-    ("From 100 to 300 percent the texts of the help and the statistics can be scrolled into view in a low window.", "reading", "scrolled", r"whole == all"),
+    ("Menus work with the keyboard alone.", "menu", "keyboard",
+     (r"press\(END\);\n    CHECK\(focused", r"key\(ENTER,false\);\n    CHECK\(!v->menu\.open && !v->entry && v->dialog\.owner")),
+    ("A practice game can be finished with the keyboard alone.", "hint", "focus",
+     (r"while \(g->board\.state == PLAYING\) \{\n        press\('H'\)", r"CHECK\(v->focus == \(g->board\.state == PLAYING \? GRID : AGAIN\)")),
+    ("The square that has the keyboard shows a ring.", "board-view", "focus_pixels",
+     (r"im_stroke_argb", r"CHECK\(image\[i\] == fresh\[i\]\)")),
+    ("In a contrast theme squares have the line colour of Windows.", "board-view", "contrast",
+     (r"IM_CONTRAST", r"CHECK\(\(image\[sides\[j\]\]&0xffffff\) == outline\)")),
+    ("In a contrast theme a hint has the highlight colour.", "hex-view", "contrast",
+     (r"IM_SLOT_COLOR_HIGHLIGHT\] = 0xff112233", r"CHECK\(\(pixels\[29\*W\+14\]&0xffffff\) == 0x112233\)")),
+    ("Squares do not fade when Windows has animations off.", "motion", "followed",
+     (r"reduced_animation = way == SYSTEM", r"CHECK\(!paint\(\) && !v->motion\.length")),
+    ("Squares do not fade when Animations is off.", "motion", "followed",
+     (r"way != SETTING\)", r"CHECK\(!paint\(\) && !v->motion\.length")),
+    ("From 100 to 300 percent all squares have one size.", "board-view", "geometry",
+     (r"q = 4; q <= 12", r"CHECK\(r\.right-r\.left == PX\(9\*q\) && r\.bottom-r\.top == PX\(9\*q\)\)")),
+    ("In a low window long texts can be scrolled into view.", "reading", "scrolled", (r"CASE\(whole == all",)),
 ]
 RESET = ("**Reset…** in Statistics asks \"Reset these statistics?\" first. Reset clears the best times, the games and the streaks of the tile shape in play, "
          "of all its levels. Those of the other shape, the game and the settings stay. Cancel changes nothing.")
@@ -214,8 +267,11 @@ class Guide:
         self.faults.append(text)
 
     def read(self, path):
+        file = self.root / path
         try:
-            return (self.root / path).read_text(encoding="utf-8")
+            if file.resolve() != self.root.resolve() / path:
+                raise OSError("a link")
+            return file.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as error:
             self.fault(f"{path}: {type(error).__name__}")
             return ""
@@ -231,23 +287,27 @@ class Guide:
             self.fault(f"{name}.md does not say: {sentence}")
 
     def acted_on(self, name):
-        """The keys that a source compares with, in the words of the guide."""
+        """The keys that a source compares with, in the words of the guide. Spaces between the parts do not matter."""
         text, found = self.source(name), set()
-        value = r"(?:'(.)'|([A-Z][A-Z0-9_]*|\d+))"
-        for left, letter, word in re.findall(r"(?<![\w>.])((?:event->|input->|input\.)?key|k) (?:==|!=) " + value, text):
-            if letter:
-                found.add(letter)
+        key, value = r"(?<![\w.])(?:\w+(?:->|\.))?(?:key|k)\b", r"('.'|0[xX][0-9a-fA-F]+|\d+|[A-Z][A-Z0-9_]*)"
+        words = re.findall(rf"{key}\s*(?:==|!=)\s*{value}", text) + re.findall(rf"{value}\s*(?:==|!=)\s*{key}", text)
+        for block in re.findall(rf"switch\s*\(\s*{key}\s*\)\s*\{{(.*?)\n    \}}", text, re.S):
+            words += re.findall(rf"\bcase\s+{value}\s*:", block)
+        for first, last in re.findall(rf"{key}\s*>=\s*{value}\s*&&\s*{key}\s*<=\s*{value}", text):
+            if first in ORDER and last in ORDER:
+                words += ORDER[ORDER.index(first):ORDER.index(last)+1]
+            else:
+                self.fault(f"src/{name}.c has a range from {first} to {last}, which this test does not know")
+        for bound in re.findall(rf"{key}\s*(?:<=?|>=?)\s*{value}", text):
+            if bound not in ORDER and bound != "256":
+                self.fault(f"src/{name}.c has a range with {bound}, which this test does not know")
+        for word in words:
+            if word[0] == "'":
+                found.add(word[1])
             elif word in NAMES:
                 found.add(NAMES[word])
             else:
-                self.fault(f"src/{name}.c compares {left} with {word}, which this test has no name for")
-        for first, last in re.findall(r"\bk >= ([A-Z_]+) && k <= ([A-Z_]+)", text):
-            if first not in ORDER or last not in ORDER:
-                self.fault(f"src/{name}.c has a range from {first} to {last}, which this test does not know")
-            else:
-                found.update(NAMES[key] for key in ORDER[ORDER.index(first):ORDER.index(last)+1])
-        for word in re.findall(r"\bcase ([A-Z][A-Z0-9_]*): return i-|\bcase (PAGE_\w+):", text):
-            found.add(NAMES.get(word[0] or word[1], word[0] or word[1]))
+                self.fault(f"src/{name}.c compares a key with {word}, which this test has no name for")
         if not found:
             self.fault(f"src/{name}.c: no key was found, so the test reads it wrongly")
         return found
@@ -262,31 +322,45 @@ class Guide:
                 found.setdefault(place, []).append(tuple(cell.strip() for cell in line.strip("|").split("|")))
         return {place: rows[2:] for place, rows in found.items()}
 
-    def proved(self, what, program, part, check=None):
+    def proved(self, what, program, part, checks):
+        """The part is run, and it holds each check: a pattern in it, or one in a helper that it calls."""
         text = self.read(f"tests/{program.replace('-', '_')}_tests.c")
-        body = re.search(rf"^static int {part}\([^)]*\) {{\n(.*?)^}}", text, re.S | re.M)
-        if not body:
+
+        def body(name):
+            return re.search(rf"^static \w+ {name}\([^)]*\) {{\n(.*?)^}}", text, re.S | re.M)
+
+        own = body(part)
+        if not own:
             self.fault(f"{what}: {program}-tests has no part {part}")
-        elif not re.search(rf'\bCHECK\(!{part}\(|\{{L"\w+",{part}\}}', text.replace(body[0], "")):
+            return
+        if not re.search(rf'\bCHECK\(!{part}\(|\{{L"\w+",{part}\}}', text.replace(own[0], "")):
             self.fault(f"{what}: {program}-tests does not run {part}")
-        elif check and not re.search(check, body[1]):
-            self.fault(f"{what}: {part} of {program}-tests does not check it any more")
+        for check in checks:
+            helper, pattern = (part, check) if isinstance(check, str) else check
+            where = own if helper == part else body(helper) if re.search(rf"\b{helper}\(", own[1]) else None
+            if not where or not re.search(pattern, where[1]):
+                self.fault(f"{what}: {part} of {program}-tests does not check it any more: {pattern}")
         if f'self.native("{program}-tests.exe"' not in self.read("tests/test_window.py"):
             self.fault(f"{what}: no test runs {program}-tests")
 
-    def rows(self, place, rows, tables, code):
-        shown = [(", ".join(f"`{key}`" for key in keys.split(", ")) if code else keys, when, what) for keys, when, what, *_ in rows]
-        there = tables.get(place, [])
+    def exact(self, page, place, shown, there):
+        """The rows of a table, each once and in this order."""
         for row in shown:
             if row not in there:
-                self.fault(f"keys.md, {place}: there is no row {' | '.join(row)}")
+                self.fault(f"{page}, {place}: there is no row {' | '.join(row)}")
         for row in there:
             if row not in shown:
-                self.fault(f"keys.md, {place}: the program has no {' | '.join(row)}")
-        for keys, _, _, source, line, program, part, check in rows:
+                self.fault(f"{page}, {place}: the program has no {' | '.join(row)}")
+        if there != shown and sorted(set(there)) == sorted(set(shown)):
+            self.fault(f"{page}, {place}: the rows are in another order or stand there twice")
+
+    def rows(self, place, rows, tables, code):
+        shown = [(", ".join(f"`{key}`" for key in keys.split(", ")) if code else keys, when, what) for keys, when, what, *_ in rows]
+        self.exact("keys.md", place, shown, tables.get(place, []))
+        for keys, _, _, source, line, program, part, checks in rows:
             if line not in self.source(source):
                 self.fault(f"{place}, {keys}: src/{source}.c no longer has {line}")
-            self.proved(f"{place}, {keys}", program, part, check)
+            self.proved(f"{place}, {keys}", program, part, checks)
 
     def keys(self):
         tables = self.tables("keys")
@@ -366,6 +440,28 @@ class Guide:
         if "for (int i = 0; i < 4; i++) g->scores[shape][i] = (Score){0};" not in self.read("engine/store.c"):
             self.fault("game_forget of engine/store.c clears something else than the guide says")
 
+    def buttons(self, session):
+        """Each notice that `present` of src/session.c shows, with its buttons in their order."""
+        body = re.search(r"^static void present\(.*?^}", session, re.S | re.M)
+        parts = re.split(r"\n    (?:\} else )?if \((?:s->archived|s->confirming|v->loading|s->status != FILE_SAVED)\) \{\n", body[0]) if body else []
+        first = re.search(r'v->primary = "([^"]+)"', parts[0]) if parts else None
+        play_on = re.search(r'labels\[\] = \{v->primary,v->secondary,"([^"]+)"\}', self.source("window"))
+        if len(parts) != 5 or not first or not play_on:
+            self.fault("src/session.c: the four kinds of notices were not found")
+            return {}
+        shown = {}
+        for part in parts[1:]:
+            part = part.split("\n    } else {")[0]
+            always = re.sub(r"if \([^{]*\) \{[^}]*\}", "", part)
+            buttons = re.findall(r'v->primary = "([^"]+)"', always) or [first[1]]
+            buttons += re.findall(r'v->primary = "([^"]+)"', "".join(re.findall(r"if \([^{]*\) \{[^}]*\}", part)))
+            buttons += re.findall(r'v->secondary = "([^"]+)"', part)
+            if "v->allow_play = true;" in part:
+                buttons.append(play_on[1])
+            for pair in re.findall(r'v->notice = (?:[^;"]*\? )?"([^"]+)"(?: : "([^"]+)")?', part):
+                shown.update({notice: buttons for notice in pair if notice})
+        return shown
+
     def files(self):
         source, session = self.source("store_file"), self.source("session")
         folder = re.search(r'im_app_data_dir\("([^"]+)"', source)
@@ -376,23 +472,23 @@ class Guide:
         else:
             for text in (f"%LOCALAPPDATA%\\{folder[1]}", name[1], name[1] + damaged[1], f"{name[1]}{damaged[1]}.1"):
                 self.holds("files", f"`{text}`")
-        rows = self.tables("files").get("What a notice means", [])
-        shown = [(f"**{notice}**", happened, buttons) for notice, happened, buttons in NOTICES]
-        for row in shown:
-            if row not in rows:
-                self.fault(f"files.md has no row {' | '.join(row)}")
-        for row in rows:
-            if row not in shown:
-                self.fault(f"files.md: the program has no notice {' | '.join(row)}")
-        told = set(re.findall(r'v->notice = (?:[^;"]*\? )?"([^"]+)"(?: : "([^"]+)")?', session))
-        told = {text for pair in told for text in pair if text}
-        if told != {notice for notice, _, _ in NOTICES}:
-            self.fault(f"the notices of src/session.c are {sorted(told)}")
-        buttons = set(re.findall(r'v->(?:primary|secondary) = "([^"]+)"', session))
-        play_on = re.search(r'labels\[\] = \{v->primary,v->secondary,"([^"]+)"\}', self.source("window"))
-        buttons.add(play_on[1] if play_on else "")
-        if buttons != {button for *_, text in NOTICES for button in re.findall(r"\*\*(.+?)\*\*", text)}:
-            self.fault(f"the buttons of the notices are {sorted(buttons)}")
+        page = self.page("files")
+        for notice, happened, buttons in NOTICES:
+            block = f"### {notice}\n\n{happened}\n\n" + "".join(f"- **{button}** {does}\n" for button, does in buttons) + "\n"
+            if block not in page:
+                self.fault(f"files.md does not say of {notice} what the program does")
+        if re.findall(r"^### (.+)$", page, re.M) != [notice for notice, *_ in NOTICES]:
+            self.fault("files.md has a notice twice, or one that the program does not have")
+        shown = self.buttons(session)
+        if shown != {notice: [button for button, _ in buttons] for notice, _, buttons in NOTICES}:
+            self.fault(f"src/session.c shows other notices or buttons: {shown}")
+        for line in BUTTONS:
+            if line not in session:
+                self.fault(f"src/session.c no longer has {line}")
+        for name in (".lock", ".part"):
+            if "im_file_lock_write(lock," not in source:
+                self.fault(f"src/store_file.c no longer saves in the way that leaves {name}")
+            self.holds("files", f"`{name if name == '.part' else 'game.bin' + name}`")
         reasons = re.search(r"failure_reason\(FileStatus status\) \{(.*?)\n\}", session, re.S)
         reasons = re.findall(r'return "([^"]+)"', reasons[1]) if reasons else []
         if len(reasons) != 6:
@@ -408,15 +504,9 @@ class Guide:
 
     def accessibility(self):
         rows = [row for table in self.tables("accessibility").values() for row in table]
-        shown = [(claim, f"`{part}` of `{program}-tests`") for claim, program, part, _ in ACCESS]
-        for row in shown:
-            if row not in rows:
-                self.fault(f"accessibility.md has no row {' | '.join(row)}")
-        for row in rows:
-            if row not in shown:
-                self.fault(f"accessibility.md claims what this test does not hold: {row[0]}")
-        for claim, program, part, check in ACCESS:
-            self.proved(claim, program, part, check)
+        self.exact("accessibility.md", "claims", [(claim, f"`{part}` of `{program}-tests`") for claim, program, part, _ in ACCESS], rows)
+        for claim, program, part, checks in ACCESS:
+            self.proved(claim, program, part, checks)
         self.holds("accessibility", "Larger text in Windows enlarges the title bar alone.")
         self.holds("accessibility", NOT_YET["accessibility"])
         scaled = [path.name for path in sorted((self.root / "src").glob("*.c")) if "text_scale_percent" in path.read_text(encoding="utf-8")]
@@ -426,6 +516,12 @@ class Guide:
     def building(self):
         page = self.read("docs/building.md")
         commands = [line for block in re.findall(r"^```(?:sh|powershell)\n(.*?)^```", page, re.S | re.M) for line in block.splitlines() if line.strip()]
+        capture = self.read("src/capture.c")
+        scenes = re.findall(r'\{"([^"]+)",', capture)
+        known = {"app_build.py": {"--no-test": ()}, "window-capture.exe": {"--design-state": scenes, "--theme": ("dark", "light"), "--out": ("build/frames",)}}
+        for option in known["window-capture.exe"]:
+            if f'"{option}"' not in capture:
+                self.fault(f"src/capture.c no longer takes {option}")
         if len(commands) < 6:
             self.fault("docs/building.md has no commands")
         for command in commands:
@@ -435,14 +531,16 @@ class Guide:
             for module in re.findall(r"\btests\.(\w+)", command):
                 if not (self.root / "tests" / f"{module}.py").is_file():
                     self.fault(f"docs/building.md: tests.{module} is not there")
-            for option in re.findall(r"(?:capture\S*|measure_input\.py) .*?(--[\w-]+)", command):
-                if option not in self.read("src/capture.c") + self.read("tools/measure_input.py"):
-                    self.fault(f"docs/building.md: nothing takes {option}")
+            words = command.split()
+            takes = next((options for program, options in known.items() if program in command), {})
+            for word, value in zip(words, words[1:] + [""]):
+                if word.startswith("--") and (word not in takes or takes[word] and value not in takes[word]):
+                    self.fault(f"docs/building.md: nothing takes {word} {value}".rstrip())
         if "sdk.json" not in page:
             self.fault("docs/building.md does not name sdk.json")
 
     def links(self):
-        listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-co", "--exclude-standard", "docs"], capture_output=True, text=True, timeout=60).stdout.split("\n")
+        listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "docs"], capture_output=True, text=True, timeout=60).stdout.split("\n")
         pages = [f"docs/guide/{name}.md" for name in GUIDE] + ["docs/building.md"]
         wanted = set(pages[1:])
         for page in pages:
@@ -453,28 +551,27 @@ class Guide:
                 path, _, heading = link.partition("#")
                 target = Path(os.path.normpath(self.root / Path(page).parent / path)) if path else self.root / page
                 name = target.relative_to(self.root).as_posix() if target.is_relative_to(self.root) else link
-                if name not in listed or not target.is_file():
+                if name not in listed or not target.is_file() or target.resolve() != self.root.resolve() / name:
                     self.fault(f"{page}: {link} leads nowhere")
                     continue
                 other = target.read_text(encoding="utf-8")
                 if heading and heading not in {re.sub(r"[^\w\- ]", "", h.lower()).replace(" ", "-") for h in re.findall(r"^#+ (.+)$", other, re.M)}:
                     self.fault(f"{page}: {link} has no such heading")
+                if not heading and not other.startswith(f"# {title}\n"):
+                    self.fault(f"{page}: {link} is called {title}, and that page is not")
                 if page == pages[0]:
                     wanted.discard(name)
-                    if f"# {title}\n" not in other:
-                        self.fault(f"{page}: {link} is called {title}, and that page is not")
         for name in sorted(wanted):
             self.fault(f"docs/guide/README.md has no link to {name}")
 
     def private(self):
-        own = {word.lower() for word in (getpass.getuser(), socket.gethostname()) if len(word) > 3}
+        """Says where, and never what: the report of a test is public."""
+        own = [re.escape(word) for word in (getpass.getuser(), socket.gethostname()) if len(word) > 3]
+        secret = re.compile(r"/home/|/mnt/|\b[a-z]:[\\/]+users\b|\\\\wsl|[\w.+-]+@[\w-]+\.\w+" + "".join(rf"|\b{word}\b" for word in own), re.I)
         for page in [f"docs/guide/{name}.md" for name in GUIDE] + ["docs/building.md"]:
-            text = self.read(page)
-            for found in re.findall(r"/home/\S+|/mnt/\S+|[A-Za-z]:\\Users\\\S+|[\w.+-]+@[\w-]+\.\w+", text):
-                self.fault(f"{page} holds a private path or address: {found}")
-            for word in own:
-                if re.search(rf"\b{re.escape(word)}\b", text.lower()):
-                    self.fault(f"{page} holds the name of this user or computer")
+            for number, line in enumerate(self.read(page).splitlines(), 1):
+                if secret.search(line):
+                    self.fault(f"{page}:{number} holds a private path, address or name")
 
     def check(self):
         for part in (self.keys, self.playing, self.settings, self.files, self.accessibility, self.building, self.links, self.private):
@@ -496,11 +593,14 @@ class GuideTest(unittest.TestCase):
             ("docs/guide/keys.md", "`Alt+Down`", "`Down`", "there is no row `Alt+Down`"),
             ("docs/guide/keys.md", "Shows a hint.", "Pauses the game and goes on with it.", "there is no row `H`"),
             ("docs/guide/keys.md", "| `H` |", "| `J` | | Jumps. |\n| `H` |", "the program has no `J`"),
-            ("docs/guide/keys.md", "left and right together", "left and left together", "there is no row Double click"),
+            ("docs/guide/keys.md", "Left and right button together", "Left and left button together", "there is no row Left and right"),
             ("docs/guide/keys.md", "470 ms", "740 ms", "there is no row Long press"),
             ("src/play.c", "    if (k == 'P') {", "    if (k == 'Q') return true;\n    if (k == 'P') {", "src/play.c acts on Q"),
             ("src/menus.c", "event->key == F10)", "event->key == F10 || event->key == F2 || event->key == 'M')", "src/menus.c acts on M"),
             ("src/window.c", "event->key == 9)", "(event->key == 9 || event->key == 'W'))", "src/window.c acts on W"),
+            ("src/play.c", "    if (k == F2) {", "    if (k=='Q') return true;\n    if (k == F2) {", "src/play.c acts on Q"),
+            ("src/play.c", "    if (k == F2) {", "    if (0x51 == k) return true;\n    if (k == F2) {", "compares a key with 0x51"),
+            ("src/play.c", "    case HOME:", "    case INSERT: return 0;\n    case HOME:", "compares a key with INSERT"),
             ("src/dialog.c", "if (key && event->key == ALT) return true;", "if (key && (event->key == ALT || event->key == 'D')) return true;", "src/dialog.c acts on D"),
             ("src/session.c", "input->key == 27 &&", "(input->key == 27 || input->key == 'S') &&", "src/session.c acts on S"),
             ("src/settings.c", "if (key == ESCAPE && (in->held", "if (key == 'T') return false;\n        if (key == ESCAPE && (in->held", "src/settings.c acts on T"),
@@ -512,17 +612,27 @@ class GuideTest(unittest.TestCase):
             ("src/store_file.c", ".questions=1, .timer=1", ".questions=1, .timer=0", "the first settings differ"),
             ("docs/guide/settings.md", "of the tile shape in play", "of both tile shapes", "settings.md does not say: **Reset…**"),
             ("docs/guide/files.md", "`game.bin.damaged`", "`game.old`", "files.md does not say: `game.bin.damaged`"),
-            ("docs/guide/files.md", " **Play on** goes on with the game.", "", "files.md has no row **Game not saved**"),
-            ("docs/guide/files.md", "**Go back** returns to the notice before. **Close anyway** ends", "**Close anyway** returns to the notice before. **Go back** ends", "files.md has no row **Close without retrying?**"),
-            ("src/session.c", 'v->notice = "Damaged save"', 'v->notice = "Broken save"', "the notices of src/session.c are"),
-            ("docs/guide/accessibility.md", "The square that has the keyboard shows a ring.", "Everything is read aloud.", "accessibility.md claims what this test does not hold"),
+            ("docs/guide/files.md", "- **Play on** Goes on with the game.\n", "", "files.md does not say of Game not saved"),
+            ("docs/guide/files.md", "- **Go back** Returns to the notice before.\n- **Close anyway** Ends", "- **Close anyway** Returns to the notice before.\n- **Go back** Ends", "files.md does not say of Close without retrying?"),
+            ("src/session.c", 'v->notice = "Damaged save"', 'v->notice = "Broken save"', "src/session.c shows other notices or buttons"),
+            ("src/session.c", 'v->primary = "Continue"', 'v->primary = "Retry"', "src/session.c shows other notices or buttons"),
+            ("src/session.c", "        v->allow_play = true;\n", "", "src/session.c shows other notices or buttons"),
+            ("docs/guide/accessibility.md", "The square that has the keyboard shows a ring.", "Everything is read aloud.", "accessibility.md, claims: the program has no Everything is read aloud."),
             ("tests/board_view_tests.c", "    CHECK(!contrast());\n", "", "board-view-tests does not run contrast"),
-            ("tests/board_view_tests.c", "    system.palette.theme = IM_CONTRAST;\n    for (int i", "    for (int i", "contrast of board-view-tests does not check it any more"),
+("tests/board_view_tests.c", "            CHECK((image[sides[j]]&0xffffff) == outline);\n", "", "contrast of board-view-tests does not check it any more"),
+            ("tests/reading_tests.c", "    else if (way == 3) press(down ? DOWN : UP);\n", "", "scrolled of reading-tests does not check it any more"),
+            ("docs/guide/keys.md", "| `H` | in practice | Shows a hint. |\n", "| `H` | in practice | Shows a hint. |\n" * 2, "stand there twice"),
+            ("docs/guide/playing.md", "(keys.md)", "(files.md)", "files.md is called Keys and pointer"),
+            ("docs/building.md", "--no-test", "--bogus", "nothing takes --bogus"),
+            ("docs/building.md", "--theme dark", "--bogus dark", "nothing takes --bogus dark"),
+            ("docs/building.md", "--design-state playing", "--design-state plying", "nothing takes --design-state plying"),
+            ("docs/guide/files.md", "`game.bin.lock`", "`bad.lock`", "files.md does not say: `game.bin.lock`"),
             ("docs/guide/README.md", "(files.md)", "(file.md)", "file.md leads nowhere"),
             ("docs/guide/README.md", "(settings.md)", "(files.md)", "docs/guide/README.md has no link to docs/guide/settings.md"),
             ("docs/building.md", "tests.test_guide", "tests.test_guides", "tests.test_guides is not there"),
-            ("docs/guide/files.md", "# Files", "# Files\n\nSee /home/someone/notes.", "holds a private path or address: /home/someone/notes."),
-            ("docs/guide/files.md", "# Files", "# Files\n\nWrite to someone@example.com.", "holds a private path or address: someone@example.com"),
+            ("docs/guide/files.md", "# Files", "# Files\n\nSee /home/someone/notes.", "docs/guide/files.md:3 holds a private path"),
+            ("docs/guide/files.md", "# Files", "# Files\n\nSee C:/users/someone/notes.", "docs/guide/files.md:3 holds a private path"),
+            ("docs/guide/files.md", "# Files", "# Files\n\nWrite to someone@example.com.", "docs/guide/files.md:3 holds a private path"),
         ]
         with tempfile.TemporaryDirectory() as folder:
             copy = Path(folder)

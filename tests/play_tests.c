@@ -421,6 +421,19 @@ static int right_click(void) {
     CHECK(v.held == GRID && !v.game.cells[0].mark);
     CHECK(mouse(1,IM_MOUSE_BUTTON_SECONDARY,0,false,false));
     CHECK(!v.game.cells[0].mark && !v.game.cells[1].mark);
+    /* The other button on another square ends the press: neither release moves. */
+    for (int second = 0; second < 2; second++) {
+        press(113);
+        int buttons[] = {IM_MOUSE_BUTTON_PRIMARY,IM_MOUSE_BUTTON_SECONDARY};
+        unsigned masks[] = {IM_MOUSE_BUTTON_MASK_PRIMARY,IM_MOUSE_BUTTON_MASK_SECONDARY};
+        uint64_t revision = v.game.revision;
+        CHECK(mouse(0,buttons[!second],masks[!second],true,false) && board_tile(&v,0).pressed);
+        CHECK(mouse(3,buttons[second],masks[0]|masks[1],true,false));
+        CHECK(!v.pressed && !board_tile(&v,0).pressed && !board_tile(&v,3).pressed);
+        mouse(3,buttons[second],masks[!second],false,false);
+        mouse(0,buttons[!second],0,false,false);
+        CHECK(!v.held && v.game.revision == revision && v.game.board.state == READY);
+    }
     return 0;
 }
 

@@ -45,7 +45,7 @@ In WSL:
 IMPOSSIBLE_BUILD=build/linux python3 -m unittest tests.test_guide tests.test_engine tests.test_store
 ```
 
-Without `--no-test` the build runs all tests. That takes about an hour, and `tests.test_window` needs a desktop, Pillow, NumPy and Node.
+Without `--no-test` the build runs all tests. That takes about an hour, and `tests.test_window` needs Pillow, NumPy, Node and a desktop whose main display is at 150 percent.
 
 ## Capture a frame
 
