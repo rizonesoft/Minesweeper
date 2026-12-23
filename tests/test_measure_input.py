@@ -1,10 +1,11 @@
 """What tools/measure_input.py takes for a move that shows."""
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from measure_input import NO_SCALE, arrives, percentile, why_not
+from measure_input import NO_SCALE, arrives, percentile, sdk_tools, why_not
 
 
 def tile(ground, ink):
@@ -61,6 +62,21 @@ class Excused(unittest.TestCase):
         self.assertRaises(OSError, why_not, True, broken)
         for wrong in (None, 0, -1, "150"):
             self.assertRaises(ValueError, why_not, True, lambda: wrong)
+
+
+class Sdk(unittest.TestCase):
+    def test_it_is_found_beside_the_program(self):
+        with tempfile.TemporaryDirectory() as folder:
+            sdk, build = Path(folder, "sdk"), Path(folder, "build")
+            (sdk / "tools").mkdir(parents=True)
+            build.mkdir()
+            program = build / "Minesweeper.exe"
+            for environment in ({}, {"IMPOSSIBLE_SDK_DIR": str(sdk)}):
+                self.assertRaisesRegex(SystemExit, "build the program first", sdk_tools, program, environment)
+            (sdk / "tools/private_desktop.py").touch()
+            self.assertEqual(sdk_tools(program, {"IMPOSSIBLE_SDK_DIR": str(sdk)}), sdk / "tools")
+            (build / "CMakeCache.txt").write_text(f"X:STRING=1\nIMPOSSIBLE_SDK_DIR:UNINITIALIZED={sdk}\n", encoding="utf-8")
+            self.assertEqual(sdk_tools(program, {}), sdk / "tools")
 
 
 if __name__ == "__main__":

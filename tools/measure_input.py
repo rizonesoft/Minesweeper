@@ -25,6 +25,7 @@ import time
 import zlib
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[1]
 LEVELS = {"easy": (0, 10, 10, 14), "medium": (1, 15, 13, 34), "hard": (2, 24, 16, 81), "custom": (3, 40, 24, 180)}
 SAMPLES = 100
 FIRSTS = 20  # each needs a window of its own
@@ -120,6 +121,20 @@ def main_scale():
     if not user.SetThreadDpiAwarenessContext(ct.c_void_p(-4)):
         raise ct.WinError()
     return user.GetDpiForSystem()*100//96
+
+
+def sdk_tools(program, environment=os.environ):
+    """The tools of the SDK: the one that runs the tests, otherwise the one that built this program."""
+    folder = environment.get("IMPOSSIBLE_SDK_DIR")
+    if not folder:
+        try:
+            lines = Path(program).with_name("CMakeCache.txt").read_text(encoding="utf-8").splitlines()
+        except OSError:
+            lines = []
+        folder = next((line.split("=", 1)[1] for line in lines if line.startswith("IMPOSSIBLE_SDK_DIR:")), "")
+    if not (Path(folder) / "tools/private_desktop.py").is_file():
+        raise SystemExit(f"measure_input: no SDK beside {program}: build the program first, or set IMPOSSIBLE_SDK_DIR")
+    return Path(folder) / "tools"
 
 
 def inside(program, boards, busy, limit):
@@ -430,7 +445,7 @@ def inside(program, boards, busy, limit):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--program", default=Path(os.environ.get("IMPOSSIBLE_BUILD", "build")) / "Minesweeper.exe")
+    parser.add_argument("--program", default=Path(os.environ.get("IMPOSSIBLE_BUILD") or ROOT / "build" / ("windows" if os.name == "nt" else "linux")) / "Minesweeper.exe")
     parser.add_argument("--boards", default=",".join(LEVELS))
     parser.add_argument("--busy", type=int, default=0, help="so many cores have other work")
     parser.add_argument("--limit", type=float, default=50, help="milliseconds, 0 for none")
@@ -442,7 +457,7 @@ def main():
     if args.inside:
         return inside(str(args.program), boards, args.busy, args.limit)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    sys.path.insert(0, str(Path(os.environ["IMPOSSIBLE_SDK_DIR"]) / "tools"))
+    sys.path.insert(0, str(sdk_tools(args.program)))
     sys.dont_write_bytecode = True
     import private_desktop
 
