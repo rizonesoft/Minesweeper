@@ -25,7 +25,8 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from measure_input import DPI, LEVELS, ROOT, places, saved, sdk_tools, spread
 
-FIRST_MS, PRIVATE_KB = 300, 40*1024  # D01 T01 §27
+FIRST_MS, PRIVATE_KB = 300, 16600  # D01 T01 §27 and §30: what it took and a tenth
+WORK_MS = 300  # of processor time until then, which other programs hardly change
 KEPT = {"memory_kb": 256, "handles": 4, "drawing objects": 0, "window objects": 0}  # what the SDK holds every program to
 SPANS = 8  # growth counts when so many series in a row bring it, as in the SDK
 RESTS = ("before the first move", "paused", "after the end", "minimised", "locked")  # nothing at all is drawn or woken
@@ -96,7 +97,7 @@ def inside(path, times, only, warm, spans, arguments):
     import program_limits
     private_desktop.require_private_job()
     ct.WinDLL("winmm").timeBeginPeriod(1)
-    failures = []
+    failures, unmeasured = [], []
 
     class Game(program_limits.Program):
         """One start of the real program with a game of its own."""
@@ -105,9 +106,12 @@ def inside(path, times, only, warm, spans, arguments):
             self.folder = Path(tempfile.mkdtemp(prefix="minesweeper-use-"))
             (self.folder / "Minesweeper").mkdir()
             (self.folder / "Minesweeper" / "game.bin").write_bytes(data)
-            super().__init__([path, *arguments], self.folder)
+            # From a folder of Windows, as a player starts it: a disk of WSL is a network to Windows, and takes a second.
+            super().__init__([shutil.copy(path, self.folder), *arguments], self.folder)
             try:
                 self.first = self.open()
+                worked = self.cycles()
+                self.worked = worked/self.cycles_per_ms()
                 self.settle(.3)
                 now = self.user.GetDpiForWindow(self.window)
                 if now != DPI and "start" in only:
@@ -170,22 +174,32 @@ def inside(path, times, only, warm, spans, arguments):
         print("  over:", text, flush=True)
 
     def start():
-        firsts = []
+        firsts, works, waits = [], [], []
         for _ in range(12):
             game = Game(kept())
             try:
                 firsts.append(game.first)
+                works.append(game.worked)
                 private = game.uses_now()["memory_kb"]
+                for _ in range(100):
+                    game.rest()
+                waits += game.waits
             finally:
                 game.close()
             if min(firsts) <= FIRST_MS and len(firsts) >= 3:
                 break
-        print(f"start with a kept Hard game: first picture {min(firsts):.0f} ms, best of {len(firsts)} (median {statistics.median(firsts):.0f}); "
-              f"private memory {private} KB", flush=True)
-        if min(firsts) > FIRST_MS:
-            fail(f"first picture {min(firsts):.0f} ms, the limit is {FIRST_MS}")
+        print(f"start with a kept Hard game: first picture {min(firsts):.0f} ms, best of {len(firsts)} (median {statistics.median(firsts):.0f}), "
+              f"{min(works):.0f} ms of processor time; private memory {private} KB", flush=True)
+        if min(works) > WORK_MS:
+            fail(f"first picture: {min(works):.0f} ms of processor time, the limit is {WORK_MS}")
         if private > PRIVATE_KB:
             fail(f"private memory {private} KB, the limit is {PRIVATE_KB}")
+        if min(firsts) > FIRST_MS:
+            try:
+                program_limits.too_busy(waits)
+                fail(f"first picture {min(firsts):.0f} ms, the limit is {FIRST_MS}")
+            except program_limits.NotMeasured as error:
+                unmeasured.append(f"first picture {min(firsts):.0f} ms, the limit is {FIRST_MS}, and {error}")
 
     def acts():
         RIGHT, DOWN, HOME, END, TAB, ENTER, ESCAPE, F2, F10 = 0x27, 0x28, 0x24, 0x23, 9, 13, 27, 0x71, 0x79
@@ -349,7 +363,9 @@ def inside(path, times, only, warm, spans, arguments):
         rest()
     for failure in failures:
         print("FAIL:", failure)
-    return 1 if failures else 0
+    for text in unmeasured:
+        print("NOT MEASURED:", text)
+    return 1 if failures else 2 if unmeasured else 0
 
 
 def main():
