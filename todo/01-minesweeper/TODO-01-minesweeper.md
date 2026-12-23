@@ -1527,7 +1527,7 @@ A flag and an opening are saved in `event` of `src/session.c` before Windows ask
 **Phase:** 2
 **Needs:** windows-host, display-session
 **Surface:** no
-**Threat model:** Windows 11 x64 with a WSL build; another program that holds the disk or the save's lock, a full disk, a paint that fails or asks again within itself, a window that is minimized, hidden or locked, two copies of the program; the program killed between the picture and the save loses at most the move whose message has not returned.
+**Threat model:** Windows 11 x64 with a WSL build; another program that holds the disk or the save's lock, a full disk, a paint that fails or asks again within itself, a window that is minimized, hidden or locked, two copies of the program; Python 3.14 in WSL and in Windows for the tests; no input comes from outside. The program killed between the picture and the save loses at most the move whose message has not returned.
 
 **Build order:**
 
@@ -1535,12 +1535,15 @@ A flag and an opening are saved in `event` of `src/session.c` before Windows ask
 2. Paint, then save, in one event. Done when: a save that is held up does not hold up the picture.
 
 - [ ] Add a call to `include/impossible/window.h` of the SDK, through `../SDK/tools/contribute.py`, that carries out the paint a window has been asked for before it returns, and does nothing for a window that is hidden, minimized or within a paint. Done when: the SDK's test finds the paint callback run before the call returns, once, and never inside itself. Cheaper substitute: a message loop within the event.
-- [ ] Call it in `event` of `src/session.c` between the move and `save`. Done when: a test holds the save's lock for 300 ms and finds the flag and the opening on the screen before the lock is let go. Cheaper substitute: a save by a timer, which an input can overtake.
-- [ ] Keep what §21 promises. Done when: a program killed right after the message of a move has returned comes back with it, over 50 kills on each side of the save, and a save that fails still pauses and tells it as before. Cheaper substitute: the tests of §21 as they are.
-- [ ] Time a flag and an opening while another program writes and flushes to the same disk, in `tools/measure_input.py` with `--busy-disk`. Done when: the 95th percentile of both is under 50 ms on each board, and the build of §29 fails the same run. Cheaper substitute: busy cores alone.
+- [ ] Call it in `event` of `src/session.c` between the move and `save`, with the whole window asked for first, since the SDK asks for it only once the event has returned. Done when: `tests/test_picture_first.py` holds the save's lock for 300 ms on the built program, finds the flag and the opening on the screen before the lock is let go, finds that the message has not returned and the file is unchanged by then, and fails on the build of §29. Cheaper substitute: a save by a timer, which an input can overtake.
+- [ ] Do the same in `tick` of `src/session.c`, where the flag of a long press is saved. Done when: `tests/session_tests.c` finds the picture painted before the save of a long press, and fails without the call. Cheaper substitute: the pointer's way alone.
+- [ ] Start a wave one frame into its fade, in `motion_play` of `src/motion.c`. At its very start each square looks as it did before, so a picture painted at once shows nothing of the opening. Done when: `tests/motion_tests.c` finds the share of 16 ms in the first picture and the end within the 250 and 600 ms of `design/SPEC.md`, and with Animations off the first picture is the last one. Cheaper substitute: a second paint 16 ms later, which waits for the save.
+- [ ] Keep what §21 promises. Done when: in `tests/test_picture_first.py` a program killed right after the message of a flag has returned comes back with it, 50 times, and one killed while its save is held up has the game file it had before, 50 times; and in `tests/session_tests.c` a save that fails, one that finds the file busy and one of a paused game act and tell as before, also when the paint reports that it did not happen. Cheaper substitute: the tests of §21 as they are.
+- [ ] Time a flag and an opening while other programs write and flush to the same disk, in `tools/measure_input.py` with `--busy-disk <number>`, each held to 1 GB and ended with its run, and look at the window while the message is still at work. Done when: the 95th percentile of both is under 20 ms on each board, the build of §29 fails the same run, and a writer that stops early fails it too. Cheaper substitute: busy cores alone. **Corrected 2026-12-23:** the limit was 50 ms, which cannot tell the two builds apart: with 24 writers the build that saves first still had 48.2 ms. With 2 writers it has 23.7 ms for a flag on Easy, and the new one 5.2.
+- [ ] Say in `docs/performance.md` what comes first, the picture or the save, and the measured times. Done when: the page names the call, the promise about a kill and the command that measures it. Cheaper substitute: a comment in the code.
 - [ ] Commit: `session: a move shows before it is saved`
 
-**Test checkpoint:** `python3 tools/measure_input.py --busy 4 --busy-disk 2` exits 0, and exits 1 for a build that saves before the picture.
+**Test checkpoint:** `python3 -m unittest tests.test_picture_first` passes and fails for a build that saves before the picture; `python3 tools/measure_input.py --busy 4 --busy-disk 2 --limit 20` exits 0, and exits 1 for that build.
 
 ## Verification
 
