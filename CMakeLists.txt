@@ -11,7 +11,7 @@ impossible_add_program(window-capture CONSOLE TIER 1 SOURCES src/capture.c ${WIN
 impossible_add_program(capture-fault CONSOLE TIER 1 SOURCES tests/capture_fault.c src/capture.c ${WINDOW_SOURCES})
 target_compile_definitions(capture-fault PRIVATE im_write=capture_write_failed)
 impossible_add_program(session-tests CONSOLE TIER 1 SOURCES tests/session_tests.c src/session.c ${WINDOW_SOURCES})
-target_compile_definitions(session-tests PRIVATE im_window_request_frame=test_frame im_window_invalidate=test_invalidate)
+target_compile_definitions(session-tests PRIVATE im_window_request_frame=test_frame im_window_invalidate=test_invalidate im_window_paint_now=test_paint_now)
 impossible_add_program(window-tests CONSOLE TIER 1 SOURCES tests/window_tests.c ${WINDOW_SOURCES})
 impossible_add_program(board-view-tests CONSOLE TIER 1 SOURCES tests/board_view_tests.c ${WINDOW_SOURCES})
 impossible_add_program(hex-view-tests CONSOLE TIER 1 SOURCES tests/hex_view_tests.c ${WINDOW_SOURCES})

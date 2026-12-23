@@ -203,6 +203,8 @@ bool view_draw_over(View *v, im_canvas *canvas, bool active, bool backdrop, int 
 /* Lay out what lies below a dialog or a notice, and go back. */
 Under view_under(View *v);
 void view_over(View *v, const Under *under);
+/* Ask Windows for a picture of all of it. */
+bool view_ask(im_window *window);
 bool view_event(im_window *window, const im_event *event);
 void view_paint(im_window *window, im_canvas *canvas);
 void view_tick(im_window *window);

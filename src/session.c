@@ -207,6 +207,12 @@ static bool event(im_window *w, const im_event *input) {
         /* A reset or a setting is a request of its own, so its failure is told. */
         bool asked = v->asked;
         v->asked = false;
+        /* The disk can be busy, and the picture does not need it. The save
+           still ends before this input does, so a kill loses no move. */
+        if (handled && view_ask(w)) {
+            im_window_paint_now(w);
+            v->whole = true; /* the SDK asks for all of it once more */
+        }
         save(s,asked);
         if (paused && board->state == PLAYING && !board->paused)
             board->resumed = (uint64_t)v->clock_ns()/1000000;
@@ -246,8 +252,15 @@ static void tick(im_window *w) {
     Session *s = w->user;
     uint64_t before = s->view.game.revision;
     view_tick(w);
-    if (before != s->view.game.revision ||
-        (s->view.resize_due && s->view.now >= s->view.resize_due)) save(s,false);
+    bool moved = before != s->view.game.revision;
+    if (moved) im_window_paint_now(w); /* a long press; view_tick has asked for the picture */
+    if (!moved && !(s->view.resize_due && s->view.now >= s->view.resize_due)) return;
+    /* What a save has to say needs a picture of its own: that of the move is
+       done, and nobody asks for one after a tick. */
+    const char *notice = s->view.notice;
+    bool unsaved = s->view.unsaved;
+    save(s,false);
+    if (notice != s->view.notice || unsaved != s->view.unsaved) view_ask(w);
 }
 
 bool session_init(Session *s, im_window *w) {

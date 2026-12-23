@@ -1,6 +1,6 @@
 """Time the real window from an input to the end of the paint that shows it.
 
-    python3 tools/measure_input.py [--program Minesweeper.exe] [--boards easy,custom] [--busy 4] [--limit 50] [--sounds]
+    python3 tools/measure_input.py [--program Minesweeper.exe] [--boards easy,custom] [--busy 4] [--busy-disk 2] [--limit 50] [--move-limit 20] [--sounds]
 
 At 150 percent, on a private desktop and in a profile of its own. What an input
 shows is read from the pixels of the very square, so an input that never shows
@@ -24,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import zlib
 from pathlib import Path
@@ -88,6 +89,24 @@ def saved(board, shape, mines=None, sounds=0):
     return body + zlib.crc32(body).to_bytes(4, "little")
 
 
+def places(window, board, shape):
+    """The centre of each square that is on the screen, in client pixels."""
+    _, width, height, _ = LEVELS[board]
+    found = {}
+    for i in range(width*height):
+        x, y = i % width, i//width
+        if shape:
+            left = (window.width*96/DPI - (width*38 + 35))/2 + 8
+            centre = left + 38*x + 19*(y % 2) + 18, 134 + 8 + 33.176*y + 20.8
+        else:
+            left = (window.width*96/DPI - (39*width + 9))/2 + 6
+            centre = left + 39*x + 18, 134 + 6 + 39*y + 18
+        at = tuple(round(c*DPI/96) for c in centre)
+        if 40 < at[0] < window.width - 40 and at[1] < window.height - 40:
+            found[i] = at
+    return found
+
+
 def arrives(frame, looks, final):
     """Whether a picture is on the way from one of these looks to the final one."""
     def apart(a, b):
@@ -143,7 +162,7 @@ def sdk_tools(program, environment=os.environ):
     return Path(folder) / "tools"
 
 
-def inside(program, boards, busy, limit, sounds):
+def inside(program, boards, busy, disk, limit, moves, sounds):
     """On Windows, on the desktop that this process was started on."""
     import ctypes as ct
     from ctypes import wintypes as w
@@ -230,19 +249,28 @@ def inside(program, boards, busy, limit, sounds):
                 time.sleep(.001)
 
         def watch(self, act, centre, side):
-            """Each new picture of a square with its time, until none has come for as long as a frame of a fade can take."""
+            """Each new picture of a square with its time, until none has come for as long as a frame of a fade can take.
+            It is looked at while the program still works on the input, which it saves after its picture."""
             found = []
-            start = time.perf_counter()
-            act()
-            done = last = time.perf_counter()
-            while time.perf_counter() - last < .06 or time.perf_counter() - done < .15:
-                self.paint()
+
+            def sent():
+                user.SetThreadDpiAwarenessContext(w.HANDLE(-4))  # each thread has its own, and points are told in its pixels
+                act()
+            sender = threading.Thread(target=sent)
+            start = done = last = time.perf_counter()
+            sender.start()
+            while (busy := sender.is_alive()) or time.perf_counter() - last < .06 or time.perf_counter() - done < .15:
+                if busy:
+                    done = time.perf_counter()
+                else:
+                    self.paint()
                 seen = time.perf_counter()
                 now = self.pixels(centre, side)
                 if not found or now != found[-1][1]:
                     found.append(((seen - start)*1000, now))
                     last = seen
                 time.sleep(.001)
+            sender.join()
             return found
 
         def settle(self):
@@ -287,23 +315,6 @@ def inside(program, boards, busy, limit, sounds):
                 app.wait(10)
             shutil.rmtree(folder, ignore_errors=True)
 
-    def places(window, board, shape):
-        """The centre of each square that is on the screen, in client pixels."""
-        _, width, height, _ = LEVELS[board]
-        found = {}
-        for i in range(width*height):
-            x, y = i % width, i//width
-            if shape:
-                left = (window.width*96/DPI - (width*38 + 35))/2 + 8
-                centre = left + 38*x + 19*(y % 2) + 18, 134 + 8 + 33.176*y + 20.8
-            else:
-                left = (window.width*96/DPI - (39*width + 9))/2 + 6
-                centre = left + 39*x + 18, 134 + 6 + 39*y + 18
-            at = tuple(round(c*DPI/96) for c in centre)
-            if 40 < at[0] < window.width - 40 and at[1] < window.height - 40:
-                found[i] = at
-        return found
-
     def one(board, shape, every):
         name = f"{board}, {'hexagons' if shape else 'squares'}"
         inner, outer = 33, 63  # inside a square, and with its focus ring
@@ -317,8 +328,16 @@ def inside(program, boards, busy, limit, sounds):
             for point, (times, side, looks, pictures) in waiting.items():
                 window.send(0x200, 0, point)
                 window.paint()
-                final = window.pixels(point, side)
-                times.append(next((t for t, frame in pictures if arrives(frame, looks, final)), None))
+                finals = [window.pixels(point, side)]
+                # Windows takes the told pointer away soon after the move, but the first picture can still have it.
+                away = (round(60*DPI/96), window.height - 8)
+                window.send(0x207, 16, away)
+                window.send(0x200, 16, point)
+                window.paint()
+                finals.append(window.pixels(point, side))
+                window.send(0x200, 16, away)
+                window.send(0x208, 0, away)
+                times.append(next((t for t, frame in pictures if any(arrives(frame, looks, final) for final in finals)), None))
             waiting.clear()
 
         def covered(window, away, point, side):
@@ -405,7 +424,7 @@ def inside(program, boards, busy, limit, sounds):
             if len(values) < SAMPLES:
                 failures.append(f"{name}, {key}: only {len(values)} timed")
             every.setdefault(key, []).extend(values)
-            report(f"{name}, {key}", every[key])
+            report(f"{name}, {key}", every[key], moves - limit if moves and key in ("flag", "opening") else 0)
         firsts = []
         for n in range(FIRSTS):
             folder, app = start(saved(board, shape, sounds=sounds))
@@ -432,6 +451,11 @@ def inside(program, boards, busy, limit, sounds):
     load = "import sys,threading,time\nthreading.Thread(target=lambda:(sys.stdin.read(),__import__('os')._exit(0)),daemon=True).start()\n" \
            "end=time.time()+3500\nwhile time.time()<end: pass"
     others = [subprocess.Popen([sys.executable, "-c", load], stdin=subprocess.PIPE) for _ in range(busy)]
+    # Each writes 4 KB and waits until the disk has it, again and again, where the game is kept. It stops after 1 GB.
+    flush = "import os,sys,tempfile,threading\nthreading.Thread(target=lambda:(sys.stdin.read(),os._exit(0)),daemon=True).start()\n" \
+            "file=tempfile.TemporaryFile(buffering=0)\nfor n in range(1 << 18):\n    file.seek(n % 1024*4096); file.write(bytes(4096)); os.fsync(file.fileno())"
+    writers = [subprocess.Popen([sys.executable, "-c", flush], stdin=subprocess.PIPE) for _ in range(disk)]
+    others += writers
     try:
         for board in boards:
             for shape in (0, 1):
@@ -444,6 +468,8 @@ def inside(program, boards, busy, limit, sounds):
                         break
                     print("  over the limit, so more times are taken:", "; ".join(slow), flush=True)
                     del failures[before:]
+        if any(writer.poll() is not None for writer in writers):
+            failures.append("a writer stopped before the end, so the disk was not busy all the time")
     finally:
         for other in others:
             other.kill()
@@ -458,7 +484,9 @@ def main():
     parser.add_argument("--program", default=Path(os.environ.get("IMPOSSIBLE_BUILD") or ROOT / "build" / ("windows" if os.name == "nt" else "linux")) / "Minesweeper.exe")
     parser.add_argument("--boards", default=",".join(LEVELS))
     parser.add_argument("--busy", type=int, default=0, help="so many cores have other work")
+    parser.add_argument("--busy-disk", type=int, default=0, help="so many programs write to the disk of the game")
     parser.add_argument("--limit", type=float, default=50, help="milliseconds, 0 for none")
+    parser.add_argument("--move-limit", type=float, default=0, help="a limit of their own for a flag and an opening, which are saved as well")
     parser.add_argument("--sounds", action="store_true", help="with the sounds of the game on")
     parser.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -466,7 +494,7 @@ def main():
     if not set(boards) <= set(LEVELS):
         parser.error(f"--boards takes {', '.join(LEVELS)}")
     if args.inside:
-        return inside(str(args.program), boards, args.busy, args.limit, int(args.sounds))
+        return inside(str(args.program), boards, args.busy, args.busy_disk, args.limit, args.move_limit, int(args.sounds))
     sys.path.insert(0, str(sdk_tools(args.program)))
     sys.dont_write_bytecode = True
     import private_desktop
@@ -480,7 +508,7 @@ def main():
         found = os.environ.get("WINDOWS_PYTHON") or shutil.which("python.exe")
         python = [found] if found else [shutil.which("py.exe") or "/mnt/c/Windows/py.exe", "-3"]
     done = private_desktop.run([*python, "-B", windows(__file__), "--inside", "--program", windows(args.program), "--boards", args.boards,
-                                "--busy", str(args.busy), "--limit", str(args.limit), *["--sounds"]*args.sounds], timeout=3500, capture_output=True, text=True)
+                                "--busy", str(args.busy), "--busy-disk", str(args.busy_disk), "--limit", str(args.limit), "--move-limit", str(args.move_limit), *["--sounds"]*args.sounds], timeout=3500, capture_output=True, text=True)
     print(done.stdout, end="")
     print(done.stderr[-3000:], end="", file=sys.stderr)
     return done.returncode

@@ -460,7 +460,7 @@ static Control hit(View *v, int x, int y) {
     return NO_CONTROL;
 }
 
-static bool ask_whole(im_window *window) {
+bool view_ask(im_window *window) {
     View *v = window->user;
     return v->whole = im_window_invalidate(window,0,0,32767,32767);
 }
@@ -472,7 +472,7 @@ static bool dispatch(im_window *window, const im_event *event) {
     if (event->kind == IM_WINDOW_MINIMIZED_CHANGED || event->kind == IM_SESSION_LOCK_CHANGED)
         return pause_event(v,event);
     if (event->kind == IM_THEME_CHANGED) {
-        ask_whole(window); /* the one handled event after which the SDK does not; it repeats a refused one */
+        view_ask(window); /* the one handled event after which the SDK does not; it repeats a refused one */
         return true;
     }
     if (event->kind == IM_DPI_CHANGED || event->kind == IM_WINDOW_FOCUS_LOST ||
@@ -719,7 +719,7 @@ void view_tick(im_window *window) {
     }
     if (v->menu.open) im_menu_tick(&v->menu,v->menu.generation,(uint32_t)v->now);
     if (v->fit == FIT_NOW) fit(window,v);
-    if (!ask_whole(window)) v->failed = window->failed = true;
+    if (!view_ask(window)) v->failed = window->failed = true;
 }
 
 /* A paint within a paint has pixels of its own. It draws a copy to which
@@ -785,7 +785,7 @@ void view_paint(im_window *window, im_canvas *canvas) {
     bool drawn = view_draw_over(v,canvas,window->active,window->backdrop_active,v->caption_live ? 0 : 32);
     /* Windows shows only what it asked for, which can have holes that the canvas
        does not tell. What a change drew elsewhere needs one paint of the whole. */
-    if (drawn && !whole && (!v->partial || v->part_count) && !ask_whole(window)) drawn = false;
+    if (drawn && !whole && (!v->partial || v->part_count) && !view_ask(window)) drawn = false;
     /* Without room for its pictures the motion has ended in this frame. */
     if (v->motion.length && (!delay || motion < delay)) delay = motion;
     if (!drawn ||

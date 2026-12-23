@@ -14,6 +14,7 @@ static FileStatus read_status, write_status = FILE_SAVED;
 static bool archive, uncertain;
 static uint32_t delay;
 static bool invalidated;
+static int asked_at; /* how many saves there were when a picture was last asked for */
 static int stall;
 bool test_frame(im_window *w, uint32_t ms) {
     if (w != &window) return false;
@@ -22,7 +23,16 @@ bool test_frame(im_window *w, uint32_t ms) {
 }
 bool test_invalidate(im_window *w, int x, int y, int right, int bottom) {
     invalidated = w == &window && !x && !y && right > 0 && bottom > 0;
+    if (invalidated) asked_at = writes;
     return invalidated;
+}
+static int painted, painted_at; /* how often, and how many saves there were by then */
+static bool unpainted; /* a window that is hidden or painting already */
+bool test_paint_now(im_window *w) {
+    if (w != &window || !invalidated || unpainted) return false;
+    painted++;
+    painted_at = writes;
+    return true;
 }
 static int64_t ms = 100000;
 static int64_t sample(void) { return ms*1000000; }
@@ -158,7 +168,9 @@ static int failures(void) {
     uncertain = false;
     read_status = FILE_LOADED;
     CHECK(!start() && !v->notice && v->game.cells[0].mark == FLAG);
+    int pictures = painted, held = writes;
     press('F');
+    CHECK(unpainted ? !painted : painted > pictures && painted_at == held); /* also of a move that cannot be saved */
     CHECK(v->notice && v->game.cells[0].mark == QUESTION);
     write_status = FILE_SAVED;
     CHECK(!click(ACCEPT) && !v->notice && v->focus == GRID);
@@ -170,7 +182,25 @@ static int failures(void) {
     int before = writes;
     ms += 470;
     window.tick(&window);
+    CHECK(unpainted ? !painted : painted && painted_at == before); /* the picture comes before its save */
     CHECK(writes == before+1 && !start() && v->game.cells[2].mark == FLAG);
+    /* A long press that cannot be saved tells it, though nothing else comes. */
+    for (int i = 0; i < 2; i++) {
+        write_status = i ? FILE_WRITE_ERROR : FILE_BUSY;
+        CHECK(v->game.cells[2].mark == (i ? QUESTION : FLAG));
+        CHECK(window.event(&window,&touch));
+        before = writes;
+        ms += 470;
+        window.tick(&window);
+        CHECK(unpainted || painted_at == before);
+        CHECK(writes == before+1 && v->notice && asked_at == writes); /* the notice is still to be drawn */
+        im_event up = touch;
+        up.kind = IM_TOUCH_UP;
+        window.event(&window,&up);
+        write_status = FILE_SAVED;
+        CHECK(!click(ACCEPT) && !v->notice && !v->unsaved);
+        CHECK(!start() && v->game.cells[2].mark == (i ? NONE : QUESTION));
+    }
     write_status = FILE_BUSY;
     CHECK(!window.on_close(&window) && v->notice);
     write_status = FILE_SAVED;
@@ -319,6 +349,7 @@ static int endings(Shape shape) {
 }
 
 int im_main(void) {
+    unpainted = im_has_argument(L"unpainted");
     CHECK(!failures());
     CHECK(!running(SQUARE) && !running(HEXAGON));
     CHECK(!endings(SQUARE) && !endings(HEXAGON));
