@@ -8,7 +8,7 @@
    ten seconds are a twentieth of one. */
 static struct {
     _Atomic int opens, closes, alive, most, plays, stops, starts;
-    _Atomic int hold, held, refuse_open, refuse_close, refuse_start, refuse_play, refuse_seek, hold_close, closing, kept_open, state;
+    _Atomic int hold, held, refuse_open, refuse_close, refuse_start, refuse_play, refuse_seek, hold_close, closing, kept_open, state, open_ms;
     _Atomic int64_t position;
     _Atomic int heard[256];
 } p;
@@ -20,7 +20,8 @@ static im_sound_out_result test_open(im_sound_out **player, uint32_t rate, uint3
     p.opens++;
     *player = NULL;
     p.held = 1;
-    while (p.hold) im_thread_sleep_ms(1);
+    int64_t since = im_clock_monotonic_ns();
+    while (p.hold || im_clock_monotonic_ns()-since < p.open_ms*1000000) im_thread_sleep_ms(1);
     p.held = 0;
     if (p.refuse_open || rate != SOUND_RATE || channels != 1) return IM_SOUND_OUT_NO_DEVICE;
     filled = fill;
@@ -332,27 +333,46 @@ static int samples(void) {
     return end();
 }
 
+/* The first call starts the thread. The hundred after it are made while the device opens, every one of them. */
+static int during(void) {
+    int64_t worst = 0, at = im_clock_monotonic_ns();
+    int quick = 0;
+    sounds_play(OPEN_SOUND);
+    CHECK(im_clock_monotonic_ns()-at < 100000000); /* it does not wait for the device */
+    WAIT(p.held);
+    for (int i = 1; i <= 100; i++) {
+        at = im_clock_monotonic_ns();
+        sounds_play((Sound)(i%SOUND_COUNT));
+        at = im_clock_monotonic_ns()-at;
+        CHECK(p.held && p.opens == 1 && !p.plays);
+        quick += at < 1000000;
+        if (at > worst) worst = at;
+    }
+    CHECK(worst < 20000000 && quick >= 90);
+    return 0;
+}
+
+/* A device that takes two seconds to open: the window waits for none of it, and then the last sound is heard alone. */
+static int opening(void) {
+    begin();
+    p.open_ms = 2000;
+    int64_t at = now();
+    if (during()) return 1;
+    while (p.held && now()-at < 4000) im_thread_sleep_ms(5);
+    CHECK(now()-at >= 2000);
+    WAIT(p.plays);
+    CHECK(p.plays == 1 && p.heard[0] == 100%SOUND_COUNT && p.opens == 1);
+    return end();
+}
+
 static int slow(void) {
     begin();
     p.hold = 1;
-    int64_t worst = 0;
-    int quick = 0;
     p.refuse_start = 1;
     sounds_play(OPEN_SOUND);
     CHECK(!s.thread);
     p.refuse_start = 0;
-    for (int i = 0; i <= 100; i++) {
-        int64_t at = im_clock_monotonic_ns();
-        sounds_play((Sound)(i%SOUND_COUNT));
-        at = im_clock_monotonic_ns()-at;
-        if (!i) CHECK(at < 100000000); /* it starts the thread, and does not wait for the device */
-        else {
-            quick += at < 1000000;
-            if (at > worst) worst = at;
-        }
-        if (i == 50) WAIT(p.held);
-    }
-    CHECK(worst < 20000000 && quick >= 90);
+    if (during()) return 1;
     /* A device that never answers holds the end up for a second and no longer. The program then ends with its thread in there. */
     int64_t at = now();
     sounds_end();
@@ -377,7 +397,7 @@ static int stuck(void) {
 
 int im_main(void) {
     if (im_has_argument(L"stuck")) return stuck();
-    static int (*const parts[])(void) = {nothing,each,latest,kept,refused,newer,unclosed,off,samples,slow};
+    static int (*const parts[])(void) = {nothing,each,latest,kept,refused,newer,unclosed,off,samples,opening,slow};
     for (unsigned i = 0; i < sizeof parts/sizeof *parts; i++) if (parts[i]()) {
         im_print("part ");
         im_print((char[]){(char)('a'+i),'\n',0});
