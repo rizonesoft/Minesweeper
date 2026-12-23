@@ -286,6 +286,8 @@ COMMANDS = {
 NOT_YET = {"playing": "A Custom board cannot be made yet.", "keys": "The board cannot be zoomed yet.",
            "accessibility": "A screen reader is not told what is on the board yet."}
 # What tiers 0 to 3 of the SDK may use. None of these has a function for a network.
+# The commands within a sentence, each of which was run as it stands there. No page has another one.
+SPOKEN = ["git -C ../SDK fetch", "python3 tools/measure_input.py --busy 4 --sounds", "python3 -m unittest tests.test_sounds.Played.test_real_program"]
 LIBRARIES = {"kernel32.dll", "user32.dll", "gdi32.dll", "shell32.dll", "winmm.dll", "oleaut32.dll", "uiautomationcore.dll"}
 
 
@@ -586,6 +588,15 @@ class Guide:
             for word, value in zip(words, words[1:] + [""]):
                 if word.startswith("-") and (word not in takes or takes[word] and value not in takes[word]):
                     self.fault(f"docs/building.md: nothing takes {word} {value}".rstrip())
+        spans = [span for part in re.split(r"^```.*?^```", page, flags=re.S | re.M) for span in re.findall(r"`([^`\n]+)`", part)]
+        if [span for span in spans if " " in span] != SPOKEN:
+            self.fault("docs/building.md: the commands within its sentences are not the ones that were run")
+        for span in spans:
+            if span.startswith("-") and not any(span in line.split() for lines in COMMANDS.values() for line in lines):
+                self.fault(f"docs/building.md: no command there has {span}")
+        for name in GUIDE:
+            for span in re.findall(r"`((?:python|git|pip|mkdir|cmake|py|pwsh)\d? [^`\n]*)`|^```", self.page(name), re.M):
+                self.fault(f"docs/guide/{name}.md has a command, which nobody has run: {span}")
         if "sdk.json" not in page:
             self.fault("docs/building.md does not name sdk.json")
         self.hosted(page)
@@ -616,7 +627,7 @@ class Guide:
             body = re.search(rf"^    def {name}\(.*?(?=^    def |^class |\Z)", bodies, re.S | re.M)
             there, how = said.get(name, ("", ""))
             alone = how == f"-m unittest tests.{whole}"  # the test itself, or the words of the command that it runs
-            if there != reason or not how or not body or not alone and any(f'"{word}"' not in body[0] for word in how.split()):
+            if there != reason or not how or not body or not alone and ", ".join(f'"{word}"' for word in how.split()) not in body[0]:
                 self.fault(f"docs/building.md does not say of {name}: {reason}, with the command that it runs")
         for name in set(said) - set(excused):
             self.fault(f"docs/building.md: {name} is not in NOT_THERE")
@@ -724,6 +735,14 @@ class GuideTest(unittest.TestCase):
             ("docs/building.md", "a hosted machine is not at 150 percent", "a hosted machine is small", "does not say of test_input_is_seen_at_once"),
             ("docs/building.md", "Run `python3 tools/measure_input.py --busy 4 --sounds`.", "Run it somehow.", "with the command that it runs"),
             ("docs/building.md", "python3 tools/measure_input.py --busy 4 --sounds", "python3 tools/ci_tests.py sdk", "with the command that it runs"),
+            ("docs/building.md", "--busy 4 --sounds", "--busy --sounds", "the commands within its sentences are not the ones that were run"),
+            ("docs/building.md", "--busy 4 --sounds", "--busy 4", "the commands within its sentences are not the ones that were run"),
+            ("docs/building.md", "--busy 4 --sounds", "--sounds 4 --busy", "the commands within its sentences are not the ones that were run"),
+            ("docs/building.md", "git -C ../SDK fetch", "git -C ../SDK", "the commands within its sentences are not the ones that were run"),
+            ("docs/building.md", "`python3 tools/measure_input.py", "`python3 -B tools/measure_input.py", "the commands within its sentences are not the ones that were run"),
+            ("docs/building.md", "Without `--no-test`", "Without `--test`", "no command there has --test"),
+            ("tests/test_window.py", '"--busy", "4", "--sounds"', '"--busy", "3", "--sounds"', "with the command that it runs"),
+            ("docs/guide/files.md", "# Files", "# Files\n\nRun `git status`.", "files.md has a command, which nobody has run: git status"),
             ("tools/ci_tests.py", "NOT_THERE = {\n", "NOT_THERE = {\n    \"test_play.Play.test_more\": \"why\",\n", "does not say of test_more: why"),
             ("docs/guide/files.md", "`game.bin.lock`", "`bad.lock`", "files.md does not say: `game.bin.lock`"),
             ("tests/sdk_tiers.json", '"winmm.dll"', '"winmm.dll", "ws2_32.dll"', "tier 3 of the SDK has ws2_32.dll now"),
