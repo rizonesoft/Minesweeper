@@ -561,11 +561,13 @@ class Guide:
         excused = {name.split(".")[-1]: reason for name, reason in ast.literal_eval(table[1]).items()} if table else {}
         if not excused:
             self.fault("tools/ci_tests.py: NOT_THERE was not found")
-        said = {row[0].strip("`"): row[1:] for row in rows if row[0].startswith("`test_")}
+        said = dict((name, (reason, how)) for name, reason, how in re.findall(r"^- `(test_\w+)`: (.+)\. Run `python3 ([^`]+)`\.$", page, re.M))
+        bodies = "\n".join(path.read_text(encoding="utf-8") for path in sorted((self.root / "tests").glob("test_*.py")))
         for name, reason in excused.items():
-            how = said.get(name, ("", ""))
-            if how[0] != reason or not re.fullmatch(r"`python3 (?:tools|-m unittest) ?[\w./ -]+`", how[1].replace("tools/", "tools ", 1)):
-                self.fault(f"docs/building.md has no row {name} | {reason}, with its command")
+            body = re.search(rf"^    def {name}\(.*?(?=^    def |^class |\Z)", bodies, re.S | re.M)
+            there, how = said.get(name, ("", ""))
+            if there != reason or not how or not body or any(f'"{word}"' not in body[0] for word in how.split()):
+                self.fault(f"docs/building.md does not say of {name}: {reason}, with the command that it runs")
         for name in set(said) - set(excused):
             self.fault(f"docs/building.md: {name} is not in NOT_THERE")
 
@@ -661,10 +663,11 @@ class GuideTest(unittest.TestCase):
             (".github/workflows/build.yml", "    name: Every test ran\n", "    name: Sum\n", "has no row Sum | Linux"),
             (".github/workflows/build.yml", "    name: Build on Linux\n    runs-on: ubuntu-24.04", "    name: Build on Linux\n    runs-on: windows-2025",
              "has no row Build on Linux | Windows"),
-            ("docs/building.md", "| `test_input_is_seen_at_once` |", "| `test_input` |", "has no row test_input_is_seen_at_once"),
-            ("docs/building.md", "a hosted machine is not at 150 percent", "a hosted machine is small", "has no row test_input_is_seen_at_once"),
-            ("docs/building.md", "| `python3 tools/measure_input.py --busy 4` |", "| somehow |", "with its command"),
-            ("tools/ci_tests.py", "NOT_THERE = {\n", "NOT_THERE = {\n    \"test_play.Play.test_more\": \"why\",\n", "has no row test_more | why"),
+            ("docs/building.md", "- `test_input_is_seen_at_once`:", "- `test_input`:", "does not say of test_input_is_seen_at_once"),
+            ("docs/building.md", "a hosted machine is not at 150 percent", "a hosted machine is small", "does not say of test_input_is_seen_at_once"),
+            ("docs/building.md", "Run `python3 tools/measure_input.py --busy 4`.", "Run it somehow.", "with the command that it runs"),
+            ("docs/building.md", "python3 tools/measure_input.py --busy 4", "python3 tools/ci_tests.py sdk", "with the command that it runs"),
+            ("tools/ci_tests.py", "NOT_THERE = {\n", "NOT_THERE = {\n    \"test_play.Play.test_more\": \"why\",\n", "does not say of test_more: why"),
             ("docs/guide/files.md", "`game.bin.lock`", "`bad.lock`", "files.md does not say: `game.bin.lock`"),
             ("docs/guide/README.md", "(files.md)", "(file.md)", "file.md leads nowhere"),
             ("docs/guide/README.md", "(settings.md)", "(files.md)", "docs/guide/README.md has no link to docs/guide/settings.md"),

@@ -53,8 +53,10 @@ NOT_THERE = {
     "test_window.Window.test_input_is_seen_at_once":
         "the display of a hosted machine is not at 150 percent, where the limit is set",
 }
-# A change of one of these changes what a green run means.
-TRUSTED = [".github", "tools/ci_tests.py", "tests/test_ci.py", "sdk.json"]
+# The jobs that the last one waits for.
+JOBS = ["build-windows", "build-linux", "test-windows", "test-linux"]
+# A green run says that the tests passed. Whatever is not here can take a test away or change what it proves.
+JUDGED = ("src/", "engine/", "assets/", "docs/", "todo/")
 
 
 class Refused(Exception):
@@ -202,6 +204,8 @@ def suites(folder=ROOT / "tests"):
                 yield test
     found = {}
     for test in flat(unittest.TestLoader().discover(str(folder), top_level_dir=str(folder))):
+        if test.id() in found:
+            raise Refused(f"{test.id()} is there twice, and one name stands for one test")
         found[test.id()] = test
     return found
 
@@ -287,7 +291,8 @@ def run_part(name, system=SYSTEM, folder=ROOT / "tests", reports=REPORTS, commit
 
 def add_up(tests, reports, needs, commit):
     """What is wrong with these reports: a list, empty when every test of every system ran or is excused."""
-    faults = [f"job {name}: {job.get('result')}" for name, job in sorted(needs.items()) if job.get("result") != "success"]
+    ends = {name: needs.get(name, {}).get("result", "not there") for name in {*JOBS, *needs}}
+    faults = [f"job {name}: {end}" for name, end in sorted(ends.items()) if end != "success"]
     faults += [f"{test}: cannot be imported" for test in tests if test.startswith("unittest.loader.")]
     ran = {"windows": {}, "linux": {}}
     for system, name in [*(("windows", part) for part in PARTS), ("linux", "linux")]:
@@ -331,8 +336,11 @@ class NotKnown(Exception):
 
 
 def gh(path):
-    done = subprocess.run(["gh", "api", "repos/{owner}/{repo}/" + path], capture_output=True, text=True, encoding="utf-8",
-                          cwd=ROOT, timeout=60)
+    try:
+        done = subprocess.run(["gh", "api", "repos/{owner}/{repo}/" + path], capture_output=True, text=True, encoding="utf-8",
+                              cwd=ROOT, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise NotKnown(f"GitHub gave no answer ({type(error).__name__})") from None
     if done.returncode:
         raise NotKnown(f"GitHub gave no answer: {done.stderr.strip()[:200]}")
     try:
@@ -388,7 +396,19 @@ def changed(commit, main="origin/main", folder=ROOT):
     """The files that decide what green means and that this commit has otherwise than main. On main there are none."""
     if git("merge-base", "--is-ancestor", commit, main, folder=folder, check=False).returncode == 0:
         return []
-    return git("diff", "--name-only", main, commit, "--", *TRUSTED, folder=folder).splitlines()
+    names = git("-c", "core.quotePath=false", "diff", "--no-renames", "--name-only", main, commit, folder=folder).splitlines()
+    return [name for name in names if not name.startswith(JUDGED) and not name.endswith(".md")]
+
+
+def newest():
+    """Learn what main is now."""
+    try:
+        done = subprocess.run(["git", "-C", str(ROOT), "fetch", "--quiet", "origin"], capture_output=True, text=True, timeout=120,
+                              env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise NotKnown(f"main could not be fetched ({type(error).__name__})") from None
+    if done.returncode:
+        raise NotKnown(f"main could not be fetched: {done.stderr.strip()[:200]}")
 
 
 def of(commit, read=False, folder=ROOT, ask=gh, main="origin/main"):
@@ -455,7 +475,7 @@ def main(arguments=None):
             if faults:
                 raise Refused("\n".join(faults))
         else:
-            git("fetch", "--quiet", "origin")
+            newest()
             print(f"green: {of(args.commit, args.read)}")
     except NotKnown as error:
         print(f"ci_tests: not known: {error}", file=sys.stderr)

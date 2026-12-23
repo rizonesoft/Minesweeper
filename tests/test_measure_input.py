@@ -1,4 +1,5 @@
 """What tools/measure_input.py takes for a move that shows."""
+import ast
 import sys
 import tempfile
 import unittest
@@ -15,6 +16,15 @@ def tile(ground, ink):
 
 def between(a, b, part):
     return bytes(round(x + (y - x)*part) for x, y in zip(a, b))
+
+
+class Alone(unittest.TestCase):
+    def test_no_test_needs_the_sdk_named(self):
+        """docs/building.md runs a test with IMPOSSIBLE_BUILD alone: the SDK is the one that built the program."""
+        for path in sorted(Path(__file__).parent.glob("test_*.py")):
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.Subscript) and ast.unparse(node) == "os.environ['IMPOSSIBLE_SDK_DIR']":
+                    self.fail(f"{path.name}:{node.lineno} stops where only IMPOSSIBLE_BUILD is set: ask measure_input.sdk_tools")
 
 
 class Arrives(unittest.TestCase):

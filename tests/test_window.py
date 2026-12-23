@@ -8,11 +8,12 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+from measure_input import sdk_tools
 
 
 def windows_runner():
-    # The SDK build and Windows proof both supply the pinned tools directory.
-    tools = Path(os.environ["IMPOSSIBLE_SDK_DIR"]) / "tools"
+    tools = sdk_tools(Path(os.environ["IMPOSSIBLE_BUILD"]) / "Minesweeper.exe")
     previous = sys.dont_write_bytecode
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(tools))
@@ -85,17 +86,11 @@ class Window(unittest.TestCase):
     def test_motion(self):
         self.native("motion-tests.exe", 900)
 
-    # Half of the time of damage-tests is that of one of its parts, "chances".
-    CHANCES = "chances"
-
     def test_damage(self):
-        parts = re.search(r"int im_main\(void\) \{.*?\n    \};", (ROOT / "tests/damage_tests.c").read_text(encoding="utf-8"), re.S)[0]
-        parts = re.findall(r'\{L"(\w+)",', parts)
-        self.assertEqual(parts.count(self.CHANCES), 1)
-        self.native("damage-tests.exe", 900, *[part for part in parts if part != self.CHANCES])
+        self.native("damage-tests.exe", 900, "others")
 
     def test_damage_by_chance(self):
-        self.native("damage-tests.exe", 900, self.CHANCES)
+        self.native("damage-tests.exe", 900, "apart")
 
     def test_input_is_seen_at_once(self):
         """95 of 100 inputs show within 50 ms at 150 percent, on every board, beside four busy cores."""

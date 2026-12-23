@@ -68,11 +68,9 @@ Every push to `main` and every pull request is built and tested by `.github/work
 
 One test does not run there. Run it on a computer of your own:
 
-| Test | Why | How to run it |
-| --- | --- | --- |
-| `test_input_is_seen_at_once` | the display of a hosted machine is not at 150 percent, where the limit is set | `python3 tools/measure_input.py --busy 4` |
+- `test_input_is_seen_at_once`: the display of a hosted machine is not at 150 percent, where the limit is set. Run `python3 tools/measure_input.py --busy 4`.
 
-`tools/ci_tests.py` says what a green run is worth. For a commit that changes the workflow or its script, it names the files that a person has to read first:
+`tools/ci_tests.py` says what a green run is worth. For a commit that is not on `main` and changes the workflow, a test or a tool, it names the files that a person has to read first:
 
 ```sh
 python3 tools/ci_tests.py of HEAD

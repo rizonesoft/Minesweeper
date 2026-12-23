@@ -11,6 +11,8 @@ import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+from measure_input import sdk_tools
 
 
 class Storage(unittest.TestCase):
@@ -25,6 +27,8 @@ class Storage(unittest.TestCase):
                  for line in (build / "CMakeCache.txt").read_text(encoding="utf-8").splitlines()
                  if line and not line.startswith(("#", "//")) and "=" in line}
         cmake = cache["CMAKE_COMMAND"]
+        if os.name == "nt" and cmake.startswith("/"):
+            self.skipTest("this build was made in WSL, and its tools run there")
         keys = ("CMAKE_MAKE_PROGRAM", "CMAKE_TOOLCHAIN_FILE", "IMPOSSIBLE_LLVM",
                 "IMPOSSIBLE_LLVM_RUNTIMES", "IMPOSSIBLE_SDK_DIR")
         with tempfile.TemporaryDirectory() as out:
@@ -35,7 +39,7 @@ class Storage(unittest.TestCase):
             self.windows(Path(out) / "storage-faults.exe")
 
     def windows(self, exe):
-        tools = Path(os.environ["IMPOSSIBLE_SDK_DIR"]) / "tools"
+        tools = sdk_tools(exe)
         previous = sys.dont_write_bytecode
         sys.dont_write_bytecode = True
         sys.path.insert(0, str(tools))

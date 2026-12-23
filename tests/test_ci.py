@@ -1,4 +1,5 @@
 """Holds what GitHub builds and tests to its rules: tools/ci_tests.py and .github/workflows/build.yml."""
+import contextlib
 import copy
 import io
 import json
@@ -23,6 +24,7 @@ except ImportError:
 A, B = "a"*40, "b"*40
 # What has to run on Linux as well, said here a second time so that it cannot be dropped from the script unseen.
 BOTH = {"test_guide", "test_ci", "test_check_design", "test_check_native", "test_measure_input", "test_sdk_ready"}
+VALUES = {"runner.os", "steps.sdk.outputs.commit", "matrix.part", "toJSON(needs)"}
 STORE = {"windows": r"~\AppData\Local\ImpossibleSDK", "ubuntu": "~/.cache/impossible-sdk"}
 
 
@@ -86,8 +88,11 @@ def policy(workflow):
             faults.append(f"{place}: continue-on-error")
         if "${{" in text and path[-1] == "run":
             faults.append(f"{place}: a value within a command")
-        if re.search(r"github\.(?!workspace)|GITHUB_(HEAD_REF|BASE_REF|REF|EVENT|ACTOR)|github\[", text):
+        # Only these values are used, whatever else GitHub may know.
+        if any(value.strip() not in VALUES for value in re.findall(r"\$\{\{(.*?)(?:\}\}|$)", text, re.S)) or re.search(r"GITHUB_|github", text):
             faults.append(f"{place}: a value of the event or a branch name")
+        if path[-1] == "if" and text != "always()":
+            faults.append(f"{place}: a condition")
     for key, job in jobs.items():
         if job.get("permissions", {"contents": "read"}) != {"contents": "read"}:
             faults.append(f"{key}: permissions")
@@ -153,7 +158,8 @@ class Workflow(unittest.TestCase):
         plant(lambda w, j: w[True].update(pull_request={"paths": ["src/**"]}), "is left out")
         plant(lambda w, j: step(j["test-windows"], "part $env").update(run="python tools/ci_tests.py part ${{ matrix.part }}"),
               "within a command")
-        for value in ("github.event.pull_request.title", "github.head_ref", "github.ref_name", "github['head_ref']"):
+        for value in ("github.event.pull_request.title", "github.head_ref", "github.ref_name", "github['head_ref']", "toJSON(github)", "GitHub.Event", "inputs.x",
+                      "vars.x", "env.x"):
             plant(lambda w, j: j["sum"]["steps"][-1]["env"].update(T="${{ " + value + " }}"), "a value of the event")
         plant(lambda w, j: j["sum"]["steps"][0].update(run="echo $GITHUB_HEAD_REF"), "a value of the event")
         plant(lambda w, j: step(j["test-linux"], "part linux").update({"continue-on-error": True}), "continue-on-error")
@@ -167,11 +173,13 @@ class Workflow(unittest.TestCase):
         plant(lambda w, j: j["sum"].pop("if"), "does not wait")
         plant(lambda w, j: j["sum"]["steps"][-1].update(run="echo fine"), "does not add up")
         plant(lambda w, j: j["test-linux"].update({"if": "false"}), "can be left out")
+        plant(lambda w, j: step(j["test-linux"], "part linux").update({"if": "github.actor == 'x'"}), "a condition")
         plant(lambda w, j: j["test-linux"].pop("timeout-minutes"), "no end")
         plant(lambda w, j: step(j["sum"], "actions/checkout").pop("with"), "keeps its token")
 
     def test_the_parts_are_those_of_the_script(self):
         self.assertEqual(workflow()["jobs"]["test-windows"]["strategy"], {"fail-fast": False, "matrix": {"part": [*ci_tests.PARTS]}})
+        self.assertEqual([*workflow()["jobs"]], [*ci_tests.JOBS, "sum"])
         self.assertEqual(ci_tests.job_names(workflow()), ["Build on Windows", "Build on Linux", *(
             f"Test on Windows ({part})" for part in ci_tests.PARTS), "Test on Linux", "Every test ran"])
 
@@ -297,7 +305,7 @@ class Reports(unittest.TestCase):
         self.tests = [f"{name}.Class.test_one" for name in sorted(BOTH)] + [
             "test_new.Class.test_two", *ci_tests.LINUX_ONLY, *ci_tests.NOT_THERE, *sum(
                 (ci_tests.PARTS[part] for part in ("boards", "motion", "damage", "chances", "design")), [])]
-        self.needs = {name: {"result": "success"} for name in ("build-windows", "build-linux", "test-windows", "test-linux")}
+        self.needs = {name: {"result": "success"} for name in ci_tests.JOBS}
         self.reports = {}
         for system, part in [*(("windows", part) for part in ci_tests.PARTS), ("linux", "linux")]:
             self.reports[f"{system}-{part}"] = {"system": system, "part": part, "commit": A, "tests": [
@@ -355,6 +363,9 @@ class Reports(unittest.TestCase):
         for end in ("failure", "cancelled", "skipped", None):
             for job in self.needs:
                 self.named(f"job {job}: {end}", needs={**self.needs, job: {"result": end}})
+        for job in self.needs:
+            self.named(f"job {job}: not there", needs={name: end for name, end in self.needs.items() if name != job})
+        self.named("job more: failure", needs={**self.needs, "more": {"result": "failure"}})
         self.tests.append("unittest.loader._FailedTest.test_x")
         self.named("test_x: cannot be imported")
 
@@ -407,6 +418,14 @@ class Part(unittest.TestCase):
                            ("skipped_inside", "    def test_a(self):\n        with self.subTest(1): self.skipTest('why')\n")):
             report = self.run_file(kind, text)[1]
             self.assertEqual([(test["outcome"], test["reason"]) for test in report["tests"]], [("skipped", "why")])
+
+    def test_two_tests_of_one_name(self):
+        twice = """    def __init__(self, name, good): super().__init__(name); self.good = good
+    def check(self): self.assertTrue(self.good)
+def load_tests(loader, tests, pattern): return unittest.TestSuite([T("check", False), T("check", True)])
+"""
+        with self.assertRaisesRegex(ci_tests.Refused, r"test_planted_twice\.T\.check is there twice"):
+            self.run_file("twice", twice)
 
     def test_a_part_without_a_test(self):
         with tempfile.TemporaryDirectory() as scratch, mock.patch.object(sys, "path", [*sys.path]):
@@ -463,9 +482,14 @@ class Answer(unittest.TestCase):
         for half in ({}, {"workflow_runs": None}, {"workflow_runs": [{}]}, []):
             with self.assertRaises(ci_tests.NotKnown):
                 ci_tests.answer(A, self.WANTED, lambda path: half)
-        for done in (subprocess.CompletedProcess([], 1, "", "offline"), subprocess.CompletedProcess([], 0, "{", "")):
-            with mock.patch.object(ci_tests.subprocess, "run", return_value=done), self.assertRaises(ci_tests.NotKnown):
-                ci_tests.gh("x")
+        half = subprocess.CompletedProcess([], 0, "{", "")
+        for done in (half, subprocess.CompletedProcess([], 1, "", "offline"), subprocess.TimeoutExpired("gh", 60), FileNotFoundError("gh")):
+            with mock.patch.object(ci_tests.subprocess, "run", side_effect=[done]*2):
+                self.assertRaises(ci_tests.NotKnown, ci_tests.gh, "x")
+                if done is not half:  # git has no answer to read
+                    self.assertRaises(ci_tests.NotKnown, ci_tests.newest)
+        with mock.patch.object(ci_tests, "newest", side_effect=ci_tests.NotKnown("offline")), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(ci_tests.main(["of", "HEAD"]), 3)
 
     def test_a_pull_request_without_its_checks(self):
         """It takes every check out and is green by its own rules. Only main's say counts."""
@@ -485,9 +509,10 @@ class Answer(unittest.TestCase):
                     names = jobs or ["Build", "Sum"]
                     return {"total_count": len(names), "jobs": [{"name": name, "conclusion": "success"} for name in names]}
                 return ci_tests.of(head, read, folder, ask, "main")
-            commit(folder, {"src/a.c": "2"})
+            commit(folder, {"src/a.c": "2", "docs/a.png": "2", "README.md": "2"})
             self.assertEqual(of(), "url")
-            for name in ("tools/ci_tests.py", "tests/test_ci.py", "sdk.json", ".github/workflows/more.yml"):
+            for name in ("tools/ci_tests.py", "tests/test_ci.py", "sdk.json", ".github/workflows/more.yml", "tests/test_engine.py",
+                         "CMakeLists.txt", "design/check_design.py", "sitecustomize.py"):
                 commit(folder, {name: "2"})
                 with self.assertRaisesRegex(ci_tests.Refused, re.escape(name)):
                     of()
