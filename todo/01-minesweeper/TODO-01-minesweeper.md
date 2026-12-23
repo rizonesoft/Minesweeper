@@ -1300,15 +1300,22 @@ Operator, 2026-12-22: "Speed tests and low resource usage tests should be build 
 
 Impossible SDK owns the check (its D01 T01 §25), its program builder runs it, and it reads the limits from `app.json`. This section sets the limits of this program and keeps them in every build. §29 makes the program fast enough and has its own measurement until then; the SDK's takes its place here. If the pinned SDK has no such check yet, move the pin; if no SDK commit has it, ask `impossible/apps` and go on with the next row.
 
-| Limit | At most |
-| --- | --- |
-| Hover, press or key to picture, at 150 percent, on the Hard board of both shapes | 50 ms |
-| Start to first picture, with a kept Hard game | 300 ms, as §27 has it |
-| Processor time in 10 seconds while nothing happens, paused or before the first move | none |
-| Processor time in 10 seconds of play without input, with the clock shown | as measured plus a tenth |
-| Memory, handles and drawing objects after 1,000 repeated actions | what they were after the first 100 |
-| Private memory on the Hard board | 40 MB, as §27 has it, or as measured plus a tenth when that is less |
-| Size of `Minesweeper.exe` | as measured plus a tenth |
+| Limit | At most | Held by |
+| --- | --- | --- |
+| Hover, press or key to picture, as the window opens | 50 ms | the SDK's check |
+| Hover, press, flag, opening and key, on every board and shape | 50 ms in 95 of 100 | §29's |
+| Start to first picture, with a kept Hard game | 300 ms, and 300 of processor time | the game's |
+| Work in 10 seconds while nothing can happen, in five states | no wake-up, no picture | the game's |
+| Work in 10 seconds of play with the clock | 15 pictures, 50 ms of processor time | the game's |
+| More with every 100 or 900 further times of one act | 256 KB, 4 handles, no object | the game's |
+| Private memory, as the window opens and with the kept game | 13332 and 16600 KB | the SDK's, the game's |
+| Size of `Minesweeper.exe` | 2301 KB | the SDK's check |
+
+**Corrected 2026-12-23, on building the measurements:** the SDK's check, `tools/program_limits.py`, measures the window as it opens and has no way to name another view, so `app.json` cannot hold the heaviest one. What only the game knows is measured by a tool of its own, `tools/measure_use.py`, with the SDK's instrument on a private desktop: a kept Hard game on hexagons, each thing that a player does again and again, and rest in each state. It took 190 ms and 170 of processor time to the first picture, 15064 KB, no wake-up at rest, and 12 pictures with 21 ms of processor time in 10 seconds of the clock. The table says who holds each number; before, it had one column and one tool. The processor time of the clock was "as measured plus a tenth" and is 50 ms, because the same work takes twice as long on a computer whose processors are shared. Memory was to be "what it was after the first 100", which no heap keeps to the byte: 256 KB and 4 handles are what the SDK holds every program to, and growth counts only when each of eight series in a row brings it.
+
+**A start is timed from a folder of Windows.** From the disk of WSL the same start takes 0.6 to 1.4 seconds, because Windows loads the program over a network path there, which no player does. Where the time is over its limit and a thread that is ready waits more than 10 ms for a processor, the answer is "not measured" with exit code 2, as the SDK has it, and not a fault; the processor time is judged always.
+
+**GitHub held none of it:** the workflow builds with `--no-test`, which leaves the SDK's check out. `--only-limits` runs it on what is built.
 
 **Phase:** 2
 **Needs:** windows-host, display-session, limits
@@ -1317,19 +1324,20 @@ Impossible SDK owns the check (its D01 T01 §25), its program builder runs it, a
 
 **Build order:**
 
-1. Measure this program with the SDK's check. Done when: each limit has a number beside it.
+1. Measure this program with the SDK's check and with the game's own. Done when: each limit has a number beside it.
 2. Repair what is over its limit. Done when: the check passes.
 3. Keep it in the build and in CI. Done when: a planted slow draw fails both.
 
-- [ ] Write the limits above and the heaviest view, a Hard hexagon board in play, in `app.json`. Done when: the check reads each and a missing one fails. Cheaper substitute: numbers in a document.
-- [ ] Repeat what a player does 1,000 times: hover, flag and unflag, open and start again, hint, menus, dialogs, pause and a change of theme. Done when: memory, handles and drawing objects are what they were after 100, and a planted leak of one picture for each fails by name. Cheaper substitute: hovers alone.
-- [ ] Rest when nothing happens, in `view_paint` of `src/window.c`. Done when: the check counts no wake-up in 10 seconds before the first move, in a pause, after the end of a game, minimised and locked, and one a second in play with the clock. Cheaper substitute: a slower timer.
-- [ ] Hold every limit at the heaviest view. Done when: the check passes on a real window, and counts of work (pixels drawn, allocations, wake-ups) decide where a busy computer would blur the time. Cheaper substitute: an empty window.
-- [ ] Prove the check. Done when: a planted 60 ms draw, a timer that never stops and a leaked handle each fail the build by name. Cheaper substitute: a check that only prints.
-- [ ] Take out `tools/measure_input.py` of §29 where the SDK's check measures the same. Done when: each limit is measured by one tool only and `tests/test_window.py` still fails on the build of `3eefee9` through it. Cheaper substitute: two measurements that disagree.
+- [ ] Write the limits of the SDK in `app.json` and those of the game in `tools/measure_use.py`, each once. Done when: the build stops when one of `app.json` is missing, and each of the game's fails by name when it is set below what was measured. Cheaper substitute: numbers in a document.
+- [ ] Repeat what a player does 1,000 times: hover, flag and unflag, open and start again, hint, menus, dialogs, pause and a change of theme. Done when: `tools/measure_use.py --times 1000` finds each act within the limits of growth after the first 100, an act that did not change as much of the picture as it has to fails as one that never reached the game, and a test build that leaks a picture of a few squares with each input fails by the name of each act. Cheaper substitute: hovers alone.
+- [ ] Rest when nothing happens, in `view_paint` of `src/window.c`. Done when: `tools/measure_use.py --only rest` counts no switch to a thread that runs the program's own code and no picture in 10 seconds before the first move, in a pause, after the end of a game, minimised and locked, and 9 to 15 pictures in play with the clock; a game that hangs or ended is not one that rests. Cheaper substitute: a slower timer.
+- [ ] Hold the start and the memory at the heaviest view, a kept Hard game on hexagons, in `tools/measure_use.py`. Done when: `--only start` passes on a real window beside other builds, processor time is judged whatever the load, and a time over its limit on a computer that is too busy ends with "NOT MEASURED" and exit code 2. Cheaper substitute: an empty window.
+- [ ] Prove the checks with `tests/limits_fault.c`, the real program with one fault that its argument names, which `CMakeLists.txt` builds as an aid that is not shipped. Done when: `tests/test_use.py` sees a draw that takes 60 ms longer refused by the SDK's check, and a timer that never stops, a leaked picture and a leaked file each refused by name by the game's, and the real program pass both. Cheaper substitute: a check that only prints.
+- [ ] Hold the limits on GitHub too, in `.github/workflows/build.yml`: `app_build.py . --only-limits` after the Windows build, and the tests of the game's limits as the part `use` of `tools/ci_tests.py`. Done when: a run of `main` is green with both under 20 minutes, and a proof branch whose program draws 60 ms longer is red in the step of the limits. Cheaper substitute: a limit that holds on this computer alone.
+- [ ] Say in `docs/performance.md` what each tool holds and what was measured, with its command. Done when: every limit is named once in the table of tools, and `tests/test_guide.py` finds each command of `docs/building.md` run as it is written. Cheaper substitute: two documents that disagree. (**Corrected 2026-12-23:** this item was to take out `tools/measure_input.py` where the SDK's check measures the same. It does not: the SDK times the window as it opens, and only §29's tool knows a flag, an opening and each board.)
 - [ ] Commit: `tests: limits on speed and resources`
 
-**Test checkpoint:** `python3 ../SDK/tools/app_build.py .` runs the check and exits 0, and exits 1 with each planted fault.
+**Test checkpoint:** `python3 ../SDK/tools/app_build.py . --only-limits`, `python3 tools/measure_use.py` and `python3 -m unittest tests.test_use` each exit 0 on the build of the commit; the last one plants the faults and sees each refused by name.
 
 ## 31. README, banner and pictures
 
