@@ -1194,6 +1194,8 @@ What a person downloads, proved over time. The README and its pictures are §31'
 
 ## 28. The operator's look
 
+**Design decisions from §22:** in Settings, "Follows Windows unless you choose one" breaks over three lines beside its list and makes the first card taller than the others, and "Right click goes flag, question mark, empty" reads like a fragment. The approved frames have both. Decide on shorter words, such as "Light, dark or Windows" and "Right click again for a question mark"; another text needs new frames.
+
 **Design decisions from §16:** The inspection proposes a Resume symbol or selected Pause state, dimming flag mode during pause and tinting the plain cover with a hairline border. The approved reference shows the existing controls and solid surface. Changing them requires approval and updated reference frames and layout.
 
 **Design decisions from §9:** The approved frames remain authoritative. At the operator's look, compare a Resume cue while paused, disabling Flag after play, a distinct loss treatment, a pressed Hint and available Undo in practice, and an explicit practice label in the heading. Reversing any of these appearance choices requires approval and refreshing the affected frames and layouts. See the §9 self-review.
