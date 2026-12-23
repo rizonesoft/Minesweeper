@@ -1,6 +1,6 @@
 """Time the real window from an input to the end of the paint that shows it.
 
-    python3 tools/measure_input.py [--program Minesweeper.exe] [--boards easy,custom] [--busy 4] [--busy-disk 2] [--limit 50] [--move-limit 20] [--sounds]
+    python3 tools/measure_input.py [--program Minesweeper.exe] [--boards easy,custom] [--busy 4] [--busy-disk 2] [--limit 50] [--move-limit 12] [--sounds]
 
 At 150 percent, on a private desktop and in a profile of its own. What an input
 shows is read from the pixels of the very square, so an input that never shows
@@ -277,7 +277,7 @@ def inside(program, boards, busy, disk, limit, moves, sounds):
             time.sleep(.25)
             self.paint()
 
-    def report(name, times, extra=0):
+    def report(name, times, extra=0, half=0):
         missing = sum(t is None for t in times)
         times = [t for t in times if t is not None]
         if missing or len(times) < FIRSTS:
@@ -289,6 +289,9 @@ def inside(program, boards, busy, disk, limit, moves, sounds):
         print(f"  {name}: {len(times)}, median {middle:.1f} ms, 95th percentile {most:.1f}, worst {worst:.1f}", flush=True)
         if limit and most >= limit + extra:
             failures.append(f"{name}: 95th percentile {most:.1f} ms, the limit is {limit + extra:g}")
+        # Waiting for a processor makes the slowest times, whatever comes first. A save before the picture makes every time slower.
+        if half and middle >= half:
+            failures.append(f"{name}: median {middle:.1f} ms, the limit is {half:g}")
 
     def start(data):
         folder = Path(tempfile.mkdtemp(prefix="minesweeper-input-"))
@@ -424,7 +427,7 @@ def inside(program, boards, busy, disk, limit, moves, sounds):
             if len(values) < SAMPLES:
                 failures.append(f"{name}, {key}: only {len(values)} timed")
             every.setdefault(key, []).extend(values)
-            report(f"{name}, {key}", every[key], moves - limit if moves and key in ("flag", "opening") else 0)
+            report(f"{name}, {key}", every[key], half=moves if key in ("flag", "opening") else 0)
         firsts = []
         for n in range(FIRSTS):
             folder, app = start(saved(board, shape, sounds=sounds))
@@ -486,15 +489,13 @@ def main():
     parser.add_argument("--busy", type=int, default=0, help="so many cores have other work")
     parser.add_argument("--busy-disk", type=int, default=0, help="so many programs write to the disk of the game")
     parser.add_argument("--limit", type=float, default=50, help="milliseconds, 0 for none")
-    parser.add_argument("--move-limit", type=float, default=0, help="a limit of their own for a flag and an opening, which are saved as well")
+    parser.add_argument("--move-limit", type=float, default=0, help="for the median of a flag and an opening, which are saved as well: the picture comes before the save")
     parser.add_argument("--sounds", action="store_true", help="with the sounds of the game on")
     parser.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     boards = args.boards.split(",")
     if not set(boards) <= set(LEVELS):
         parser.error(f"--boards takes {', '.join(LEVELS)}")
-    if args.move_limit and not args.limit:
-        parser.error("--move-limit holds two inputs apart, so the others need their --limit")
     if args.inside:
         return inside(str(args.program), boards, args.busy, args.busy_disk, args.limit, args.move_limit, int(args.sounds))
     sys.path.insert(0, str(sdk_tools(args.program)))
