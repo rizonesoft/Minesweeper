@@ -45,9 +45,11 @@ In WSL:
 IMPOSSIBLE_BUILD=build/linux python3 -m unittest tests.test_guide tests.test_engine tests.test_store
 ```
 
-Without `--no-test` the build runs all tests. That takes about an hour. It needs Node, a desktop whose main display is at 150 percent, and the packages of `tools/ci-requirements.txt`:
+Without `--no-test` the build runs all tests. That takes about an hour. It needs Node, a desktop whose main display is at 150 percent, and the packages of `tools/ci-requirements.txt`. In WSL they go into an environment of their own:
 
 ```sh
+python3 -m venv build/venv
+. build/venv/bin/activate
 python3 -m pip install -r tools/ci-requirements.txt
 python3 -m playwright install chromium
 ```
