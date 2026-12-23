@@ -266,7 +266,7 @@ def inside(program, boards, busy, limit, sounds):
     """On Windows, on the desktop that this process was started on."""
     import ctypes as ct
     from ctypes import wintypes as w
-    user, gdi = ct.WinDLL("user32"), ct.WinDLL("gdi32")
+    user, gdi, kernel = ct.WinDLL("user32"), ct.WinDLL("gdi32"), ct.WinDLL("kernel32")
     for function in (user.GetDC, gdi.CreateCompatibleDC, gdi.CreateDIBSection, gdi.SelectObject, user.SetThreadDpiAwarenessContext):
         function.restype = w.HANDLE
     user.SetThreadDpiAwarenessContext(w.HANDLE(-4))
@@ -306,6 +306,7 @@ def inside(program, boards, busy, limit, sounds):
                 time.sleep(.01)
             if not (info[2] and info[4]):
                 raise SystemExit("measure_input: the window did not become active")
+            self.hold()
             self.paint()
             self.screen, self.memory = user.GetDC(self.handle), gdi.CreateCompatibleDC(None)
             r = w.RECT()
@@ -315,7 +316,18 @@ def inside(program, boards, busy, limit, sounds):
         def paint(self):
             user.SendMessageW(self.handle, 0xF, 0, 0)
 
+        def hold(self, *keys):
+            """These keys are down for the window, and no others. Windows gives a new program the keyboard as it is then,
+            and here nothing ever tells it that a Shift was let go: in 6 of 1600 starts its P was no P."""
+            state, mine, its = (ct.c_ubyte*256)(), kernel.GetCurrentThreadId(), user.GetWindowThreadProcessId(self.handle, None)
+            for key in keys:
+                state[key] = 0x80
+            if not (user.AttachThreadInput(mine, its, True) and user.SetKeyboardState(state) and user.AttachThreadInput(mine, its, False)):
+                raise SystemExit("measure_input: the keyboard of the window cannot be set")
+
         def send(self, message, wide=0, point=(0, 0)):
+            if message == 0x100:
+                self.hold()
             user.SendMessageW(self.handle, message, wide, (point[0] & 0xFFFF) | (point[1] & 0xFFFF) << 16)
 
         def pixels(self, centre, side):
@@ -563,6 +575,7 @@ def inside(program, boards, busy, limit, sounds):
                 time.sleep(.5)
                 waiting[point] = shown, wide, looks, pictures, "opening"
                 prove(window)
+                window.hold(0x10)  # Shift, so that each run proves that a key held at the start changes nothing
                 asked = time.perf_counter()
                 window.send(0x100, 0x50)  # P
                 answered = time.perf_counter()
