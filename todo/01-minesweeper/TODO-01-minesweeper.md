@@ -1369,24 +1369,40 @@ The program explains its rules in its own Help. What a person looks for outside 
 
 GitHub checks the form of each commit and nothing else: no build and no test runs there, so a break shows only on the computer that made it, and a badge would have nothing to show.
 
+**Corrected 2026-12-23 before the plan review:** what is there today and what follows from it.
+
+- 65 tests in 9 files of `tests/`, about 40 minutes on a quiet computer here. One Windows machine cannot run them in 20 minutes, so the build is made once and handed to several machines that test it at the same time.
+- A hosted Linux machine runs no Windows program, and a hosted Windows machine is no WSL. Six tests of the comparator with the design and the thirteen of `tests/test_check_native.py` are marked for WSL alone. The comparator itself has no such need, because `tools/windows_capture.py` of the SDK runs in Windows too, so they run there once the marks are gone and what is Unix in them is not.
+- `test_input_is_seen_at_once` needs a display at 150 percent, and a hosted one is at 100. It is named as not run there. §30 gives GitHub its own limits of speed.
+- `tests/caption_guest.py` moves the real pointer and belongs to a guest. It is no test of `tests/` and stays out.
+
+**How the tests are divided:** `tools/ci_tests.py` has a table of parts, each a list of names, and a last part that takes every test that no other part names. So a new test runs without an edit. Each part writes which tests ran, were skipped with which reason, or failed. The last job adds them up: every test that `unittest` discovers has run once, or stands in the table `NOT_THERE` of the same file with its reason and was skipped with it. Anything else turns the run red, a test that ran twice or a reason that is no longer true included.
+
+**What is kept between runs:** the tools of the SDK (`IMPOSSIBLE_TOOLS`), under a key of the pinned SDK commit and the system. Another pin has another key and builds anew. The build of the program is never kept.
+
 **Phase:** 2
 **Needs:** windows-host
 **Surface:** no
-**Threat model:** GitHub's Windows and Linux machines and Python 3.14; a pull request from a stranger runs with a token that can only read and sees no secret; actions are pinned by commit; the SDK is fetched at the commit of `sdk.json` and nothing else; the machine is slow and shared.
+**Threat model:** GitHub's Windows and Linux machines and Python 3.14; no second writer, since each run has its own machines and only reads the repository; a pull request from a stranger can change every file of the repository, runs with a token that can only read, sees no secret and cannot fill what runs of `main` read back; the names and texts of a pull request never become part of a command; actions are pinned by commit; the SDK is fetched from its own repository at the commit of `sdk.json`, which has to be 40 hexadecimal digits, and nothing else; the machine is slow and shared.
 
 **Build order:**
 
-1. Build and test in `.github/workflows/build.yml`. Done when: a push to `main` is green.
-2. Prove that it can be red. Done when: a planted fault in each job is.
+1. Run the tests that were for WSL alone in Windows too. Done when: they pass here from both.
+2. Write `tools/ci_tests.py` and `tests/test_ci.py`. Done when: a test that no part ran fails the sum.
+3. Write `.github/workflows/build.yml`. Done when: a push to `main` is green.
+4. Prove that it can be red. Done when: a planted fault in each kind of job is.
 
-- [ ] Build on Windows and on Linux with the SDK at the commit of `sdk.json`. Done when: both make `Minesweeper.exe` and its size and hash are in the log. Cheaper substitute: the newest SDK.
-- [ ] Run every test that needs no person: the engine, the window, the Python tests and `tools/check_native.py`. Done when: the count of tests that ran equals that of a run here, and a test that was skipped is named with its reason. Cheaper substitute: the engine alone.
-- [ ] Keep it under 20 minutes, with what the SDK builds kept between runs by its commit. Done when: three runs in a row are, and a changed pin builds the SDK anew. Cheaper substitute: fewer tests.
-- [ ] Give strangers nothing: only reading, actions pinned by commit, no secret in a pull request. Done when: a test in `tests/` reads the workflow and refuses each of the three. Cheaper substitute: the defaults.
-- [ ] Prove it. Done when: on a branch, a test that fails and a source that does not compile each turn the run red, and the branch is deleted. Cheaper substitute: a green run.
+- [ ] Let `tests/test_check_native.py` and the comparisons of `tests/test_window.py` run in Windows, not in WSL alone. Done when: each passes with the Python of Windows and with that of WSL, and no mark `WSL native comparator` is left. Cheaper substitute: a longer list of tests that are not run.
+- [ ] Divide the tests in `tools/ci_tests.py` as "How the tests are divided" says. Done when: `tests/test_ci.py` proves with made-up results that a missing test, one that ran twice, one that failed, one skipped without a reason and one whose reason is no longer in `NOT_THERE` each fail the sum by name, and that each name in the table is a test that is there. Cheaper substitute: `unittest discover` in one job.
+- [ ] Build on Windows and on Linux with the SDK at the commit of `sdk.json` in `.github/workflows/build.yml`. Done when: both make `Minesweeper.exe`, its size and SHA-256 are in the log of each, and a `sdk.json` without a full commit stops the run before anything is fetched. Cheaper substitute: the newest SDK.
+- [ ] Run every test that needs no person on the machines of Windows, from the one build, and on Linux those that need no Windows. Done when: the last job of a run on GitHub names 65 tests or as many as there are then, each run or in `NOT_THERE` with its reason. Cheaper substitute: the engine alone.
+- [ ] Keep it under 20 minutes, with the tools of the SDK kept between runs by its commit. Done when: three runs in a row take less from start to end, a run with another pin does not find what was kept, and each job stops by itself after 30 minutes. Cheaper substitute: fewer tests.
+- [ ] Give strangers nothing: reading alone, actions pinned by commit, no secret, no value of a pull request in a command. Done when: `tests/test_ci.py` reads the workflow and refuses, each by name, a permission to write, an action by tag, `secrets.`, `pull_request_target` and `${{ github.event` or `github.head_ref` in a `run`. Cheaper substitute: the defaults.
+- [ ] Prove it. Done when: on a branch `proof/...`, a test that fails, a source that does not compile and a test left out of every part each turn the run red by the job that they concern, the runs are linked in the record, and the branch is deleted. Cheaper substitute: a green run.
+- [ ] Say in `docs/building.md` what GitHub runs and what it does not. Done when: `tests/test_guide.py` holds the names of `NOT_THERE` in the page. Cheaper substitute: silence.
 - [ ] Commit: `ci: build and test every push`
 
-**Test checkpoint:** `python3 scripts/ci_status.py --since-last` names a green build of the commit, and the red runs of the last item are linked in the record.
+**Test checkpoint:** `python3 -m unittest tests.test_ci` exits 0 and fails with each planted fault of the items above; `python3 scripts/ci_status.py --since-last` names a green Build of the commit, and the red runs are linked in the record.
 
 ## 34. Website
 

@@ -29,7 +29,7 @@ Sections: 6 | Checklist items: 38
 
 ### Phase 2: Window
 
-Sections: 27 | Checklist items: 220
+Sections: 27 | Checklist items: 223
 
 | Status | Reference   | Deliverable                                 | Needs                                 | Items |
 | ------ | ----------- | ------------------------------------------- | ------------------------------------- | ----- |
@@ -54,7 +54,7 @@ Sections: 27 | Checklist items: 220
 | [ ]    | D01 T01 §26 | Every scale, contrast and size              | display-session                       | 7     |
 | [ ]    | D01 T01 §29 | Redraw only what changed                    | display-session                       | 11    |
 | [ ]    | D01 T01 §32 | User guide                                  | windows-host                          | 7     |
-| [ ]    | D01 T01 §33 | Build and tests on GitHub                   | windows-host                          | 6     |
+| [ ]    | D01 T01 §33 | Build and tests on GitHub                   | windows-host                          | 9     |
 | [ ]    | D01 T01 §30 | Speed and resource limits                   | windows-host, display-session, limits | 7     |
 | [ ]    | D01 T01 §31 | README, banner and pictures                 | windows-host                          | 7     |
 | [ ]    | D01 T01 §34 | Website                                     | site-kit                              | 6     |
@@ -79,4 +79,4 @@ Sections: 1 | Checklist items: 3
 
 Progress: 21/36 verified sections, 5 ready to run now.
 
-Checklist: 182/273 items completed (includes Commit items).
+Checklist: 182/276 items completed (includes Commit items).
