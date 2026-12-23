@@ -10,20 +10,22 @@ It reads from the pixels of the very square whether an input shows. A flag and a
 
 ## Measured
 
-On 2026-12-23, at 150 percent beside four busy cores and with sounds off, on a computer with 6 cores that had other work as well (a load of 20 to 30). Each number is the median and then the 95th percentile of 100 inputs, 200 on Hard with hexagons, in milliseconds. The slowest single one was a press that took 471.5 ms, on Custom with hexagons: the first with the mouse after a key, in each run and on each board. The board counted as changed as a whole then, because the ring of the focus was counted for it as well as for its square. That is repaired since, and the slowest press of a run on a computer that is not made busy is 6.2 ms, where it was 49.8 on Hard.
+On 2026-12-23, at 150 percent beside at least four busy cores and with sounds on, on a computer with 6 cores and 12 threads that built other programs as well. Easy and Medium had four loads added to that work; on Hard and Custom, 87 and 66 percent of the processor were in use already, so `--busy` added none. Each number is the median and then the 95th percentile in milliseconds, of 100 inputs, or of 200 on Medium with squares and 300 with hexagons, where the first 100 flags came to 50.4 and 50.5 ms and more were timed. Each flag is one that is placed on an empty square. The first opening with its deal took 37.5 to 45.4 ms in the median and at most 84.5 at the 95th percentile, of 100 allowed; the slowest single one was 232.3 ms, on Medium with hexagons.
 
 | Board | Hover | Press | Flag | Opening | Key |
 | --- | --- | --- | --- | --- | --- |
-| Easy, squares | 3.9, 7.3 | 1.8, 3.5 | 16.3, 21.2 | 12.6, 17.6 | 7.0, 8.5 |
-| Easy, hexagons | 5.8, 8.1 | 3.9, 5.9 | 18.6, 27.7 | 17.5, 29.4 | 7.9, 9.9 |
-| Medium, squares | 4.0, 4.6 | 1.9, 2.3 | 15.2, 19.6 | 13.6, 20.8 | 7.2, 8.3 |
-| Medium, hexagons | 5.9, 7.4 | 3.9, 6.0 | 19.3, 32.3 | 17.1, 27.9 | 8.7, 11.3 |
-| Hard, squares | 5.1, 7.5 | 2.6, 5.9 | 19.1, 31.4 | 13.9, 26.9 | 7.1, 8.6 |
-| Hard, hexagons | 6.1, 7.7 | 4.0, 4.7 | 16.5, 24.5 | 15.3, 23.4 | 8.3, 9.8 |
-| Custom 40 by 24, squares | 6.7, 8.9 | 5.4, 9.7 | 20.8, 27.3 | 18.3, 25.9 | 9.7, 10.8 |
-| Custom 40 by 24, hexagons | 8.8, 10.3 | 7.0, 13.9 | 25.1, 37.6 | 25.7, 42.3 | 12.1, 21.1 |
+| Easy, squares | 2.3, 4.3 | 2.4, 4.0 | 16.4, 28.2 | 16.5, 24.7 | 3.1, 4.1 |
+| Easy, hexagons | 2.9, 4.5 | 2.9, 4.3 | 21.2, 35.5 | 20.5, 36.6 | 3.6, 4.9 |
+| Medium, squares | 3.0, 4.1 | 3.1, 5.5 | 21.5, 41.2 | 18.1, 29.3 | 3.6, 7.0 |
+| Medium, hexagons | 3.5, 6.7 | 3.5, 6.1 | 22.8, 49.9 | 24.8, 47.4 | 4.1, 6.2 |
+| Hard, squares | 3.7, 4.9 | 4.0, 5.0 | 9.2, 11.7 | 8.5, 10.6 | 4.2, 5.3 |
+| Hard, hexagons | 3.8, 4.9 | 3.8, 5.4 | 9.0, 11.2 | 9.0, 21.2 | 7.2, 24.1 |
+| Custom 40 by 24, squares | 4.6, 6.1 | 4.9, 6.1 | 10.0, 11.8 | 10.0, 21.0 | 5.5, 7.0 |
+| Custom 40 by 24, hexagons | 4.4, 6.1 | 4.5, 6.0 | 9.8, 12.4 | 9.5, 13.2 | 4.8, 5.9 |
 
-Not every run passed. The night before, with other programs building on the same disk, the flags on Easy came to 50.7 ms at the 95th percentile: over 400 flags the paint took 10.1 ms at worst and the save before it 56.5, and a bare write of a file on that disk 54.1. D01 T01 §36 shows a move before it is saved, so that the disk no longer holds up the picture.
+What is left near the limit is the disk and not the drawing: a flag and an opening are saved before they show, and that is why they take longer on Easy and Medium, measured while the disk was busy, than on the larger boards. On one night with other programs building, 400 flags on Easy came to 50.7 ms at the 95th percentile: the paint took 10.1 ms at worst, the save before it 56.5, and a bare write of a file on that disk 54.1. D01 T01 §36 shows a move before it is saved, so that the disk no longer holds up the picture.
+
+The first press with the mouse after a key took up to 471.5 ms on Custom until 2026-12-23, because the ring of the focus made the whole board count as changed. It is drawn as four squares at most now.
 
 Before the program drew only what changed, a hover on Hard took 166 ms and a flag 354.
 
