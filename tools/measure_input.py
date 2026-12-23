@@ -10,6 +10,10 @@ all its times: no slow one is left out. An input that never shows fails at once.
 The first opening of a fresh board deals it as well, so it has the time that a
 deal may take on top.
 
+--busy 4 is four busy cores of the whole machine: what other programs take counts, and only
+what is missing is added. A machine that is that busy already gets no load. The first line
+says what was in use and how many loads were added.
+
 With --sounds the game plays its sounds meanwhile, and a mixer that does not know the
 program after them is a failure.
 
@@ -104,6 +108,11 @@ def arrives(frame, looks, final):
     if any(apart(frame, look) < PLAIN for look in looks):
         return False
     return any(sum(min(l, f) - 2 <= v <= max(l, f) + 2 for v, l, f in zip(frame, look, final)) >= .98*len(frame) for look in looks)
+
+
+def missing(wanted, used, cores):
+    """How many loads to start so that `wanted` cores are busy, when `used` of the time of all `cores` is taken already."""
+    return max(0, math.ceil(wanted - used*cores - .01))
 
 
 def percentile(times, part):
@@ -444,9 +453,24 @@ def inside(program, boards, busy, limit, sounds):
         every.setdefault("first", []).extend(firsts)
         report(f"{name}, first opening with its deal", every["first"], DEAL.get(board, 100))
 
+    def processor_use(seconds=3):
+        """The part of the processor that all of Windows takes, over so many seconds."""
+        def now():
+            idle, kernel, user_time = (ct.c_ulonglong() for _ in range(3))
+            if not ct.windll.kernel32.GetSystemTimes(ct.byref(idle), ct.byref(kernel), ct.byref(user_time)):
+                raise ct.WinError()
+            return idle.value, kernel.value + user_time.value  # kernel time holds the idle time
+        idle, whole = now()
+        time.sleep(seconds)
+        idle, whole = (after - before for after, before in zip(now(), (idle, whole)))
+        return 1 - idle/whole
+
     load = "import sys,threading,time\nthreading.Thread(target=lambda:(sys.stdin.read(),__import__('os')._exit(0)),daemon=True).start()\n" \
            "end=time.time()+3500\nwhile time.time()<end: pass"
-    others = [subprocess.Popen([sys.executable, "-c", load], stdin=subprocess.PIPE) for _ in range(busy)]
+    used, cores = processor_use(), os.cpu_count()
+    loads = missing(busy, used, cores)
+    print(f"processor before the times: {used:.0%} of {cores} cores in use; {loads} loads added, so that {busy} cores are busy", flush=True)
+    others = [subprocess.Popen([sys.executable, "-c", load], stdin=subprocess.PIPE) for _ in range(loads)]
     try:
         for board in boards:
             for shape in (0, 1):
@@ -472,7 +496,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--program", default=Path(os.environ.get("IMPOSSIBLE_BUILD") or ROOT / "build" / ("windows" if os.name == "nt" else "linux")) / "Minesweeper.exe")
     parser.add_argument("--boards", default=",".join(LEVELS))
-    parser.add_argument("--busy", type=int, default=0, help="so many cores have other work")
+    parser.add_argument("--busy", type=int, default=0, help="so many cores have other work: what the machine does already counts")
     parser.add_argument("--limit", type=float, default=50, help="milliseconds, 0 for none")
     parser.add_argument("--sounds", action="store_true", help="with the sounds of the game on")
     parser.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)
