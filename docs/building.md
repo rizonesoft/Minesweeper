@@ -68,7 +68,7 @@ Every push to `main` and every pull request is built and tested by `.github/work
 
 Two tests do not run there. Run them on a computer of your own:
 
-- `test_input_is_seen_at_once`: the display of a hosted machine is not at 150 percent, where the limit is set. Run `python3 tools/measure_input.py --busy 4 --sounds`.
+- `test_input_is_seen_at_once`: the display of a hosted machine is not at 150 percent, where the limit is set. Run `python3 tools/measure_input.py --busy 4 --busy-disk 2 --move-limit 20 --sounds`.
 - `test_real_program`: a hosted machine has no sound device. Run `python3 -m unittest tests.test_sounds.Played.test_real_program`.
 
 `tools/ci_tests.py` says what a green run is worth. For a commit that is not on `main` and changes the workflow, a test or a tool, it names the files that a person has to read first:

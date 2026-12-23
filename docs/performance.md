@@ -1,9 +1,9 @@
 # From an input to the picture
 
-A hover, a press, a flag, an opening and a key are seen within 50 ms in 95 of 100 cases, at 150 percent on every board, also beside four busy cores. `tests/test_window.py` holds that with `tools/measure_input.py`, which plays the real program on a private desktop in a profile of its own:
+A hover, a press and a key are seen within 50 ms in 95 of 100 cases, a flag and an opening within 20, at 150 percent on every board, also beside four busy cores and two programs that write to the same disk all the time. `tests/test_window.py` holds that with `tools/measure_input.py`, which plays the real program on a private desktop in a profile of its own:
 
 ```text
-python3 tools/measure_input.py --busy 4 --sounds
+python3 tools/measure_input.py --busy 4 --busy-disk 2 --move-limit 20 --sounds
 ```
 
 It reads from the pixels of the very square whether an input shows. A flag and an opening count from the first picture on the way to what stands there in the end, so neither a square that is only let go nor an input that never shows can pass. A board that is over the limit is timed twice more, and the percentile is that of all its times: no slow one is left out. The display has to be at 150 percent. The first opening of a fresh board also deals it, so that one has the deal's own limit on top: 100 ms on a level, 2 seconds on a Custom board. It is timed 20 times a board, the least of which 95 percent leaves one out.
@@ -41,4 +41,10 @@ The parts of one paint on Hard at 150 percent, drawn into memory, as the mean of
 | Whole window, squares | 0.01 | 1.8 | 59.6 | 0 | 61.7 |
 | Whole window, squares, Mica | 0.01 | 1.8 | 130.1 | 0.9 | 134.7 |
 
-Nearly all of it is the shapes and the text that the SDK draws, and their number is what the program decides. A flag and an opening also save the game before they show, which takes 10 ms in the median, so that a program that is ended at once loses no move.
+Nearly all of it is the shapes and the text that the SDK draws, and their number is what the program decides.
+
+## The picture first, then the save
+
+A move is on the screen before it is saved. `event` and `tick` of `src/session.c` call `im_window_paint_now` of Impossible SDK between the two, so a disk that is held up by another program holds up the save and not the picture. The message of the move returns only when the save is done, and the next input waits for that. So a program that is ended at any later moment comes back with the move. One that is ended while the save is still at work comes back with the game of before, and that is the one move that a player can have seen and loses.
+
+`tests/test_picture_first.py` holds up the save of the real program, looks at its window, and ends it 50 times on each side of the save.

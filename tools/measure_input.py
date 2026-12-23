@@ -493,6 +493,8 @@ def main():
     boards = args.boards.split(",")
     if not set(boards) <= set(LEVELS):
         parser.error(f"--boards takes {', '.join(LEVELS)}")
+    if args.move_limit and not args.limit:
+        parser.error("--move-limit holds two inputs apart, so the others need their --limit")
     if args.inside:
         return inside(str(args.program), boards, args.busy, args.busy_disk, args.limit, args.move_limit, int(args.sounds))
     sys.path.insert(0, str(sdk_tools(args.program)))
