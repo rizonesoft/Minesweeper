@@ -64,7 +64,7 @@ title: "TODO-01 -- Minesweeper"
 | 30 | §30 | Speed and resource limits | §29, §33 | [ ] |
 | 31 | §31 | README, banner and pictures | §32, §33 | [ ] |
 | 32 | §32 | User guide | §19, §20, §21 | [ ] |
-| 33 | §33 | Build and tests on GitHub | §9 | [ ] |
+| 33 | §33 | Build and tests on GitHub | §9 | [x] |
 | 34 | §34 | Website | §31 | [ ] |
 | 35 | §35 | Drift checks and repair | §31, §33 | [ ] |
 | 36 | §36 | Show a move before it is saved | §21, §29 | [ ] |
@@ -1470,9 +1470,12 @@ GitHub checks the form of each commit and nothing else: no build and no test run
 - [x] Give strangers nothing: reading alone, actions pinned by commit, no secret, no value of a pull request in a command. Done when: `tests/test_ci.py` reads `build.yml` as YAML and refuses, each planted and by name: no `permissions` at the top or any but `contents: read` there or in a job, an action whose version is not 40 hexadecimal digits, `secrets` anywhere, a trigger other than `push`, `pull_request` and `workflow_dispatch`, any `${{ }}` within a `run` (values come through `env`), a value of the event, of a branch name or of a pull request in `env`, a `continue-on-error`, a store under a key without the pin or with `restore-keys`, a restored store without the check after it, and a job that `sum` does not wait for. Cheaper substitute: the defaults.
 - [x] Prove it at GitHub on a branch `proof/...`. Done when: a test that fails, a source that does not compile, a test left out of every part and a job that is stopped by its time each turn the run red by the job that they concern and by `sum`, the four runs are linked in the record with their commits, and the branch is deleted. Cheaper substitute: a green run.
 - [x] Say in `docs/building.md` what GitHub runs and what it does not. Done when: `tests/test_guide.py` holds each name of `NOT_THERE` with its reason, how to run it here, and the names of the workflow's jobs with their systems in the page, read from the two files. Cheaper substitute: silence.
-- [ ] Commit: `ci: build and test every push`
+- [x] Commit: `ci: build and test every push`
 
 **Test checkpoint:** `python3 -m unittest tests.test_ci` exits 0 and fails with each planted fault of the items above. `python3 tools/ci_tests.py of <commit>` then asks GitHub for the runs of `build.yml` for exactly that commit, as often as one likes, and exits 0 only when the newest is completed with `success` and every job of the workflow ran and succeeded; its answer for the candidate and the links of the four red runs stand in the record.
+
+> **Verified:** 2026-12-23 | §33 | 454a9b98b5c7ad131f05c5227a0f656c4292dec2
+> **Review:** `docs/reviews/d01-t01-s33.json`
 
 ## 34. Website
 
