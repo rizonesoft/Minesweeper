@@ -5,20 +5,16 @@ a label, a notice or a first value is read from the sources, so that a new one c
 """
 import ast
 import getpass
-import json
 import os
 import re
 import shutil
 import socket
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tools"))
-from measure_input import sdk_tools
 GUIDE = ("README", "playing", "keys", "settings", "files", "accessibility")
 KEY_SOURCES = ("play", "menus", "window", "dialog", "session", "settings")
 NAMES = {"ENTER": "Enter", "ALT": "Alt", "ESCAPE": "Escape", "SPACE": "Space", "PAGE_UP": "Page Up", "PAGE_DOWN": "Page Down", "END": "End",
@@ -262,19 +258,37 @@ REMOVE = "Close the program and delete the folder `%LOCALAPPDATA%\\Minesweeper`.
 # What there is to hear is held to these words by tests/test_sounds.py, and when by tests/play_tests.c.
 HEARD = ("With Sounds on you hear one soft tap for an opening, however many squares it opens, two for a flag, three rising notes when a board is "
          "cleared and a low falling one after a mine. Undo and a new game are silent.")
-# What tiers 0 to 3 of the SDK may use. None of these has a function for a network.
-LIBRARIES = {"kernel32.dll", "user32.dll", "gdi32.dll", "shell32.dll", "winmm.dll", "oleaut32.dll", "uiautomationcore.dll"}
+# Every command of docs/building.md, as they were run in a new folder in WSL and in PowerShell. Whoever changes one runs them again.
+COMMANDS = {
+    "powershell": [
+        "python ../SDK/tools/app_build.py . --no-test",
+        '$env:IMPOSSIBLE_BUILD = "build/windows"',
+        "python -m unittest tests.test_guide tests.test_engine tests.test_store",
+        "mkdir build/frames",
+        "build/windows/window-capture.exe --design-state playing --theme dark --out build/frames",
+    ],
+    "sh": [
+        "git clone https://github.com/rizonesoft/ImpossibleSDK.git SDK",
+        "git clone https://github.com/rizonesoft/Minesweeper.git",
+        "cd Minesweeper",
+        "python3 ../SDK/tools/app_build.py . --no-test",
+        "IMPOSSIBLE_BUILD=build/linux python3 -m unittest tests.test_guide tests.test_engine tests.test_store",
+        "python3 -m venv build/venv",
+        ". build/venv/bin/activate",
+        "python3 -m pip install -r tools/ci-requirements.txt",
+        "python3 -m playwright install chromium",
+        "python3 tools/ci_tests.py of HEAD",
+        "mkdir -p build/frames",
+        "build/linux/window-capture.exe --design-state playing --theme dark --out build/frames",
+    ],
+}
 NOT_YET = {"playing": "A Custom board cannot be made yet.", "keys": "The board cannot be zoomed yet.",
            "accessibility": "A screen reader is not told what is on the board yet."}
 
 
 class Guide:
-    def __init__(self, root, tiers=None):
+    def __init__(self, root):
         self.root, self.faults = Path(root), []
-        if tiers is None:
-            sdk = sdk_tools(Path(os.environ.get("IMPOSSIBLE_BUILD", "build")) / "Minesweeper.exe").parent
-            tiers = json.loads((sdk / "abi/tiers.json").read_text(encoding="utf-8"))["tiers"]
-        self.tiers = tiers
 
     def fault(self, text):
         self.faults.append(text)
@@ -514,9 +528,6 @@ class Guide:
             self.fault("src/window.c no longer says Not saved")
         if not re.search(r"^impossible_add_program\(Minesweeper WINDOW TIER 3 ", self.read("CMakeLists.txt"), re.M):
             self.fault("Minesweeper is no longer built at tier 3, so what files.md says of a network has to be looked at again")
-        for tier in self.tiers[:4]:
-            for more in sorted({name for key in ("functions", "resolved") for name in tier.get(key, {})} - LIBRARIES):
-                self.fault(f"tier {tier['tier']} of the SDK has {more} now, so what files.md says of a network has to be looked at again")
 
     def accessibility(self):
         rows = [row for table in self.tables("accessibility").values() for row in table]
@@ -531,15 +542,26 @@ class Guide:
 
     def building(self):
         page = self.read("docs/building.md")
-        commands = [line for block in re.findall(r"^```(?:sh|powershell)\n(.*?)^```", page, re.S | re.M) for line in block.splitlines() if line.strip()]
+        blocks = re.findall(r"^```(\w*)\n(.*?)^```", page, re.S | re.M)
+        for shell, body in blocks:
+            for line in body.splitlines():
+                if line.strip() and line not in COMMANDS.get(shell, ()):
+                    self.fault(f"docs/building.md: nobody has run in {shell or 'a block without a shell'}: {line}")
+        for shell, lines in COMMANDS.items():
+            found = [line for name, body in blocks if name == shell for line in body.splitlines() if line.strip()]
+            if found != lines and set(found) <= set(lines):
+                self.fault(f"docs/building.md has not each command of {shell} once and in its order")
+        commands = [line for _, body in blocks for line in body.splitlines() if line.strip()]
         capture = self.read("src/capture.c")
         scenes = re.findall(r'\{"([^"]+)",', capture)
-        known = {"app_build.py": {"--no-test": ()}, "window-capture.exe": {"--design-state": scenes, "--theme": ("dark", "light"), "--out": ("build/frames",)}, "measure_input.py": {"--busy": ()}}
+        known = {"app_build.py": {"--no-test": ()}, "window-capture.exe": {"--design-state": scenes, "--theme": ("dark", "light"), "--out": ("build/frames",)}, "requirements": {"-r": ("tools/ci-requirements.txt",)}, "mkdir": {"-p": ()}, "python3 -m": {"-m": ()}, "python -m": {"-m": ()}}
         for option in known["window-capture.exe"]:
             if f'"{option}"' not in capture:
                 self.fault(f"src/capture.c no longer takes {option}")
         if len(commands) < 6:
             self.fault("docs/building.md has no commands")
+        if "playwright" not in self.read("tools/ci-requirements.txt"):
+            self.fault("docs/building.md installs a browser for playwright, which tools/ci-requirements.txt no longer has")
         for command in commands:
             for path in re.findall(r"(?<![\w./])((?:tools|tests|scripts|src)/[\w./-]+)", command):
                 if not (self.root / path).is_file():
@@ -548,9 +570,9 @@ class Guide:
                 if not (self.root / "tests" / f"{module}.py").is_file():
                     self.fault(f"docs/building.md: tests.{module} is not there")
             words = command.split()
-            takes = next((options for program, options in known.items() if program in command), {})
+            takes = {option: values for program, options in known.items() if program in command for option, values in options.items()}
             for word, value in zip(words, words[1:] + [""]):
-                if word.startswith("--") and (word not in takes or takes[word] and value not in takes[word]):
+                if word.startswith("-") and (word not in takes or takes[word] and value not in takes[word]):
                     self.fault(f"docs/building.md: nothing takes {word} {value}".rstrip())
         if "sdk.json" not in page:
             self.fault("docs/building.md does not name sdk.json")
@@ -633,13 +655,6 @@ class GuideTest(unittest.TestCase):
     def test_guide_says_what_the_program_does(self):
         self.assertEqual(Guide(ROOT).check(), [])
 
-    def test_a_tier_with_a_network(self):
-        tiers = json.loads(json.dumps(Guide(ROOT).tiers))
-        self.assertEqual([tier["tier"] for tier in tiers[:5]], [0, 1, 2, 3, 4])
-        self.assertIn("ws2_32.dll", tiers[4]["functions"])  # the network has a tier of its own
-        tiers[3]["functions"]["ws2_32.dll"] = ["connect"]
-        self.assertIn("tier 3 of the SDK has ws2_32.dll now", " ".join(Guide(ROOT, tiers).check()))
-
     def test_each_fault_is_named(self):
         """One fault at a time in a copy. What it is told by has to name it."""
         cases = [
@@ -680,6 +695,12 @@ class GuideTest(unittest.TestCase):
             ("docs/guide/playing.md", "(keys.md)", "(files.md)", "files.md is called Keys and pointer"),
             ("docs/building.md", "--no-test", "--bogus", "nothing takes --bogus"),
             ("docs/building.md", "--theme dark", "--bogus dark", "nothing takes --bogus dark"),
+            ("docs/building.md", "python3 ../SDK/tools/app_build.py", "python3 ../SDK/tool/app_build.py", "nobody has run in sh: python3 ../SDK/tool/app_build.py"),
+            ("docs/building.md", "python ../SDK/tools/app_build.py", "python3 ../SDK/tools/app_build.py", "nobody has run in powershell: python3 ../SDK"),
+            ("docs/building.md", "pip install -r", "pip install -q", "nothing takes -q tools/ci-requirements.txt"),
+            ("docs/building.md", "playwright install", "playright install", "nobody has run in sh: python3 -m playright"),
+            ("docs/building.md", "mkdir -p build/frames\n", "", "has not each command of sh once and in its order"),
+            ("docs/building.md", "```sh\npython3 tools/ci_tests.py", "```\npython3 tools/ci_tests.py", "nobody has run in a block without a shell"),
             ("docs/building.md", "--design-state playing", "--design-state plying", "nothing takes --design-state plying"),
             ("docs/building.md", "| Test on Linux | Linux |", "| Test on Linux | Windows |", "has no row Test on Linux | Linux"),
             ("docs/building.md", "| Every test ran |", "| Every test runs |", "build.yml has no Every test runs | Linux"),
