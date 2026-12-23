@@ -339,6 +339,7 @@ def inside(path, times, only, warm, spans, arguments):
             game.send(0x200, 16, at[0] | at[1] << 16)
             yield NEW, None
             game.send(0x208, 0, at[0] | at[1] << 16)
+            yield NEW, None  # changes the picture by itself, and must not pass for the press
             game.send(0x201, 1, at[0] | at[1] << 16)
             yield NEW, None
             game.send(0x200, 1, 2 | 2 << 16)  # let go elsewhere, which opens nothing
@@ -397,7 +398,7 @@ def inside(path, times, only, warm, spans, arguments):
             yield NEW, (13, 2 - n % 2)
 
         def once(game, act, n, corner):
-            """One time of an act, each half of it seen."""
+            """One time of an act, each part of it seen."""
             before = shown = game.look(corner)
             for half, (wanted, byte) in enumerate(act(game, n), 1):
                 now = game.look(corner)
