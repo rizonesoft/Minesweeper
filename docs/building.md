@@ -101,7 +101,7 @@ With `--scale 200` before `--out` it draws at 200 percent; 100 is the other size
 
 ## Update the README
 
-Impossible SDK writes the banner, status, features, pictures and licence of the [README](../README.md) from `page` of `app.json`; the other words are written by hand. After a change of `page` or of the look, build the program and run this with Impossible SDK at the commit in `sdk.json`:
+Impossible SDK writes the banner, status, features, pictures and licence of `README.md` from `page` of `app.json`; the other words are written by hand. After a change of `page` or of the look, build the program and run this with Impossible SDK at the commit in `sdk.json`:
 
 ```sh
 python3 ../SDK/tools/program_pages.py screenshots .
