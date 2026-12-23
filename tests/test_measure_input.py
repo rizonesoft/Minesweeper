@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from measure_input import arrives, percentile
+from measure_input import NO_SCALE, arrives, percentile, why_not
 
 
 def tile(ground, ink):
@@ -46,6 +46,21 @@ class Percentile(unittest.TestCase):
             with self.assertRaises(ValueError):
                 percentile([1]*count, .95)
         self.assertEqual(percentile([1, 2, 3], .5), 2)
+
+
+class Excused(unittest.TestCase):
+    def test_only_a_hosted_display_at_another_scale(self):
+        self.assertEqual(why_not(True, lambda: 100), NO_SCALE)
+        self.assertIsNone(why_not(True, lambda: 150))
+        for percent in (100, 150, None):
+            self.assertIsNone(why_not(False, lambda: percent))
+
+    def test_a_scale_that_cannot_be_read_is_no_excuse(self):
+        def broken():
+            raise OSError("no display")
+        self.assertRaises(OSError, why_not, True, broken)
+        for wrong in (None, 0, -1, "150"):
+            self.assertRaises(ValueError, why_not, True, lambda: wrong)
 
 
 if __name__ == "__main__":

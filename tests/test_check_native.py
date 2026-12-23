@@ -31,12 +31,12 @@ def capture():
         print(key, file=log)
     mode = os.environ["FAULT"] if key == os.environ["TARGET"] or os.environ["TARGET"] == "*" else ""
     if mode == "hang":
-        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(8)"])
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(90)"])
         Path("pid").write_text(str(child.pid))
-        time.sleep(8)
+        time.sleep(90)
     if mode == "missing":
         return
-    layout = json.loads((ROOT / "design/layout.json").read_text())[state]
+    layout = json.loads((ROOT / "design/layout.json").read_text(encoding="utf-8"))[state]
     for item in layout["items"]:
         for field in ("ink", "fill"):
             item[field] = item[field][int(theme == "light")]
@@ -78,13 +78,30 @@ def capture():
         layout["items"][1]["text"] = "wrong"
     elif mode == "ink":
         layout["items"][3]["ink"] = "wrong"
-    (args.out / "layout.json").write_text("{" if mode == "json" else json.dumps({state: layout}))
+    (args.out / "layout.json").write_text("{" if mode == "json" else json.dumps({state: layout}), encoding="utf-8")
     if mode == "exit":
         sys.exit(7)
 
 
-@unittest.skipUnless(os.name == "posix" and importlib.util.find_spec("PIL") and importlib.util.find_spec("numpy"),
-                     "WSL checker needs Pillow and NumPy")
+def running(pid):
+    """Whether this process is still there and has not ended."""
+    if os.name == "posix":
+        status = Path(f"/proc/{pid}/stat")
+        return status.exists() and status.read_text().split()[2] != "Z"
+    import ctypes
+    from ctypes import wintypes as w
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.OpenProcess.restype = w.HANDLE
+    handle = w.HANDLE(kernel.OpenProcess(0x100000, False, pid))
+    if not handle:
+        return False
+    try:
+        return kernel.WaitForSingleObject(handle, 0) != 0
+    finally:
+        kernel.CloseHandle(handle)
+
+
+@unittest.skipUnless(importlib.util.find_spec("PIL") and importlib.util.find_spec("numpy"), "needs Pillow and NumPy")
 class Native(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
@@ -93,7 +110,8 @@ class Native(unittest.TestCase):
 
     def check(self, *args, fault="", target="ready-light", success=False, ready="ready"):
         result = subprocess.run([sys.executable, CHECK, "--program", Path(__file__).resolve(), *args],
-                                cwd=self.root, env=dict(os.environ, TMPDIR=str(self.root), FAULT=fault, TARGET=target),
+                                cwd=self.root, env=dict(os.environ, **dict.fromkeys(("TMPDIR", "TEMP", "TMP"), str(self.root)),
+                                         FAULT=fault, TARGET=target),
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         self.assertEqual(result.returncode == 0, success, result.stdout)
         if not success:
@@ -102,7 +120,7 @@ class Native(unittest.TestCase):
 
     def test_all_and_subset(self):
         self.check(success=True)
-        states = json.loads((ROOT / "design/layout.json").read_text())
+        states = json.loads((ROOT / "design/layout.json").read_text(encoding="utf-8"))
         calls = self.root / "calls"
         self.assertCountEqual(calls.read_text().splitlines(), [f"{s}-{t}" for s in states for t in ("dark", "light")])
         calls.unlink()
@@ -189,13 +207,12 @@ class Native(unittest.TestCase):
                 patch.object(sys, "argv", [str(CHECK), "Ready", "--program", str(Path(__file__).resolve())]):
             with self.assertRaisesRegex(SystemExit, "ready-dark: .*timed out"):
                 check_native.main()
-        self.assertLess(time.monotonic() - start, 4)
-        pid = (self.root / "pid").read_text()
-        for _ in range(50):
-            status = Path(f"/proc/{pid}/stat")
-            if not status.exists() or status.read_text().split()[2] == "Z":
+        self.assertLess(time.monotonic() - start, 45)  # the sleepers sleep for 90
+        pid = int((self.root / "pid").read_text())
+        for _ in range(100):
+            if not running(pid):
                 return
-            time.sleep(.02)
+            time.sleep(.05)
         self.fail("sleeping child survived")
 
 

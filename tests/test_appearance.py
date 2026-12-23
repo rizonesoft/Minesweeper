@@ -15,8 +15,12 @@ SIZE = 64, 80
 
 
 def render():
-    program = Path(os.environ["IMPOSSIBLE_BUILD"]) / "appearance-tests.exe"
-    output = subprocess.check_output([str(program)], timeout=30, text=True)
+    # GitHub's Linux machines run no Windows program: there the Windows build has kept what it printed.
+    if kept := os.environ.get("IMPOSSIBLE_APPEARANCE"):
+        output = Path(kept).read_text(encoding="utf-8")
+    else:
+        program = Path(os.environ["IMPOSSIBLE_BUILD"]) / "appearance-tests.exe"
+        output = subprocess.check_output([str(program)], timeout=30, text=True)
     return {line.split()[0]: list(map(int, line.split()[1:])) for line in output.splitlines()}
 
 
@@ -138,7 +142,7 @@ class Appearance(unittest.TestCase):
     def test_reference_advances(self):
         # Reuse the recorded Chromium measurements when the Windows proof
         # runs without Playwright. Check the embedded page fonts have not moved.
-        reference = json.loads(Path(__file__).with_name("selenium-advances.json").read_text())
+        reference = json.loads(Path(__file__).with_name("selenium-advances.json").read_text(encoding="utf-8"))
         self.assertEqual(reference["source"], font_source())
         for weight in (300,400,600,700,900):
             for char, advance in reference[str(weight)].items():

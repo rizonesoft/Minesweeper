@@ -45,7 +45,36 @@ In WSL:
 IMPOSSIBLE_BUILD=build/linux python3 -m unittest tests.test_guide tests.test_engine tests.test_store
 ```
 
-Without `--no-test` the build runs all tests. That takes about an hour, and `tests.test_window` needs Pillow, NumPy, Node and a desktop whose main display is at 150 percent.
+Without `--no-test` the build runs all tests. That takes about an hour. It needs Node, a desktop whose main display is at 150 percent, and the packages of `tools/ci-requirements.txt`:
+
+```sh
+python3 -m pip install -r tools/ci-requirements.txt
+python3 -m playwright install chromium
+```
+
+## What GitHub runs
+
+Every push to `main` and every pull request is built and tested by `.github/workflows/build.yml`:
+
+| Job | System | What it does |
+| --- | --- | --- |
+| Build on Windows | Windows | Builds the program and all tests, once |
+| Build on Linux | Linux | Builds the program |
+| Test on Windows | Windows | Runs every test in parts, on several machines at once, from the one build |
+| Test on Linux | Linux | Runs the tests that need no Windows program |
+| Every test ran | Linux | Compares the reports with the list of all tests |
+
+One test does not run there. Run it on a computer of your own:
+
+| Test | Why | How to run it |
+| --- | --- | --- |
+| `test_input_is_seen_at_once` | the display of a hosted machine is not at 150 percent, where the limit is set | `python3 tools/measure_input.py --busy 4` |
+
+`tools/ci_tests.py` says what a green run is worth. For a commit that changes the workflow or its script, it names the files that a person has to read first:
+
+```sh
+python3 tools/ci_tests.py of HEAD
+```
 
 ## Capture a frame
 

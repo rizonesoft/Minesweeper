@@ -18,12 +18,11 @@ class Storage(unittest.TestCase):
         exe = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve() / "file-tests.exe"
         self.windows(exe)
 
-    @unittest.skipIf(os.name == "nt", "WSL builds storage-faults.exe with its CMake tools and runs it on Windows through python.exe")
     def test_sdk_faults(self):
         # The SDK forbids the fault library in the app's shipping build tree.
         build = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve()
         cache = {line.split(":", 1)[0]: line.split("=", 1)[1]
-                 for line in (build / "CMakeCache.txt").read_text().splitlines()
+                 for line in (build / "CMakeCache.txt").read_text(encoding="utf-8").splitlines()
                  if line and not line.startswith(("#", "//")) and "=" in line}
         cmake = cache["CMAKE_COMMAND"]
         keys = ("CMAKE_MAKE_PROGRAM", "CMAKE_TOOLCHAIN_FILE", "IMPOSSIBLE_LLVM",

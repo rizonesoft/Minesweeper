@@ -90,6 +90,11 @@ class Window(unittest.TestCase):
 
     def test_input_is_seen_at_once(self):
         """95 of 100 inputs show within 50 ms at 150 percent, on every board, beside four busy cores."""
+        sys.path.insert(0, str(ROOT / "tools"))
+        self.addCleanup(sys.path.remove, str(ROOT / "tools"))
+        import measure_input
+        if reason := measure_input.why_not(os.environ.get("GITHUB_ACTIONS") == "true", measure_input.main_scale):
+            self.skipTest(reason)
         subprocess.run([sys.executable, ROOT / "tools/measure_input.py", "--busy", "4", "--program",
                         Path(os.environ["IMPOSSIBLE_BUILD"]) / "Minesweeper.exe"], check=True, timeout=3600)
 
@@ -102,7 +107,6 @@ class Window(unittest.TestCase):
     def test_square_board(self):
         self.native("board-view-tests.exe", 900)
 
-    @unittest.skipUnless(os.name == "posix", "WSL native comparator")
     def test_square_frames(self):
         exe = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve() / "window-capture.exe"
         for args in (["Ready", "Playing", "Medium", "Hexagon tiles"],
@@ -1161,7 +1165,6 @@ time.sleep(15)
             finally:
                 kernel.CloseHandle(w.HANDLE(handle))
 
-    @unittest.skipUnless(os.name == "posix", "WSL native comparator")
     def test_header(self):
         import json
         import numpy as np
@@ -1219,7 +1222,6 @@ time.sleep(15)
                         self.assertTrue(((alpha > .1) & (alpha < .8)).any())
                         self.assertLess(np.ptp(alpha, axis=2).max(), .01)
 
-    @unittest.skipUnless(os.name == "posix", "WSL native comparator")
     def test_native_regions(self):
         exe = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve() / "window-capture.exe"
         for name, states in [("Difficulty", ["ready", "medium", "hexagon-tiles"]),

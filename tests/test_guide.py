@@ -3,6 +3,7 @@
 Each row and sentence below stands in its page word for word, and each names the line of the program that does it. What acts on a key,
 a label, a notice or a first value is read from the sources, so that a new one cannot be left out.
 """
+import ast
 import getpass
 import os
 import re
@@ -518,7 +519,7 @@ class Guide:
         commands = [line for block in re.findall(r"^```(?:sh|powershell)\n(.*?)^```", page, re.S | re.M) for line in block.splitlines() if line.strip()]
         capture = self.read("src/capture.c")
         scenes = re.findall(r'\{"([^"]+)",', capture)
-        known = {"app_build.py": {"--no-test": ()}, "window-capture.exe": {"--design-state": scenes, "--theme": ("dark", "light"), "--out": ("build/frames",)}}
+        known = {"app_build.py": {"--no-test": ()}, "window-capture.exe": {"--design-state": scenes, "--theme": ("dark", "light"), "--out": ("build/frames",)}, "measure_input.py": {"--busy": ()}}
         for option in known["window-capture.exe"]:
             if f'"{option}"' not in capture:
                 self.fault(f"src/capture.c no longer takes {option}")
@@ -538,6 +539,35 @@ class Guide:
                     self.fault(f"docs/building.md: nothing takes {word} {value}".rstrip())
         if "sdk.json" not in page:
             self.fault("docs/building.md does not name sdk.json")
+        self.hosted(page)
+
+    def hosted(self, page):
+        """The jobs of the workflow with their systems, and each test that cannot run there with its reason and its command."""
+        rows = [tuple(cell.strip() for cell in line.strip("|").split("|")) for line in page.splitlines() if line.startswith("| ")]
+        flow = self.read(".github/workflows/build.yml")
+        jobs = re.findall(r"^    name: ([^\n($]+?)(?: \([^\n]*)?\n(?:    (?!name:|steps:)[^\n]*\n)*?    runs-on: (\w+)-", flow, re.M)
+        if len(jobs) != len(re.findall(r"^  [\w-]+:\n    name:", flow, re.M)) or not jobs:
+            self.fault("build.yml: its jobs were not found")
+        jobs = [(name, {"windows": "Windows", "ubuntu": "Linux"}.get(system, system)) for name, system in jobs]
+        there = [row[:2] for row in rows if len(row) == 3 and row[1] in ("Windows", "Linux")]
+        for job in jobs:
+            if job not in there:
+                self.fault(f"docs/building.md has no row {' | '.join(job)}")
+        for job in there:
+            if job not in jobs:
+                self.fault(f"docs/building.md: build.yml has no {' | '.join(job)}")
+        script = self.read("tools/ci_tests.py")
+        table = re.search(r"^NOT_THERE = (\{.*?^\})", script, re.S | re.M)
+        excused = {name.split(".")[-1]: reason for name, reason in ast.literal_eval(table[1]).items()} if table else {}
+        if not excused:
+            self.fault("tools/ci_tests.py: NOT_THERE was not found")
+        said = {row[0].strip("`"): row[1:] for row in rows if row[0].startswith("`test_")}
+        for name, reason in excused.items():
+            how = said.get(name, ("", ""))
+            if how[0] != reason or not re.fullmatch(r"`python3 (?:tools|-m unittest) ?[\w./ -]+`", how[1].replace("tools/", "tools ", 1)):
+                self.fault(f"docs/building.md has no row {name} | {reason}, with its command")
+        for name in set(said) - set(excused):
+            self.fault(f"docs/building.md: {name} is not in NOT_THERE")
 
     def links(self):
         listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "docs"], capture_output=True, text=True, timeout=60).stdout.split("\n")
@@ -626,6 +656,15 @@ class GuideTest(unittest.TestCase):
             ("docs/building.md", "--no-test", "--bogus", "nothing takes --bogus"),
             ("docs/building.md", "--theme dark", "--bogus dark", "nothing takes --bogus dark"),
             ("docs/building.md", "--design-state playing", "--design-state plying", "nothing takes --design-state plying"),
+            ("docs/building.md", "| Test on Linux | Linux |", "| Test on Linux | Windows |", "has no row Test on Linux | Linux"),
+            ("docs/building.md", "| Every test ran |", "| Every test runs |", "build.yml has no Every test runs | Linux"),
+            (".github/workflows/build.yml", "    name: Every test ran\n", "    name: Sum\n", "has no row Sum | Linux"),
+            (".github/workflows/build.yml", "    name: Build on Linux\n    runs-on: ubuntu-24.04", "    name: Build on Linux\n    runs-on: windows-2025",
+             "has no row Build on Linux | Windows"),
+            ("docs/building.md", "| `test_input_is_seen_at_once` |", "| `test_input` |", "has no row test_input_is_seen_at_once"),
+            ("docs/building.md", "a hosted machine is not at 150 percent", "a hosted machine is small", "has no row test_input_is_seen_at_once"),
+            ("docs/building.md", "| `python3 tools/measure_input.py --busy 4` |", "| somehow |", "with its command"),
+            ("tools/ci_tests.py", "NOT_THERE = {\n", "NOT_THERE = {\n    \"test_play.Play.test_more\": \"why\",\n", "has no row test_more | why"),
             ("docs/guide/files.md", "`game.bin.lock`", "`bad.lock`", "files.md does not say: `game.bin.lock`"),
             ("docs/guide/README.md", "(files.md)", "(file.md)", "file.md leads nowhere"),
             ("docs/guide/README.md", "(settings.md)", "(files.md)", "docs/guide/README.md has no link to docs/guide/settings.md"),
@@ -639,6 +678,7 @@ class GuideTest(unittest.TestCase):
             for name in ("docs", "src", "engine", "tests", "tools"):
                 shutil.copytree(ROOT / name, copy / name, ignore=shutil.ignore_patterns("__pycache__"))
             shutil.copy(ROOT / "CMakeLists.txt", copy)
+            shutil.copytree(ROOT / ".github", copy / ".github")
             for path, old, new, told in cases:
                 with self.subTest(path=path, new=new or f"without {old}"):
                     whole = (copy / path).read_text(encoding="utf-8")

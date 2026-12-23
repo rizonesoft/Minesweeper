@@ -97,6 +97,31 @@ def percentile(times, part):
     return sorted(times)[math.ceil(part*len(times)) - 1]
 
 
+NO_SCALE = "the display of a hosted machine is not at 150 percent, where the limit is set"
+
+
+def why_not(hosted, scale):
+    """Why the times cannot be taken on this machine, or None. Only GitHub's machines are ever excused.
+
+    scale() gives the percentage of the main display. When it cannot, that is a failure and no excuse."""
+    if not hosted:
+        return None
+    percent = scale()
+    if not isinstance(percent, int) or percent <= 0:
+        raise ValueError(f"the scale of the display cannot be read: {percent!r}")
+    return None if percent == DPI*100//96 else NO_SCALE
+
+
+def main_scale():
+    """The percentage of the main display, in Windows."""
+    import ctypes as ct
+    user = ct.WinDLL("user32")
+    user.SetThreadDpiAwarenessContext.restype = ct.c_void_p
+    if not user.SetThreadDpiAwarenessContext(ct.c_void_p(-4)):
+        raise ct.WinError()
+    return user.GetDpiForSystem()*100//96
+
+
 def inside(program, boards, busy, limit):
     """On Windows, on the desktop that this process was started on."""
     import ctypes as ct
