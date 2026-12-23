@@ -534,8 +534,8 @@ class Guide:
         commands = [line for block in re.findall(r"^```(?:sh|powershell)\n(.*?)^```", page, re.S | re.M) for line in block.splitlines() if line.strip()]
         capture = self.read("src/capture.c")
         scenes = re.findall(r'\{"([^"]+)",', capture)
-        known = {"app_build.py": {"--no-test": ()}, "window-capture.exe": {"--design-state": scenes, "--theme": ("dark", "light"), "--out": ("build/frames",)}, "measure_input.py": {"--busy": ()}}
-        for option in known["window-capture.exe"]:
+        known = {"app_build.py": {"--no-test": ()}, "Minesweeper-capture.exe": {"--design-state": scenes, "--theme": ("dark", "light"), "--out": ("build/frames",)}, "measure_input.py": {"--busy": ()}}
+        for option in known["Minesweeper-capture.exe"]:
             if f'"{option}"' not in capture:
                 self.fault(f"src/capture.c no longer takes {option}")
         if len(commands) < 6:

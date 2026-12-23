@@ -1,0 +1,26 @@
+{
+  "hexagon-tiles": {
+    "dark": "49704f0aaaaf2ac1c94108f2133a3356b4e22cba7dabf1fcbc179a0f0e5b337a",
+    "light": "78e785a3d0a01277642ea019c3bddf0fe0ae8e22d67dcf287c4d7f2f049f03e7",
+    "program": "ac733103fd08db4ffe4c4a399c187c4685e8d3ce60136a357d5d3a45d97d1971",
+    "scale": 200
+  },
+  "medium": {
+    "dark": "baa0525a098b756f9fd8a3a44e1caceeea5d7aa5f207e7b67ba07414196961b2",
+    "light": "281dc8dac08425efddf20cf905be79d3dabc6db6c46e7ac428bb86dfcfed5940",
+    "program": "ac733103fd08db4ffe4c4a399c187c4685e8d3ce60136a357d5d3a45d97d1971",
+    "scale": 200
+  },
+  "practice-hint": {
+    "dark": "2b06e40aea0b1852a007c68dee4e9a46c22c45a88308fcf96ecadf7650fd2499",
+    "light": "60888d09b891a848bef046c421d375d52c48c0b6886e30b2c93e034cb71e19c6",
+    "program": "ac733103fd08db4ffe4c4a399c187c4685e8d3ce60136a357d5d3a45d97d1971",
+    "scale": 200
+  },
+  "statistics": {
+    "dark": "3e572bef67f02677da6fcfddb689f84063e94c578df3963ea8c8b382717ab064",
+    "light": "071cf02b1a61a8bf7b5853dda8c707b23ba7c74a74bea9f047e804a09599ede8",
+    "program": "ac733103fd08db4ffe4c4a399c187c4685e8d3ce60136a357d5d3a45d97d1971",
+    "scale": 200
+  }
+}
