@@ -36,7 +36,8 @@
     "pause-events",
     "placement",
     "limits",
-    "site-kit"
+    "site-kit",
+    "readme-kit"
   ],
   "probes": {
     "windows-host": [
@@ -138,6 +139,11 @@
       "python3",
       "tools/sdk_ready.py",
       "site-kit"
+    ],
+    "readme-kit": [
+      "python3",
+      "tools/sdk_ready.py",
+      "readme-kit"
     ]
   }
 }

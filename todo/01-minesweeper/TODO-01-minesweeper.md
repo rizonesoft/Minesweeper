@@ -1294,26 +1294,28 @@ Operator, 2026-12-22 20:53: "For Sudoku, Minesweeper, Calculator, and Screensave
 
 The README of today says that the board is still in development, which has not been true since §11. It gets the form of `../SDK/README.md`: banner for light and dark, badges, links to Impossible OS, SDK, Fonts, Brand and the programs that are public, status, pictures, what works today, build, docs and licence. It says in its first lines that there is no release yet.
 
+**Corrected 2026-12-23:** the SDK is building the tool for this (`tools/program_pages.py`, SDK D01 T01 §26 and §27): it writes the head, status, pictures and licence of a README from `app.json`, takes the pictures from the program's capture build and checks both with every build. So this section waits for it (`readme-kit`) and writes what only this program knows, in place of `tools/make_pictures.py` and most of `tools/check_readme.py`. The reasons not to build them here: two tools for one README would say different things, and the SDK's stops the build of a program whose README is not its own.
+
 **Phase:** 2
-**Needs:** windows-host
+**Needs:** windows-host, readme-kit
 **Surface:** no
 **Threat model:** Python 3.14 on Windows and WSL, one writer; the pictures come from the program's own capture build, never from the network; a link can be dead and a badge can be down at any moment; the README is read by people and by GitHub alone; no private path, name or address is written into it.
 
 **Build order:**
 
-1. Make the pictures. Done when: two runs give the same bytes.
-2. Get the banner. Done when: it is in `identity/` in both themes.
-3. Write the README. Done when: its check passes and finds each planted fault.
+1. Write the facts in `app.json`. Done when: the kit accepts them.
+2. Make the pictures and take in the banner. Done when: both are there in both themes.
+3. Write the rest of the README. Done when: its check passes and finds each planted fault.
 
-- [ ] Make the pictures of the program in `docs/images/` with `tools/make_pictures.py`, from `window-capture.exe` at 150 percent: a Medium board in play, hexagons, practice with a hint, a finished game, statistics and settings, each light and dark. Done when: two runs give the same bytes and `--check` fails on a picture that is missing, changed or older than what the program draws. Cheaper substitute: the frames of `design/`.
+- [ ] Make the pictures of the program with `tools/program_pages.py screenshots` of the SDK, as `page` of `app.json` names them, from a capture build with the name, the options and the empty profile that the kit asks for: a Medium board in play, hexagons, practice with a hint, a finished game, statistics and settings, each light and dark. Done when: two runs give the same bytes and the kit's `check` fails on a picture that is missing, changed or older than what the program draws. Cheaper substitute: the frames of `design/`.
 - [ ] Ask Brand for `identity/banner-light.png` and `identity/banner-dark.png` in the family's style, from this program's icon and a real board, and take them in. Done when: both are there with their source named in `identity/README.md`. Cheaper substitute: a picture of the window as a banner.
-- [ ] Write `README.md`: what the game is and why no board needs a guess, what works today, what is not there yet, how to build and test it, where the docs are and the licence. Done when: every feature named is one a test proves, each picture has a text for those who cannot see it, and no sentence speaks of a release. Cheaper substitute: a list of features from the plan.
+- [ ] Write `README.md`: what the game is and why no board needs a guess, what works today, what is not there yet, how to build and test it, where the docs are and the licence. The parts that the kit writes stand between its marks. Done when: every feature named is one a test proves, each picture has a text for those who cannot see it, and no sentence speaks of a release. Cheaper substitute: a list of features from the plan.
 - [ ] Show badges for the build of §33, the licence, C23, Windows x64 and Impossible OS. Done when: each badge links to what it claims, and the build badge shows the state of `main`. Cheaper substitute: a badge that is always green.
-- [ ] Set the description and topics of the repository on GitHub from `app.json` with `tools/check_readme.py --about`. Done when: reading them back gives the same words; the address of the site is set by §34, once it answers. Cheaper substitute: typing them once.
-- [ ] Check it all in `tools/check_readme.py`, with a test in `tests/`. Done when: a file that is linked and missing, a heading that is linked and gone, a picture without a text, a version other than that of `app.json`, a program linked that is not public and a claim of a release each fail by name. Cheaper substitute: a look.
+- [ ] Set the description and topics of the repository on GitHub from `app.json`. Done when: the kit's `check --live` reads the same words back; the address of the site is set by §34, once it answers. Cheaper substitute: typing them once.
+- [ ] Check in `tests/test_readme.py` what the kit does not. Done when: with the kit's `check`, a file that is linked and missing, a heading that is linked and gone, a picture without a text, a version other than that of `app.json`, a program linked that is not public and a claim of a release each fail by name. Cheaper substitute: a look.
 - [ ] Commit: `docs: README, banner and pictures`
 
-**Test checkpoint:** `python3 tools/check_readme.py`, `python3 tools/make_pictures.py --check` and `python3 -m unittest tests.test_readme` exit 0, and the last plants each fault.
+**Test checkpoint:** `python3 ../SDK/tools/program_pages.py check .` from the pinned SDK and `python3 -m unittest tests.test_readme` exit 0, and the last plants each fault.
 
 ## 32. User guide
 
