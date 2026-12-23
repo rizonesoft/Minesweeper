@@ -53,7 +53,7 @@ Sections: 27 | Checklist items: 234
 | [ ]    | D01 T01 §25 | Screen reader                               | display-session, uia                  | 8     |
 | [ ]    | D01 T01 §26 | Every scale, contrast and size              | display-session                       | 7     |
 | [ ]    | D01 T01 §29 | Redraw only what changed                    | display-session                       | 15    |
-| [ ]    | D01 T01 §32 | User guide                                  | windows-host                          | 7     |
+| [x]    | D01 T01 §32 | User guide                                  | windows-host                          | 7     |
 | [x]    | D01 T01 §33 | Build and tests on GitHub                   | windows-host                          | 10    |
 | [ ]    | D01 T01 §30 | Speed and resource limits                   | windows-host, display-session, limits | 8     |
 | [ ]    | D01 T01 §31 | README, banner and pictures                 | windows-host, readme-kit              | 7     |
@@ -77,6 +77,6 @@ Sections: 1 | Checklist items: 4
 | ------ | ----------- | ------------------- | -------- | ----- |
 | [ ]    | D01 T01 §28 | The operator's look | operator | 4     |
 
-Progress: 23/36 verified sections, 3 ready to run now.
+Progress: 24/36 verified sections, 3 ready to run now.
 
-Checklist: 207/288 items completed (includes Commit items).
+Checklist: 208/288 items completed (includes Commit items).

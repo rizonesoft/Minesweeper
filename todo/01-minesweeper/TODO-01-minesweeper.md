@@ -63,7 +63,7 @@ title: "TODO-01 -- Minesweeper"
 | 29 | §29 | Redraw only what changed | §23 | [ ] |
 | 30 | §30 | Speed and resource limits | §29, §33 | [ ] |
 | 31 | §31 | README, banner and pictures | §32, §33 | [ ] |
-| 32 | §32 | User guide | §19, §20, §21 | [ ] |
+| 32 | §32 | User guide | §19, §20, §21 | [x] |
 | 33 | §33 | Build and tests on GitHub | §9 | [x] |
 | 34 | §34 | Website | §31 | [ ] |
 | 35 | §35 | Drift checks and repair | §31, §33 | [ ] |
@@ -1447,9 +1447,12 @@ The program explains its rules in its own Help. What a person looks for outside 
 - [x] Write `docs/guide/files.md`: where the game, the settings and the statistics are, what each holds, that nothing leaves the computer, what each notice means and what to do, and how to remove it all. Done when: the test finds the folder and file names that `src/store_file.c` uses, each notice, reason and button of `src/session.c` with what it does, and a page without Play on or with two buttons exchanged fails; the page says that deleting the folder with the program closed removes everything. Cheaper substitute: "in your profile".
 - [x] Write `docs/guide/accessibility.md`: keyboard, contrast themes, text size, reduced motion and scale, that larger text changes the title bar alone, and that the screen reader waits for §25. Done when: each claim stands in a table beside the test that holds it, and `tests/test_guide.py` finds that test called and its check in it; a false claim and a removed check each fail. Cheaper substitute: a promise.
 - [x] Write `docs/building.md`: the tools, the pinned SDK, build, tests and capture on Windows and WSL. Done when: its commands, run as written in a fresh clone in a new folder with a clone of the SDK beside it, build the program, run the quick tests that the page names and capture one frame with its layout, in WSL and in PowerShell each; the whole suite, which needs a screen at 150 percent for one test and about an hour, is run in WSL; the test finds each file and option that a command names. Cheaper substitute: the commands of this computer.
-- [ ] Commit: `docs: user guide`
+- [x] Commit: `docs: user guide`
 
 **Test checkpoint:** `python3 -m unittest tests.test_guide` exits 0 and fails by name with a key, a setting, a notice, a rule or a file name taken out of the guide, with a key planted in each of the six sources, with a lost Ctrl or Alt, an exchanged action, an exchanged button of a notice and a wrong scope of `Reset…`, with a first value changed in one of its two places, with a check of an accessibility claim removed, with a broken link, and with a private path (`/home/`, `/mnt/`, `C:\Users\`) or an address written into a page.
+
+> **Verified:** 2026-12-23 | §32 | 5db5fe34c2ff3cc746b6361161f792943b5ce623
+> **Review:** `docs/reviews/d01-t01-s32.json`
 
 ## 33. Build and tests on GitHub
 
