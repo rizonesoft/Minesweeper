@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from measure_input import NO_SCALE, arrives, percentile, sdk_tools, why_not
+from measure_input import NO_SCALE, arrives, percentile, placements, sdk_tools, why_not
 
 
 def tile(ground, ink):
@@ -45,6 +45,20 @@ class Arrives(unittest.TestCase):
 
     def test_never(self):
         self.assertFalse(arrives(self.looks[1], self.looks, self.looks[1]))
+
+
+class Placements(unittest.TestCase):
+    def test_each_is_a_flag_that_is_placed(self):
+        """Easy has 83 squares for it, or 66 hexagons, and the times are 100."""
+        for count in (66, 83, 84, 300):
+            flags, taken = set(), 0
+            for square, flagged in placements(list(range(count)), 100):
+                self.assertEqual(square in flags, flagged)
+                if flagged:
+                    flags.remove(square)
+                    taken += 1
+                flags.add(square)
+            self.assertEqual(taken > 0, count < 100)
 
 
 class Percentile(unittest.TestCase):
