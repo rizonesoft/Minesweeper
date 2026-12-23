@@ -61,15 +61,24 @@ class Wrong(Exception):
 
 
 def allowed(count):
-    """What so many times may leave behind: a shorter series has a smaller limit, so that a slow leak shows in it as well."""
-    return {what: limit*count//SERIES for what, limit in KEPT.items()}
+    """What so many times may leave behind. A shorter series may leave fewer handles, so that a slow leak shows in it as well.
+    Memory keeps its limit, because the heap goes up and down as much in a short one."""
+    return {what: limit if what == "memory_kb" else limit*count//SERIES for what, limit in KEPT.items()}
 
 
-def grown(spans, limit):
-    """What still grows after these series, as far as it is over the limit. Two quiet ones in a row end it: a heap that fills up
-    once has them. One alone does not, because Windows lets go of a few handles of its own at some time, which hides a slow leak."""
-    least = min(max(pair) for pair in zip(spans, spans[1:]))
+def grown(spans, limit, row=2):
+    """What still grows after these series, as far as it is over the limit. So many quiet ones in a row end it. Handles and objects
+    need two, because Windows lets go of a few handles of its own at some time, which hides a slow leak. Memory needs one: the
+    heap takes and gives back up to a megabyte in a series, so two in a row can be long in coming, and a store that fills up once
+    has a quiet series after it."""
+    least = min(max(spans[i:i + row]) for i in range(len(spans) - row + 1))
     return least if least > limit else 0
+
+
+def growing(series, limits):
+    """What grows in these series, by its name."""
+    found = {what: grown([one[what] for one in series], limits[what], 1 if what == "memory_kb" else 2) for what in KEPT}
+    return {what: growth for what, growth in found.items() if growth}
 
 
 def switches(process, program):
@@ -431,13 +440,12 @@ def inside(path, times, only, warm, spans, arguments):
                     now = game.uses_now()
                     series.append({what: now[what] - last[what] for what in KEPT})
                     last = now
-                    if len(series) > 1 and not any(grown([one[what] for one in series], limits[what]) for what in KEPT):
+                    if len(series) > 1 and not growing(series, limits):
                         break
                 print(f"{name}, {times} times: " + ", ".join(f"{max(0, series[-1][what])} {what}" for what in KEPT) + f" more with {times - warm} times after {warm}; "
                       f"changes {min(seen):.2%} of the picture; {time.perf_counter() - began_at:.0f} s, {len(series)} series", flush=True)
-                for what in KEPT:
-                    if growth := grown([one[what] for one in series], limits[what]):
-                        fail(f"{name}: {growth} {what} more with every {times - warm} times, the limit is {limits[what]}")
+                for what, growth in growing(series, limits).items():
+                    fail(f"{name}: {growth} {what} more with every {times - warm} times, the limit is {limits[what]}")
             except Wrong as error:
                 fail(str(error))
             finally:

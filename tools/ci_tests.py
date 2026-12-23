@@ -43,7 +43,10 @@ PARTS = {
     "design": ["test_window.Window.test_square_frames", "test_window.Window.test_header",
                "test_window.Window.test_native_regions"],
     "tools": ["test_check_native", "test_check_design", "test_guide", "test_ci", "test_store"],
-    "use": ["test_use"],
+    "acts": ["test_use.Use.test_acts", "test_use.Use.test_long_acts"],
+    "use": ["test_use.Use.test_leaks_are_named", "test_use.Use.test_an_act_that_does_not_happen_is_named", "test_use.Use.test_a_slow_leak_is_named",
+            "test_use.Use.test_a_game_that_cannot_be_saved_is_not_measured", "test_use.Use.test_rest", "test_use.Use.test_a_slow_picture_is_named",
+            "test_use.Use.test_a_timer_that_never_stops_is_named"],
     "rest": [],
 }
 # What runs on Linux as well, and what runs there instead.

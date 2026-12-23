@@ -2,6 +2,7 @@
 import json
 import os
 import platform
+import re
 import subprocess
 import sys
 import unittest
@@ -10,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from measure_input import sdk_tools  # noqa: E402
-from measure_use import ACTS, CLOCK, FIRST_MS, KEPT, RESTS, SERIES, WORK_MS, allowed, grown, judged  # noqa: E402
+from measure_use import ACTS, CLOCK, FIRST_MS, KEPT, RESTS, SERIES, WORK_MS, allowed, growing, grown, judged  # noqa: E402
 WINDOWS = os.name == "nt" or "microsoft" in platform.release().lower()
 
 
@@ -36,10 +37,17 @@ class Verdict(unittest.TestCase):
         self.assertEqual(grown([2, 2, -4, 2, 2, 2], 0), 2)  # a slow leak, measured on 2026-12-23: Windows let go of handles in between
         self.assertEqual(grown([0, 0], 0), 0)
 
+    def test_memory_goes_up_and_down(self):
+        """A menu, opened and closed 100 times a series, measured on 2026-12-23: the heap gives back what it took."""
+        quiet, limits = dict.fromkeys(KEPT, 0), allowed(100)
+        self.assertEqual(growing([{**quiet, "memory_kb": kb} for kb in (508, -88, 1108)], limits), {})
+        self.assertEqual(growing([{**quiet, "memory_kb": 6400}]*8, limits), {"memory_kb": 6400})
+        self.assertEqual(growing([{**quiet, "handles": n} for n in (2, 2, -4, 2)], limits), {"handles": 2})
+
     def test_a_short_series_has_a_small_limit(self):
-        """What a series of 900 may leave behind is no more than what nine of 100 may."""
+        """What a series of 900 may leave open is no more than what nine of 100 may."""
         self.assertEqual(allowed(SERIES), KEPT)
-        self.assertEqual(allowed(100), {"memory_kb": 28, "handles": 0, "drawing objects": 0, "window objects": 0})
+        self.assertEqual(allowed(100), {"memory_kb": 256, "handles": 0, "drawing objects": 0, "window objects": 0})
 
 
 @unittest.skipUnless(WINDOWS, "needs Windows, directly or through WSL")
@@ -54,7 +62,7 @@ class Use(unittest.TestCase):
         return done.returncode, done.stdout + done.stderr
 
     def few(self, only, fault):
-        return self.use(only, fault, "--warm", "10", times="30")
+        return self.use(only, fault, "--warm", "10", "--spans", "3", times="30")
 
     def answers(self, fault=None):
         """The SDK's check, which every build runs, on hover, press and key."""
@@ -71,9 +79,19 @@ class Use(unittest.TestCase):
 
     def test_acts(self):
         """200 times each. A run by hand takes 1,000."""
-        code, said = self.use(",".join(ACTS))
+        self.done("hover", "flag", "menu", "dialog", "pause")
+
+    def test_long_acts(self):
+        """Those that take a third of a second and more each time."""
+        self.done("deal", "hint", "theme")
+        with open(__file__, encoding="utf-8") as file:
+            named = re.findall(r'self\.done\(("\w+"(?:, "\w+")*)\)', file.read())
+        self.assertEqual(sorted(re.findall(r"\w+", " ".join(named))), sorted(ACTS))
+
+    def done(self, *acts):
+        code, said = self.use(",".join(acts))
         self.assertEqual(code, 0, said[-3000:])
-        for act in ACTS:
+        for act in acts:
             self.assertIn(f"{act}, 200 times: ", said)
 
     def test_rest(self):
@@ -93,7 +111,7 @@ class Use(unittest.TestCase):
         self.assertRegex(said, r"FAIL: flag: \d+ handles more")
         code, said = self.few("flag", "filling")
         self.assertEqual(code, 0, said[-3000:])
-        self.assertRegex(said, r"[2-8] series")
+        self.assertRegex(said, r"[23] series")
 
     def test_a_slow_leak_is_named(self):
         """A file in every 50 flags: two in a series of 100, and more than four in one of 900."""
