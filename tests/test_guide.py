@@ -5,6 +5,7 @@ a label, a notice or a first value is read from the sources, so that a new one c
 """
 import ast
 import getpass
+import json
 import os
 import re
 import shutil
@@ -284,6 +285,8 @@ COMMANDS = {
 }
 NOT_YET = {"playing": "A Custom board cannot be made yet.", "keys": "The board cannot be zoomed yet.",
            "accessibility": "A screen reader is not told what is on the board yet."}
+# What tiers 0 to 3 of the SDK may use. None of these has a function for a network.
+LIBRARIES = {"kernel32.dll", "user32.dll", "gdi32.dll", "shell32.dll", "winmm.dll", "oleaut32.dll", "uiautomationcore.dll"}
 
 
 class Guide:
@@ -528,6 +531,15 @@ class Guide:
             self.fault("src/window.c no longer says Not saved")
         if not re.search(r"^impossible_add_program\(Minesweeper WINDOW TIER 3 ", self.read("CMakeLists.txt"), re.M):
             self.fault("Minesweeper is no longer built at tier 3, so what files.md says of a network has to be looked at again")
+        try:
+            pin, tiers = (json.loads(self.read(path)) for path in ("sdk.json", "tests/sdk_tiers.json"))
+        except json.JSONDecodeError as error:
+            return self.fault(f"sdk.json or tests/sdk_tiers.json: {error}")
+        if tiers["commit"] != pin["commit"]:
+            self.fault("tests/sdk_tiers.json is of another SDK than sdk.json: python3 tests/test_sdk_facts.py --write")
+        for tier in range(4):
+            for more in sorted(set(tiers["libraries"][tier]) - LIBRARIES):
+                self.fault(f"tier {tier} of the SDK has {more} now, so what files.md says of a network has to be looked at again")
 
     def accessibility(self):
         rows = [row for table in self.tables("accessibility").values() for row in table]
@@ -714,6 +726,8 @@ class GuideTest(unittest.TestCase):
             ("docs/building.md", "python3 tools/measure_input.py --busy 4 --sounds", "python3 tools/ci_tests.py sdk", "with the command that it runs"),
             ("tools/ci_tests.py", "NOT_THERE = {\n", "NOT_THERE = {\n    \"test_play.Play.test_more\": \"why\",\n", "does not say of test_more: why"),
             ("docs/guide/files.md", "`game.bin.lock`", "`bad.lock`", "files.md does not say: `game.bin.lock`"),
+            ("tests/sdk_tiers.json", '"winmm.dll"', '"winmm.dll", "ws2_32.dll"', "tier 3 of the SDK has ws2_32.dll now"),
+            ("sdk.json", '"commit": "', '"commit": "0', "tests/sdk_tiers.json is of another SDK than sdk.json"),
             ("docs/guide/README.md", "(files.md)", "(file.md)", "file.md leads nowhere"),
             ("docs/guide/README.md", "(settings.md)", "(files.md)", "docs/guide/README.md has no link to docs/guide/settings.md"),
             ("docs/building.md", "tests.test_guide", "tests.test_guides", "tests.test_guides is not there"),
@@ -725,7 +739,8 @@ class GuideTest(unittest.TestCase):
             copy = Path(folder)
             for name in ("docs", "src", "engine", "tests", "tools"):
                 shutil.copytree(ROOT / name, copy / name, ignore=shutil.ignore_patterns("__pycache__"))
-            shutil.copy(ROOT / "CMakeLists.txt", copy)
+            for name in ("CMakeLists.txt", "sdk.json"):
+                shutil.copy(ROOT / name, copy)
             shutil.copytree(ROOT / ".github", copy / ".github")
             for path, old, new, told in cases:
                 with self.subTest(path=path, new=new or f"without {old}"):

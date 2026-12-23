@@ -1,0 +1,41 @@
+{
+  "commit": "8a4589b77903a2ba00a62b12b8ff2f167b656181",
+  "libraries": [
+    [
+      "kernel32.dll"
+    ],
+    [
+      "gdi32.dll",
+      "kernel32.dll",
+      "oleaut32.dll",
+      "uiautomationcore.dll",
+      "user32.dll"
+    ],
+    [
+      "kernel32.dll",
+      "shell32.dll",
+      "user32.dll"
+    ],
+    [
+      "winmm.dll"
+    ],
+    [
+      "bcrypt.dll",
+      "crypt32.dll",
+      "ws2_32.dll"
+    ],
+    [
+      "advapi32.dll",
+      "dwmapi.dll",
+      "gdi32.dll",
+      "kernel32.dll",
+      "user32.dll",
+      "wtsapi32.dll"
+    ],
+    [
+      "d3d11.dll",
+      "dxgi.dll",
+      "kernel32.dll"
+    ]
+  ]
+}
