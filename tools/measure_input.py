@@ -71,6 +71,15 @@ def spread(shape, width, height, mines):
     return placed, alone
 
 
+def placements(squares, count):
+    """The squares to flag, one time after another, and whether each still has its flag: a board has fewer of them than the times."""
+    marked = set()
+    for n in range(count):
+        square = squares[n*7 % len(squares)]
+        yield square, square in marked
+        marked.add(square)
+
+
 def saved(board, shape, mines=None, sounds=0):
     """A game file: fresh, or one in play whose first square is open."""
     level, width, height, count = LEVELS[board]
@@ -356,18 +365,24 @@ def inside(program, boards, busy, limit, sounds):
                         t, _ = window.shows(lambda: window.send(0x200, 16, point), point, inner, (rest,))
                         times["hover"].append(t)
                     window.send(0x208, 0, away)
-                    for n in range(SAMPLES):
-                        point = at[squares[n*7 % len(squares)]]
-                        if point in waiting:
-                            prove(window)
+                    for square, flagged in placements(squares, SAMPLES):
+                        point = at[square]
+                        if flagged:  # taken off untimed, so that each time is of a flag that is placed
+                            if point in waiting:
+                                prove(window)
+                            window.send(0x204, 2, point)
+                            window.send(0x205, 0, point)
                         looks = covered(window, away, point, inner)
                         t, down = window.shows(lambda: window.send(0x204, 2, point), point, inner, looks)
                         times["press"].append(t)
                         pictures = window.watch(lambda: window.send(0x205, 0, point), point, inner)
                         waiting[point] = times["flag"], inner, looks + [down], pictures
                     prove(window)
-                    # What the first pass marked stands on some squares: go on to none.
                     data = (folder / "Minesweeper" / "game.bin").read_bytes()
+                    placed = {i for i in range(LEVELS[board][1]*LEVELS[board][2]) if data[250+i] >> 2 == 1}
+                    if placed != {square for square, _ in placements(squares, SAMPLES)}:
+                        failures.append(f"{name}, flag: the saved game does not have the flags that were timed")
+                    # Go on to none.
                     for i in range(LEVELS[board][1]*LEVELS[board][2]):
                         for _ in range({0: 0, 1: 1, 2: 0}[data[250+i] >> 2]):
                             window.send(0x204, 2, at[i])
