@@ -62,7 +62,12 @@ class Use(unittest.TestCase):
         return done.returncode, done.stdout + done.stderr
 
     def few(self, only, fault):
-        return self.use(only, fault, "--warm", "10", "--spans", "3", times="30")
+        """A program with a fault, a few times. A computer too busy to measure on says so, and then it is measured again."""
+        for _ in range(3):
+            code, said = self.use(only, fault, "--warm", "10", "--spans", "3", times="30")
+            if "NOT MEASURED: " not in said:
+                break
+        return code, said
 
     def answers(self, fault=None):
         """The SDK's check, which every build runs, on hover, press and key."""
