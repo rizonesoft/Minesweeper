@@ -62,7 +62,7 @@ static int finish(int device) {
 static uint32_t pixels[450*710];
 
 static int draw(void) {
-    im_canvas c = {.pixels=pixels,.scale=1,.width=v.width,.height=v.height-32};
+    im_canvas c = {.full_redraw=true,.pixels=pixels,.scale=1,.width=v.width,.height=v.height-32};
     CHECK(view_draw(&v,&c,true,false,32));
     return 0;
 }
@@ -510,7 +510,7 @@ static Element *control(Control id) {
 
 static int result_pixels(void) {
     int original = v.width;
-    im_canvas narrow = {.pixels=pixels,.scale=1,.width=360,.height=v.height-32};
+    im_canvas narrow = {.full_redraw=true,.pixels=pixels,.scale=1,.width=360,.height=v.height-32};
     v.growth = v.message;
     CHECK(view_draw(&v,&narrow,true,false,32));
     CHECK(v.line_count >= 2);
@@ -662,7 +662,7 @@ static int paused_game(void) {
     press('P');
     key(32,false);
     CHECK(b->paused && v.game.revision == revision);
-    im_canvas small = {.pixels=pixels,.width=360,.height=182,.scale=1};
+    im_canvas small = {.full_redraw=true,.pixels=pixels,.width=360,.height=182,.scale=1};
     CHECK(view_draw(&v,&small,true,false,32));
     Element *resume = control(RESUME);
     CHECK(resume && resume->y+resume->height+PX(4) <= PX(214));
@@ -715,7 +715,7 @@ static int results(void) {
         if (test == 7) CHECK(!snapshot("practice-loss-square.png","practice-loss-hex.png"));
         /* The minimum client leaves only part of the board above the card.
            Retain only visible rows, including a partially visible first row. */
-        im_canvas small = {.pixels=pixels,.scale=1,.width=v.width,.height=182};
+        im_canvas small = {.full_redraw=true,.pixels=pixels,.scale=1,.width=v.width,.height=182};
         CHECK(view_draw(&v,&small,true,false,32));
         CHECK(v.tile_draws < 30 && v.tile_draws > 0);
         CHECK(view_draw(&v,&small,true,false,32) && !v.tile_draws);

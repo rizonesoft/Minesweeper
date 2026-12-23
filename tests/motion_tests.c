@@ -56,7 +56,7 @@ static int lay(int level, Shape shape, bool practice, bool animated) {
 
 static int wider; /* the width that the player has dragged it to */
 static int paint(void) {
-    im_canvas c = {.pixels=pixels,.scale=scale,.width=(int)((wider ? wider : v->width)*scale),.height=(int)((v->height-32)*scale)};
+    im_canvas c = {.full_redraw=true,.pixels=pixels,.scale=scale,.width=(int)((wider ? wider : v->width)*scale),.height=(int)((v->height-32)*scale)};
     row_length = c.width;
     CHECK(c.width <= WIDE && c.height <= TALL);
     next_frame = 0;
@@ -801,7 +801,7 @@ static int cost(void) {
         windows_look = look(im_has_argument(L"contrast") ? 2 : 0);
         CHECK(!lay(HARD,(Shape)shape,false,true) && !prepare(MOST));
         static uint32_t big[3600*2000];
-        im_canvas c = {.pixels=big,.scale=(float)size,.width=v->width*size,.height=(v->height-32)*size};
+        im_canvas c = {.full_redraw=true,.pixels=big,.scale=(float)size,.width=v->width*size,.height=(v->height-32)*size};
         view_paint(&window,&c);
         go(MOST,MOUSE);
         view_paint(&window,&c);

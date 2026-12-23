@@ -79,7 +79,7 @@ static int frame(const char *name) {
     View *v = &session.view;
     static uint32_t pixels[450*710];
     int h = v->height-32;
-    im_canvas c = {.pixels=pixels,.scale=1,.width=v->width,.height=h};
+    im_canvas c = {.full_redraw=true,.pixels=pixels,.scale=1,.width=v->width,.height=h};
     CHECK(v->width <= 450 && h <= 710 && view_draw(v,&c,true,false,32));
     if (v->notice) {
         for (int i = 0; i < v->count; i++) {
@@ -128,7 +128,7 @@ static int failures(void) {
     CHECK(!session.confirming && v->notice && writes == 1 && v->game.cells[0].mark == FLAG);
     CHECK(!click(CONTINUE_GAME) && v->unsaved && !v->notice);
     static uint32_t small[360*182];
-    im_canvas compact = {.pixels=small,.width=360,.height=182,.scale=1};
+    im_canvas compact = {.full_redraw=true,.pixels=small,.width=360,.height=182,.scale=1};
     CHECK(view_draw(v,&compact,true,false,32));
     bool visible = false;
     for (int i = 0; i < v->count; i++) {
@@ -225,7 +225,7 @@ static int running(Shape shape) {
     press('P');
     CHECK(writes == before+1 && g->board.paused && !start() && g->board.elapsed == 1857);
     static uint32_t surface[450*710];
-    im_canvas canvas = {.pixels=surface,.width=v->width,.height=v->height-32,.scale=1};
+    im_canvas canvas = {.full_redraw=true,.pixels=surface,.width=v->width,.height=v->height-32,.scale=1};
     delay = 99;
     window.paint(&window,&canvas);
     CHECK(!window.failed && delay == 99 && !v->tile_draws && !v->cache && writes == before+1);
@@ -303,7 +303,7 @@ static int endings(Shape shape) {
             v->caption_live = true;
             v->caption_height = 32;
             v->insets = (im_caption_metrics){.right_inset=207,.dpi=144};
-            im_canvas c = {.pixels=short_frame,.width=v->width*3/2,.height=360,.scale=1.5f};
+            im_canvas c = {.full_redraw=true,.pixels=short_frame,.width=v->width*3/2,.height=360,.scale=1.5f};
             CHECK(c.width <= 700 && view_draw(v,&c,true,false,0) && v->scroll > 0);
             Element *again = control(AGAIN);
             CHECK(again);

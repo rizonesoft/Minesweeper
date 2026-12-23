@@ -55,7 +55,7 @@ bool shadow_draw(View *v, im_surface *s, im_rect box, int radius, int sigma, int
         int64_t down = blurred_edge(p-box.top,width)-blurred_edge(p-box.bottom,width);
         int64_t edge = blurred_point(p-box.top-inset,width)+blurred_point(p-box.bottom+inset,width);
         edge = edge*corner/IM_ONE;
-        uint32_t *line = s->pixels+(size_t)(top+y)*s->stride+left;
+        uint32_t *line = view_pixels(s)+(size_t)(top+y)*s->stride+left;
         for (int x = 0; x < w; x++) {
             int64_t shade = (down*across[2*x]-edge*across[2*x+1])/IM_ONE*opacity;
             if (shade < IM_ONE/2) continue;
@@ -210,7 +210,7 @@ static bool rows_draw(View *v, im_surface *s, int title) {
     size_t row = 0;
     for (int i = v->menu_first+1; i < v->count; i++) {
         Element *e = &v->items[i];
-        im_rect r = view_bounds(e,scale,title);
+        im_rect r = view_placed(v,e,scale,title);
         if (e->size) view_label(v,e,s,title);
         else if (e->icon) {
             if (!view_draw_symbol(v,s,e,r)) return false;
@@ -230,7 +230,7 @@ static bool rows_draw(View *v, im_surface *s, int title) {
     Element line = v->items[v->menu_first];
     line.y += m->rows[after].bounds.top-PX(5)-m->offset;
     line.height = IM_ONE;
-    im_fill_argb(s,view_bounds(&line,scale,title),(im_radii){0},colour[MS_DividerStrokeColorDefault]);
+    im_fill_argb(s,view_placed(v,&line,scale,title),(im_radii){0},colour[MS_DividerStrokeColorDefault]);
     return !v->failed;
 }
 
@@ -243,11 +243,11 @@ static bool edges_draw(View *v, im_surface *s, int title) {
         Element e = v->items[v->menu_first];
         if (side) e.y += e.height-PX(EDGE);
         e.height = PX(EDGE);
-        im_fill_argb(s,view_bounds(&e,scale,title),(im_radii){0},v->style.colour[MS_opaqueFlyout]);
+        im_fill_argb(s,view_placed(v,&e,scale,title),(im_radii){0},v->style.colour[MS_opaqueFlyout]);
         e.x += (e.width-PX(EDGE))/2;
         e.width = PX(EDGE);
         e.icon = side ? IM_ICON_CHEVRON_DOWN_SMALL : IM_ICON_CHEVRON_UP_SMALL;
-        if (!view_draw_symbol(v,s,&e,view_bounds(&e,scale,title))) return false;
+        if (!view_draw_symbol(v,s,&e,view_placed(v,&e,scale,title))) return false;
     }
     return true;
 }
@@ -256,7 +256,7 @@ bool menu_draw(View *v, im_surface s, int title) {
     const uint32_t *colour = v->style.colour;
     const im_menu *m = &v->menu;
     im_fixed scale = s.scale;
-    im_rect r = view_bounds(&v->items[v->menu_first],scale,title);
+    im_rect r = view_placed(v,&v->items[v->menu_first],scale,title);
     if (v->style.palette.theme != IM_CONTRAST && !shadow_draw(v,&s,r,8,8,8,0x4d)) return false;
     im_stroke_argb(&s,im_inset(r,-scale),rounded(9*scale),scale,colour[MS_SurfaceStrokeColorFlyout]);
     im_fill_argb(&s,r,rounded(8*scale),colour[MS_opaqueFlyout]);

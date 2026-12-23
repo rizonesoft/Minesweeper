@@ -63,7 +63,7 @@ static int geometry(void) {
 static int changed_draws;
 
 static int frame(int q) {
-    im_canvas canvas = {.width=(443*q+2)/4,.height=(501*q+2)/4,.scale=q*.25f,.pixels=pixels};
+    im_canvas canvas = {.full_redraw=true,.width=(443*q+2)/4,.height=(501*q+2)/4,.scale=q*.25f,.pixels=pixels};
     v.retain = true;
     CHECK(view_draw(&v,&canvas,true,false,32));
     CHECK(v.cache && v.tile_draws <= 100);
@@ -151,7 +151,7 @@ static int feedback(void) {
     CHECK(!frame(4));
     im_host host = v.host;
     v.host.alloc = NULL;
-    CHECK(!view_draw(&v,&(im_canvas){.width=443,.height=501,.scale=1,.pixels=pixels},true,false,32));
+    CHECK(!view_draw(&v,&(im_canvas){.full_redraw=true,.width=443,.height=501,.scale=1,.pixels=pixels},true,false,32));
     v.host = host;
     CHECK(!frame(4));
     return 0;
@@ -185,6 +185,7 @@ static int examples(int light) {
         v.keyboard = n == 15;
         v.tile_hint[0] = n == 16 ? TILE_CLUE : n == 17 ? TILE_TARGET : TILE_NONE;
         for (int i = 0; i < W*H; i++) pixels[i] = bg;
+        v.page_width = s.width; v.page_height = s.height;
         CHECK(board_draw(&v,&s,BOARD_TOP,true));
         Tile t = board_tile(&v,0);
         CHECK(t.focused == (n == 15) && t.pressed == (n == 3));
@@ -256,6 +257,7 @@ static int examples(int light) {
         s.height = H*q/4;
         v.tile_hint[0] = TILE_TARGET;
         for (int i = 0; i < s.width*s.height; i++) pixels[i] = bg;
+        v.page_width = s.width; v.page_height = s.height;
         CHECK(board_draw(&v,&s,BOARD_TOP,true));
         int partial = 0;
         for (int x = 9*q/4; x < 26*q/4; x++) for (int y = 8*q/4; y < 19*q/4; y++) {
@@ -291,6 +293,7 @@ static int contrast(void) {
     v.tile_hint[0] = TILE_TARGET;
     v.game.cells[0] = (Cell){.mark=QUESTION};
     im_surface s = {.pixels=pixels,.width=W,.height=H,.stride=W,.scale=IM_ONE,.palette=v.style.palette};
+    v.page_width = s.width; v.page_height = s.height;
     CHECK(board_draw(&v,&s,BOARD_TOP,true));
     CHECK((pixels[29*W+14]&0xffffff) == 0x112233);
     CHECK(board_tile(&v,0).ink == MS_hitText);

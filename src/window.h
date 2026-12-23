@@ -62,6 +62,35 @@ typedef struct {
     im_input_event mouse;
 } Inside;
 
+/* What the last picture was made of, but for the squares. */
+enum { LOOKS = 128, PARTS = 256 };
+typedef struct {
+    Element element;
+    uint64_t text;
+    bool ring, lit, sunk, over;
+} Look;
+typedef struct {
+    const uint32_t *pixels; /* NULL without a picture that can be trusted */
+    int width, height, title, scroll, count, menu_from;
+    im_fixed scale, dialog_offset, dialog_limit, menu_offset, menu_extent;
+    bool active, backdrop, transparency, notice, dialog, loading, paused;
+    im_theme theme;
+    DialogKind kind;
+    Control menu_button;
+    int caption_height, left_inset, right_inset, columns, squares;
+    unsigned caption_scale;
+    Shape shape;
+    uint32_t colours[MS_COUNT];
+    Look looks[LOOKS];
+} Picture;
+
+/* What a dialog or a notice keeps from the controls below it. */
+typedef struct {
+    const char *notice;
+    im_dialog_window *owner;
+    Control pressed, hover, focus;
+} Under;
+
 typedef enum { FITTED, FIT_NOW, FIT_ON_RESTORE } Fit;
 
 typedef struct {
@@ -96,6 +125,11 @@ typedef struct {
     Motion motion;
     int tile_hover, tile_held, tile_focus, tile_draws;
     bool retain;
+    Picture picture, next_picture;
+    im_dirty_rect parts[PARTS]; /* what the last paint drew, when it was not everything */
+    int part_count;
+    bool partial, painting, nested;
+    int left, top, page_width, page_height; /* where the pixels that are drawn begin in the page */
     Control focus, hover, held, pressed, last_down;
     uint32_t pointer_id;
     im_pointer_kind pointer_kind;
@@ -141,7 +175,8 @@ typedef struct {
 } View;
 
 im_rect view_bounds(const Element *e, im_fixed scale, int title);
-im_rect view_snapped(const Element *e, im_fixed scale, int title);
+im_rect view_placed(const View *v, const Element *e, im_fixed scale, int title);
+im_rect view_snapped(const View *v, const Element *e, im_fixed scale, int title);
 void view_button_draw(const View *v, im_surface *s, im_rect r, im_radii radii, im_button_state state);
 bool view_draw_symbol(View *v, im_surface *surface, const Element *e, im_rect r);
 Element *view_box(View *v, const char *name, im_fixed x, im_fixed y, im_fixed w, im_fixed h, Colour ink);
@@ -157,7 +192,14 @@ im_caption_hit caption_hit(const im_window *window, int x, int y, unsigned dpi);
 bool caption_draw(View *v, im_canvas *canvas, bool active, bool backdrop, int height);
 void view_measure(View *v);
 void view_layout(View *v);
+/* The pixels that show: over a backdrop those of the layer. */
+uint32_t *view_pixels(const im_surface *s);
 bool view_draw(View *v, im_canvas *canvas, bool active, bool backdrop, int title);
+/* The same on the pixels of the last picture: only what differs from it. */
+bool view_draw_over(View *v, im_canvas *canvas, bool active, bool backdrop, int title);
+/* Lay out what lies below a dialog or a notice, and go back. */
+Under view_under(View *v);
+void view_over(View *v, const Under *under);
 bool view_event(im_window *window, const im_event *event);
 void view_paint(im_window *window, im_canvas *canvas);
 void view_tick(im_window *window);

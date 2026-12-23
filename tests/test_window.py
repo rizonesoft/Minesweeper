@@ -85,6 +85,14 @@ class Window(unittest.TestCase):
     def test_motion(self):
         self.native("motion-tests.exe", 900)
 
+    def test_damage(self):
+        self.native("damage-tests.exe", 900)
+
+    def test_input_is_seen_at_once(self):
+        """95 of 100 inputs show within 50 ms at 150 percent, on every board, beside four busy cores."""
+        subprocess.run([sys.executable, ROOT / "tools/measure_input.py", "--busy", "4", "--program",
+                        Path(os.environ["IMPOSSIBLE_BUILD"]) / "Minesweeper.exe"], check=True, timeout=3600)
+
     def test_play(self):
         self.native("play-tests.exe", 120)
 
@@ -171,6 +179,13 @@ class Window(unittest.TestCase):
                 user.WaitForInputIdle(w.HANDLE(app._handle), 5000)
                 self.app, self.window = app, w.HWND(found[0])
                 self.paint()
+                # Windows makes it active some time after its first paint. Nobody types into it before.
+                info = (w.DWORD*18)(72)
+                for _ in range(1000):
+                    if user.GetGUIThreadInfo(user.GetWindowThreadProcessId(self.window, None), info) and info[2] and info[4]:
+                        break
+                    time.sleep(.01)
+                assert info[2] and info[4], "the window did not become active"
 
             def paint(self):
                 for _ in range(2):

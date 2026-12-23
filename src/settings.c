@@ -80,7 +80,7 @@ void settings_draw(View *v, im_surface *s, int title) {
     im_fixed scale = s->scale;
     for (int i = v->text_first; i < v->text_end; i++) {
         const Element *e = &v->items[i];
-        im_rect r = view_snapped(e,scale,title);
+        im_rect r = view_snapped(v,e,scale,title);
         im_fixed a = e->radius*scale;
         im_radii radii = {a,a,a,a};
         if (e->icon) {

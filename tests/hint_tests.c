@@ -679,7 +679,7 @@ static int sized(void) {
 
 /* The window's own paint in this state and size. */
 static int painted_as(im_window_state_kind state, int width, int height) {
-    im_canvas c = {.pixels=pixels,.scale=1,.width=width,.height=height};
+    im_canvas c = {.full_redraw=true,.pixels=pixels,.scale=1,.width=width,.height=height};
     placement_state = state;
     window.state = NULL; /* only the paint reads the look of a real window */
     view_paint(&window,&c);

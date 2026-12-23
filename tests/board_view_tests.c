@@ -75,7 +75,7 @@ static int compare(im_canvas canvas, bool active, bool backdrop) {
 static int faces(void) {
     CHECK(game_ready(&v.game,board_level(EASY),EASY,SQUARE,false));
     view_measure(&v);
-    im_canvas canvas = {.width=427,.height=541,.scale=1};
+    im_canvas canvas = {.full_redraw=true,.width=427,.height=541,.scale=1};
     Board *b = &v.game.board;
     im_appearance system = {0};
     for (int light = 0; light <= 1; light++) {
@@ -92,7 +92,7 @@ static int faces(void) {
                             .stride=canvas.width,.scale=v.scale,.palette=v.style.palette};
             for (int i = 0; i < 8; i++) b->cells[i].number = 0;
             v.retain = false;
-            CHECK(view_draw(&v,&(im_canvas){.pixels=fresh,.width=s.width,.height=s.height,.scale=canvas.scale},true,false,32));
+            CHECK(view_draw(&v,&(im_canvas){.full_redraw=true,.pixels=fresh,.width=s.width,.height=s.height,.scale=canvas.scale},true,false,32));
             v.retain = true;
             for (int i = 0; i < 8; i++) {
                 im_rect r = tile_box(&v,i,s.scale,32);
@@ -116,7 +116,7 @@ static int focus_pixels(void) {
     v.focus = GRID;
     v.tile_focus = 43;
     for (int q = 4; q <= 12; q++) {
-        im_canvas canvas = {.width=(427*q+2)/4,.height=300*q/4,.scale=q*.25f,.pixels=fresh};
+        im_canvas canvas = {.full_redraw=true,.width=(427*q+2)/4,.height=300*q/4,.scale=q*.25f,.pixels=fresh};
         v.keyboard = false;
         CHECK(view_draw(&v,&canvas,true,false,32));
         v.keyboard = true;
@@ -152,7 +152,7 @@ static int contrast(void) {
     for (int i = 0; i < IM_SLOT_COUNT; i++) system.palette.slot[i] = 0xff123400u+i;
     style_update(&v.style,&system,FOLLOW_SYSTEM);
     v.game.cells[1].open = 1;
-    im_canvas canvas = {.width=427,.height=541,.scale=1,.pixels=image};
+    im_canvas canvas = {.full_redraw=true,.width=427,.height=541,.scale=1,.pixels=image};
     CHECK(view_draw(&v,&canvas,true,false,32));
     uint32_t outline = system.palette.slot[IM_SLOT_COLOR_BUTTON_TEXT]&0xffffff;
     uint32_t open = system.palette.slot[IM_SLOT_COLOR_WINDOW]&0xffffff;
@@ -169,7 +169,7 @@ static int contrast(void) {
 static int transitions(void) {
     CHECK(game_ready(&v.game,board_level(EASY),EASY,SQUARE,false));
     view_measure(&v);
-    im_canvas canvas = {.width=427,.height=541,.scale=1,.pixels=image};
+    im_canvas canvas = {.full_redraw=true,.width=427,.height=541,.scale=1,.pixels=image};
     Board *b = &v.game.board;
     window.active = true;
     view_paint(&window,&canvas);
@@ -201,7 +201,9 @@ static int transitions(void) {
     im_window failed = window;
     im_host saved_host = v.host;
     v.host.alloc = NULL;
+    canvas.pixels = fresh; /* where there is no picture yet, so that all of it is due */
     view_paint(&failed,&canvas);
+    canvas.pixels = image;
     CHECK(failed.failed && v.failed && !v.cache);
     v.host = saved_host;
     view_paint(&window,&canvas);
@@ -309,7 +311,7 @@ static int transitions(void) {
     CHECK(game_ready(&v.game,board_custom(40,24,5),CUSTOM,SQUARE,false));
     view_measure(&v);
     for (int i = 0; i < 960; i++) CHECK(board_move(b,i,MARK,0,0));
-    CHECK(!compare((im_canvas){.width=v.width,.height=v.height-32,.scale=1},true,false));
+    CHECK(!compare((im_canvas){.full_redraw=true,.width=v.width,.height=v.height-32,.scale=1},true,false));
     CHECK(v.tile_draws == 960 && !v.failed);
     return 0;
 }
@@ -324,7 +326,7 @@ static int games(void) {
         Board *b = &v.game.board;
         CHECK(board_init(b,SQUARE,8,8,v.game.cells,960,mines,64));
         view_measure(&v);
-        im_canvas canvas = {.width=v.width,.height=v.height-32,.scale=1};
+        im_canvas canvas = {.full_redraw=true,.width=v.width,.height=v.height-32,.scale=1};
         int first = random_word()%64;
         while (mines[first]) first = (first+1)%64;
         CHECK(board_move(b,first,OPEN,1,0));

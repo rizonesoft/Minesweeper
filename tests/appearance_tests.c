@@ -77,6 +77,28 @@ static void frame(const char *name, const Style *style, bool active, bool backdr
     row(name,pixels,64*80);
 }
 
+/* The ground goes by steps. Each pixel has to be that of the gradient itself,
+   and a part has to be that part of the whole. */
+static uint32_t ground[401*303], part[401*303];
+static bool ground_is_the_gradient(const Style *style) {
+    static const int sizes[][2] = {{401,303},{303,401},{64,80},{401,1},{1,303}};
+    const uint32_t *c = style->colour;
+    im_gradient_stop stops[] = {{0,c[MS_surfaceTop]}, {IM_ONE*55/100,c[MS_surfaceMiddle]}, {IM_ONE,c[MS_surfaceBottom]}};
+    for (int i = 0; i < 5; i++) for (int far = 0; far < 2; far++) {
+        int w = sizes[i][0], h = sizes[i][1], total = h+far*1700;
+        surface_rows(ground,w,h,style,true,false,far*900,total);
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+            if (ground[y*w+x] != (surface_sample(stops,w,total,x,y+far*900) & (UINT32_MAX>>8))) return false;
+        surface_rows(ground,w,h,style,true,true,far*900,total);
+        int left = w/3, top = h/4, wide = w-left-w/5, high = h-top-h/7;
+        for (int j = 0; j < wide*high; j++) part[j] = 0;
+        surface_part(part,wide,wide,high,style,true,true,left,far*900+top,w,total);
+        for (int y = 0; y < high; y++) for (int x = 0; x < wide; x++)
+            if (part[y*wide+x] != ground[(y+top)*w+x+left]) return false;
+    }
+    return true;
+}
+
 int im_main(void) {
     if (!faces_init(&faces)) return 1;
     int weights[] = {300,400,600,700,900};
@@ -128,6 +150,7 @@ int im_main(void) {
         system.transparency_enabled = true;
         style_update(&style,&system,FOLLOW_SYSTEM);
         frame(i ? "lightmica" : "darkmica",&style,true,true);
+        if (!ground_is_the_gradient(&style)) return 6;
         frame(i ? "lightinactive" : "darkinactive",&style,false,true);
         frame(i ? "lightrestored" : "darkrestored",&style,true,true);
         frame(i ? "lightfallback" : "darkfallback",&style,true,false);

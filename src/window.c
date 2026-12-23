@@ -1,5 +1,6 @@
 #include "motion.h"
 #include "board_view.h"
+#include "damage.h"
 #include "play.h"
 #include <impossible/thread.h>
 #include <impossible/win_host.h>
@@ -28,8 +29,8 @@ im_fixed view_label(View *v, const Element *e, im_surface *s, int title) {
        descent rounded, the space above them rounded down. */
     int up = whole(im_font_scale_units(font,line.ascent,size)), down = whole(-im_font_scale_units(font,line.descent,size));
     int room = whole(scaled(e->height,scale))-up-down;
-    im_fixed baseline = PX(whole(scaled(e->y-PX(title),scale))+(room-(room & 1))/2+up);
-    im_fixed start = scaled(e->x+e->inset,scale), pen = start;
+    im_fixed baseline = PX(whole(scaled(e->y-PX(title),scale))+(room-(room & 1))/2+up-v->top);
+    im_fixed start = scaled(e->x+e->inset,scale)-PX(v->left), pen = start;
     uint16_t prev = 0;
     size_t left = im_length(e->name);
     for (const char *p = e->name; left;) {
@@ -188,13 +189,20 @@ im_rect view_bounds(const Element *e, im_fixed scale, int title) {
                      scaled(e->x+e->width,scale),scaled(e->y+e->height-PX(title),scale)};
 }
 
+/* The pixels that are drawn can begin inside the page, always at a whole one. */
+im_rect view_placed(const View *v, const Element *e, im_fixed scale, int title) {
+    im_rect r = view_bounds(e,scale,title);
+    im_fixed x = PX(v->left), y = PX(v->top);
+    return (im_rect){r.left-x,r.top-y,r.right-x,r.bottom-y};
+}
+
 /* Whole pixels of the device, each edge rounded once. */
 static im_rect snapped(im_rect r) {
     return (im_rect){PX(whole(r.left)),PX(whole(r.top)),PX(whole(r.right)),PX(whole(r.bottom))};
 }
 
-im_rect view_snapped(const Element *e, im_fixed scale, int title) {
-    return snapped(view_bounds(e,scale,title));
+im_rect view_snapped(const View *v, const Element *e, im_fixed scale, int title) {
+    return snapped(view_placed(v,e,scale,title));
 }
 
 bool view_draw_symbol(View *v, im_surface *surface, const Element *e, im_rect r) {
@@ -225,7 +233,11 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
             if (!dialog_draw(v,&s,i,title)) return false;
             continue;
         }
-        im_rect r = v->dialog.owner ? view_snapped(e,scale,title) : view_bounds(e,scale,title);
+        im_rect r = v->dialog.owner ? view_snapped(v,e,scale,title) : view_placed(v,e,scale,title);
+        /* The longest reach is a focus ring's, and lines of text go on below their box. */
+        im_fixed reach = 8*scale;
+        if (!v->dialog.owner && !v->notice && e->name != v->body && (r.left-reach >= PX(s.width) || r.top-reach >= PX(s.height) ||
+            r.right+reach <= 0 || r.bottom+reach <= 0)) continue;
         if (v->pressed == NEW_GAME && (e->control == NEW_GAME || e->icon == IM_ICON_REFRESH)) {
             im_fixed inset = (r.right-r.left)*3/100;
             r = im_inset(r,inset);
@@ -274,7 +286,7 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
                  .argb=v->style.colour[e->state == IM_REST ? MS_ControlStrokeColorDefault : MS_cyan]}
             };
             im_node node = {.res_overrides=resources,.res_override_count=3};
-            im_fixed x = ((int64_t)r.left+IM_ONE/2)/IM_ONE*IM_ONE;
+            im_fixed x = PX(whole(r.left));
             r.right += x-r.left;
             r.left = x;
             im_draw_button_for_node(&s,&node,&s.palette,r,IM_BUTTON_ACCENT,IM_REST);
@@ -284,11 +296,33 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
             im_rect ring = {r.left-gap,r.top-gap,r.right+gap,r.bottom+gap};
             /* Only two DIPs separate the first row from the system title.
                Keep the full stroke on the client side of that boundary. */
-            if (ring.top < 0) ring.top = 0;
+            if (ring.top < -PX(v->top)) ring.top = -PX(v->top);
             im_stroke_argb(&s,ring,radii,2*scale,v->style.colour[PRIMARY]);
         }
     }
     return !v->failed;
+}
+
+uint32_t *view_pixels(const im_surface *s) {
+    return s->layers ? s->layers->frames[0].pixels : s->pixels;
+}
+
+Under view_under(View *v) {
+    Under u = {v->notice,v->dialog.owner,v->pressed,v->hover,v->focus};
+    v->notice = NULL;
+    v->dialog.owner = NULL;
+    v->pressed = v->hover = v->focus = NO_CONTROL;
+    view_layout(v);
+    return u;
+}
+
+void view_over(View *v, const Under *under) {
+    v->notice = under->notice;
+    v->dialog.owner = under->owner;
+    v->pressed = under->pressed;
+    v->hover = under->hover;
+    v->focus = under->focus;
+    view_layout(v);
 }
 
 static bool draw_client(View *v, im_surface s, int title, bool active) {
@@ -296,48 +330,70 @@ static bool draw_client(View *v, im_surface s, int title, bool active) {
         /* The underlying controls are paint-only. Only the dialog participates
            in hit testing, traversal and keyboard activation between frames. */
         if (!v->loading) {
-            const char *notice = v->notice;
-            im_dialog_window *owner = v->dialog.owner;
-            Control pressed = v->pressed, hover = v->hover, focus = v->focus;
-            v->notice = NULL;
-            v->dialog.owner = NULL;
-            v->pressed = v->hover = v->focus = NO_CONTROL;
-            view_layout(v);
+            Under under = view_under(v);
             bool ok = draw_controls(v,s,title+v->scroll,active);
-            v->notice = notice;
-            v->dialog.owner = owner;
-            v->pressed = pressed;
-            v->hover = hover;
-            v->focus = focus;
-            view_layout(v);
+            view_over(v,&under);
             if (!ok) return false;
         }
-        if (v->notice) im_fill_argb(&s,(im_rect){0,scaled(PX(32-title),s.scale),PX(s.width),PX(s.height)},(im_radii){0},
+        if (v->notice) im_fill_argb(&s,(im_rect){-PX(v->left),scaled(PX(32-title),s.scale)-PX(v->top),
+                                    PX(v->page_width-v->left),PX(v->page_height-v->top)},(im_radii){0},
                                     v->style.colour[MS_SmokeFillColorDefault]);
         else return draw_controls(v,s,title,active) && (!v->menu.open || menu_draw(v,s,title));
     }
     return draw_controls(v,s,title+v->scroll,active) && (!v->menu.open || menu_draw(v,s,title));
 }
 
-static bool render(View *v, im_canvas *canvas, bool active, bool backdrop, int title) {
+/* One part of the page, from the ground up. The SDK draws the same scene on a
+   surface that begins there, so each pixel is that of the whole. */
+static bool draw_part(View *v, uint32_t *pixels, int stride, im_dirty_rect part, bool active, bool backdrop, int title) {
+    int w = part.right-part.left, h = part.bottom-part.top, above = (title*v->scale+IM_ONE/2)/IM_ONE;
+    im_surface s = {.pixels=pixels+(size_t)part.top*stride+part.left,.width=w,.height=h,.stride=stride,
+        .scale=v->scale,.palette=v->style.palette};
+    v->left = part.left;
+    v->top = part.top;
+    bool ok;
+    if (!backdrop) {
+        surface_part(s.pixels,stride,w,h,&v->style,active,false,part.left,part.top+above,v->page_width,v->page_height+above);
+        ok = draw_client(v,s,title,active);
+    } else {
+        /* A plain SDK surface is RGB. Compose into the SDK's premultiplied
+           layer for Mica and present that layer directly to the window. */
+        s.stride = w; /* that of the layer, which is as large as the part */
+        im_layer_ctx layers;
+        ok = im_layer_init(&layers,&s,im_host_allocator(&v->host),(size_t)w*h*4);
+        if (ok) {
+            ok = im_layer_push(&layers,(im_rect){0,0,PX(w),PX(h)},255,false,(im_radii){0}) == IM_LAYER_OK;
+            if (ok) {
+                uint32_t *argb = layers.frames[0].pixels;
+                surface_part(argb,w,w,h,&v->style,active,true,part.left,part.top+above,v->page_width,v->page_height+above);
+                ok = draw_client(v,s,title,active);
+                if (ok) for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) s.pixels[y*stride+x] = argb[y*w+x];
+            }
+            im_layer_destroy(&layers);
+        }
+    }
+    v->left = v->top = 0;
+    return ok;
+}
+
+static bool render(View *v, im_canvas *canvas, bool active, bool backdrop, int title, bool over) {
     int w = canvas->width, h = canvas->height;
     if (!canvas->pixels || w < 1 || h < 1 || w > 32767 || h > 32767 || canvas->scale < 1 || canvas->scale > 6) return false;
     im_fixed scale = (im_fixed)(canvas->scale*IM_ONE);
     v->scale = scale;
     v->width = (int)(((int64_t)w*IM_ONE+scale/2)/scale);
+    uint32_t *page = canvas->pixels;
+    int strip = 0;
     if (!title) {
         /* The page has its own canvas so scrolling, a recovery veil or a
            cached board can never overwrite the non-client strip. */
-        int top = (caption_height(v)*scale+IM_ONE/2)/IM_ONE;
-        if (h <= top) return false;
-        surface_rows(canvas->pixels,w,top,&v->style,active,backdrop,0,h);
+        strip = (caption_height(v)*scale+IM_ONE/2)/IM_ONE;
+        if (h <= strip) return false;
         if (!v->caption_live) v->insets = (im_caption_metrics){.right_inset=(138*scale+IM_ONE/2)/IM_ONE,
             .dpi=(unsigned)((96*scale+IM_ONE/2)/IM_ONE)};
-        if (!caption_draw(v,canvas,active,backdrop,top)) return false;
-        im_canvas page = *canvas;
-        page.height -= top;
-        page.pixels += top*w;
-        return render(v,&page,active,backdrop,32);
+        h -= strip;
+        page += (size_t)strip*w;
+        title = 32;
     }
     int client = (int)(((int64_t)h*IM_ONE+scale/2)/scale);
     /* The player has sized it. The size of a maximized window is not theirs. */
@@ -354,36 +410,43 @@ static bool render(View *v, im_canvas *canvas, bool active, bool backdrop, int t
         v->scroll = scroll;
         if (v->menu.open) view_layout(v); /* it hangs below a button that scrolls */
     }
-    im_surface s = {.pixels=canvas->pixels,.width=w,.height=h,.stride=w,.scale=scale,.palette=v->style.palette};
-    if (!backdrop) {
-        surface_draw(canvas->pixels,w,h,&v->style,active,false,(title*scale+IM_ONE/2)/IM_ONE);
-        return draw_client(v,s,title,active);
+    v->partial = damage_find(v,page,w,h,title,active,backdrop) && over;
+    if (v->partial) {
+        for (int i = 0; i < v->part_count; i++)
+            if (!draw_part(v,page,w,v->parts[i],active,backdrop,title)) return false;
+        /* In the pixels of the canvas, for whoever shows them. */
+        for (int i = 0; i < v->part_count; i++) {
+            v->parts[i].top += strip;
+            v->parts[i].bottom += strip;
+        }
+        return true;
     }
+    if (strip) {
+        surface_rows(canvas->pixels,w,strip,&v->style,active,backdrop,0,h+strip);
+        if (!caption_draw(v,canvas,active,backdrop,strip)) return false;
+    }
+    return draw_part(v,page,w,(im_dirty_rect){0,0,w,h},active,backdrop,title);
+}
 
-    /* A plain SDK surface is RGB. Compose into the SDK's premultiplied
-       layer for Mica and present that layer directly to the window. */
-    im_layer_ctx layers;
-    if (!im_layer_init(&layers,&s,im_host_allocator(&v->host),(size_t)w*h*4)) return false;
-    bool ok = im_layer_push(&layers,(im_rect){0,0,PX(w),PX(h)},255,false,(im_radii){0}) == IM_LAYER_OK;
-    if (ok) {
-        uint32_t *argb = layers.frames[0].pixels;
-        surface_draw(argb,w,h,&v->style,active,true,(title*scale+IM_ONE/2)/IM_ONE);
-        ok = draw_client(v,s,title,active);
-        if (ok) for (int i = 0; i < w*h; i++) canvas->pixels[i] = argb[i];
-    }
-    im_layer_destroy(&layers);
-    return ok;
+/* Failure belongs to this frame. The host records a failed live paint
+   independently, and a retry must never reuse an incomplete frame. */
+static bool draw(View *v, im_canvas *canvas, bool active, bool backdrop, int title, bool over) {
+    v->failed = false;
+    v->tile_draws = 0;
+    if (render(v,canvas,active,backdrop,title,over)) return true;
+    square_release(v);
+    damage_forget(v);
+    v->failed = true;
+    return false;
 }
 
 bool view_draw(View *v, im_canvas *canvas, bool active, bool backdrop, int title) {
-    /* Failure belongs to this frame. The host records a failed live paint
-       independently, and a retry must never reuse an incomplete frame. */
-    v->failed = false;
-    v->tile_draws = 0;
-    if (render(v,canvas,active,backdrop,title)) return true;
-    square_release(v);
-    v->failed = true;
-    return false;
+    return draw(v,canvas,active,backdrop,title,false);
+}
+
+bool view_draw_over(View *v, im_canvas *canvas, bool active, bool backdrop, int title) {
+    /* A part that could not be drawn leaves nothing to build on. */
+    return draw(v,canvas,active,backdrop,title,true) || (v->partial && draw(v,canvas,active,backdrop,title,false));
 }
 
 static Control hit(View *v, int x, int y) {
@@ -643,8 +706,31 @@ void view_tick(im_window *window) {
     if (!im_window_invalidate(window,0,0,32767,32767)) v->failed = window->failed = true;
 }
 
+/* A paint within a paint has pixels of its own. It draws a copy to which
+   nothing is kept, so the one around it goes on undisturbed. */
+static bool paint_within(const View *v, im_canvas *canvas, bool active, bool backdrop) {
+    View *copy = im_alloc(sizeof *copy);
+    if (!copy) return false;
+    *copy = *v;
+    copy->cache = NULL;
+    copy->retain = false;
+    copy->left = copy->top = 0;
+    memset(copy->motion.fading,0,sizeof copy->motion.fading);
+    damage_forget(copy);
+    bool ok = view_draw(copy,canvas,active,backdrop,v->caption_live ? 0 : 32);
+    square_release(copy);
+    im_free(copy);
+    return ok;
+}
+
 void view_paint(im_window *window, im_canvas *canvas) {
     View *v = window->user;
+    if (v->painting) {
+        v->nested = true;
+        if (!paint_within(v,canvas,window->active,window->backdrop_active)) v->failed = window->failed = true;
+        return;
+    }
+    v->painting = true;
     v->now = (uint64_t)v->clock_ns()/1000000;
     im_appearance system;
     im_appearance_read_window(window,&system);
@@ -678,13 +764,24 @@ void view_paint(im_window *window, im_canvas *canvas) {
         }
         v->away = away;
     }
-    bool drawn = view_draw(v,canvas,window->active,window->backdrop_active,v->caption_live ? 0 : 32);
+    bool drawn = view_draw_over(v,canvas,window->active,window->backdrop_active,v->caption_live ? 0 : 32);
+    if (drawn && v->partial && !canvas->full_redraw) {
+        /* Windows shows the part that it asked for. What changed beside it has to be asked for. */
+        for (int i = 0; i < v->part_count; i++) {
+            im_dirty_rect p = v->parts[i], d = canvas->dirty;
+            if (p.left >= d.left && p.top >= d.top && p.right <= d.right && p.bottom <= d.bottom) continue;
+            if (!im_window_invalidate(window,p.left,p.top,p.right,p.bottom)) drawn = false;
+        }
+    }
     /* Without room for its pictures the motion has ended in this frame. */
     if (v->motion.length && (!delay || motion < delay)) delay = motion;
     if (!drawn ||
         (delay && !im_window_request_frame(window,delay))) {
         v->failed = window->failed = true;
     }
+    /* The SDK does not show a paint that had another within it. */
+    if (v->nested) damage_forget(v);
+    v->painting = v->nested = false;
 }
 
 bool view_init(View *v, im_window *window, int level, Shape shape, bool practice) {

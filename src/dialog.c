@@ -144,16 +144,16 @@ bool dialog_draw(View *v, im_surface *s, int index, int title) {
     const Element *e = &v->items[index];
     im_fixed scale = s->scale, a = 8*scale, b = 9*scale;
     if (e->fill == MS_dialogtop) {
-        im_rect r = view_snapped(e,scale,title);
+        im_rect r = view_snapped(v,e,scale,title);
         im_fill_argb(s,r,(im_radii){a,a,0,0},colour[MS_dialogtop]);
         Element line = *e;
         line.y += line.height;
         line.height = IM_ONE;
-        im_fill_argb(s,view_snapped(&line,scale,title),(im_radii){0},colour[MS_CardStrokeColorDefault]);
+        im_fill_argb(s,view_snapped(v,&line,scale,title),(im_radii){0},colour[MS_CardStrokeColorDefault]);
         return true;
     }
-    im_fill_argb(s,view_snapped(e,scale,title),(im_radii){0},colour[MS_SmokeFillColorDefault]);
-    im_rect r = view_snapped(e+1,scale,title);
+    im_fill_argb(s,view_snapped(v,e,scale,title),(im_radii){0},colour[MS_SmokeFillColorDefault]);
+    im_rect r = view_snapped(v,e+1,scale,title);
     if (v->style.palette.theme != IM_CONTRAST && !shadow_draw(v,s,r,8,32,32,0x55)) return false;
     im_stroke_argb(s,im_inset(r,-scale),(im_radii){b,b,b,b},scale,colour[MS_SurfaceStrokeColorDefault]);
     return true;

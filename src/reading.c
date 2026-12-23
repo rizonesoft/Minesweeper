@@ -146,7 +146,7 @@ static void words(View *v, im_surface *s, int title) {
     line.y += PX(RULE);
     line.width = v->text_width;
     line.height = IM_ONE;
-    im_fill_argb(s,view_snapped(&line,s->scale,title),(im_radii){0},v->style.colour[MS_DividerStrokeColorDefault]);
+    im_fill_argb(s,view_snapped(v,&line,s->scale,title),(im_radii){0},v->style.colour[MS_DividerStrokeColorDefault]);
 }
 
 /* What does not fit scrolls between the title and the buttons, with a thin
@@ -162,7 +162,7 @@ bool reading_draw(View *v, im_surface *s, int title) {
     im_layer_ctx clips;
     bool own = !s->layers;
     if (own && !im_layer_init(&clips,s,im_host_allocator(&v->host),0)) return false;
-    bool ok = im_layer_push_clip_rounded(s->layers,view_snapped(&part,s->scale,title),(im_radii){0});
+    bool ok = im_layer_push_clip_rounded(s->layers,view_snapped(v,&part,s->scale,title),(im_radii){0});
     if (ok) {
         words(v,s,title);
         im_layer_pop_clip(s->layers);
@@ -180,9 +180,9 @@ bool reading_draw(View *v, im_surface *s, int title) {
         line.y -= IM_ONE;
         line.width += PX(48);
         line.height = IM_ONE;
-        im_fill_argb(s,view_snapped(&line,s->scale,title),(im_radii){0},v->style.colour[MS_CardStrokeColorDefault]);
+        im_fill_argb(s,view_snapped(v,&line,s->scale,title),(im_radii){0},v->style.colour[MS_CardStrokeColorDefault]);
     }
     im_fixed round = s->scale;
-    im_fill_argb(s,view_snapped(&mark,s->scale,title),(im_radii){round,round,round,round},v->style.colour[MS_TextFillColorSecondary]);
+    im_fill_argb(s,view_snapped(v,&mark,s->scale,title),(im_radii){round,round,round,round},v->style.colour[MS_TextFillColorSecondary]);
     return ok && !v->failed;
 }

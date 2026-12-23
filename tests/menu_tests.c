@@ -555,7 +555,7 @@ static int relaunched(void) {
         CHECK(asked == 1 && asked_width == v->width && asked_height == v->height-32 && v->fit == FITTED);
         /* The file learns it, so a size that the player gives it later stays. */
         window.state = NULL;
-        im_canvas c = {.pixels=pixels,.scale=1,.width=v->width,.height=v->height-32};
+        im_canvas c = {.full_redraw=true,.pixels=pixels,.scale=1,.width=v->width,.height=v->height-32};
         window.paint(&window,&c);
         CHECK(!v->failed && v->resize_due);
         ms += 900;
@@ -733,7 +733,7 @@ static int small(void) {
     im_rect box = v->menu_box;
     hover(box.right+PX(20),box.top+PX(20));
     CHECK(hover((box.left+box.right)/2,box.bottom-PX(6)) && !v->menu.offset);
-    im_canvas c = {.pixels=pixels,.scale=1,.width=360,.height=182};
+    im_canvas c = {.full_redraw=true,.pixels=pixels,.scale=1,.width=360,.height=182};
     for (int i = 0; i < 40; i++) {
         next_frame = 0;
         view_paint(&window,&c);

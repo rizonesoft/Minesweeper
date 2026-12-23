@@ -36,4 +36,7 @@ Tile board_tile(const View *v, int index);
 im_rect tile_box(const View *v, int index, im_fixed scale, int title);
 int tile_hit(const View *v, int x, int y);
 bool board_draw(View *v, im_surface *s, int title, bool active);
+/* Whether the kept picture of a square is no longer that of now. False when
+   nothing that is kept fits. */
+bool board_changed(View *v, int index, bool *changed);
 void square_release(View *v);

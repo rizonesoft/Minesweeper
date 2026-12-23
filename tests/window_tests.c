@@ -212,7 +212,7 @@ static int focus(im_window *window) {
     v.focus = LEVEL;
     style_update(&v.style,&(im_appearance){0},FORCE_DARK);
     for (int scale = 1; scale <= 3; scale++) {
-        im_canvas canvas = {.pixels=pixels,.width=427*scale,.height=44*scale,.scale=(float)scale};
+        im_canvas canvas = {.full_redraw=true,.pixels=pixels,.width=427*scale,.height=44*scale,.scale=(float)scale};
         CHECK(view_draw(&v,&canvas,true,false,32));
         for (int y = 0; y < 2*scale; y++)
             CHECK((pixels[y*canvas.width+30*scale] & 0xffffff) == 0xffffff);
@@ -293,7 +293,7 @@ static int caption(void) {
     im_window w;
     CHECK(view_init(&page,&w,EASY,SQUARE,false));
     CHECK(!caption_host(&w) && !page.caption_live);
-    im_canvas c = {.pixels=pixels,.width=427,.height=573,.scale=1};
+    im_canvas c = {.full_redraw=true,.pixels=pixels,.width=427,.height=573,.scale=1};
     for (int light = 0; light < 2; light++) {
         style_update(&page.style,&(im_appearance){0},light ? FORCE_LIGHT : FORCE_DARK);
         CHECK(view_draw(&page,&c,true,false,0));
@@ -492,7 +492,7 @@ int im_main(void) {
     CHECK(im_equal(v.seconds,"042") && im_equal(v.items[v.count-2].name,"Game over"));
     CHECK(game_ready(&v.game,board_level(EASY),EASY,SQUARE,0));
     window.active = true;
-    im_canvas canvas = {.pixels=pixels,.width=641,.height=812,.scale=1.5f};
+    im_canvas canvas = {.full_redraw=true,.pixels=pixels,.width=641,.height=812,.scale=1.5f};
     CHECK(view_event(&window,&(im_event){.kind=IM_DPI_CHANGED,.dpi=144,.scale=1.5f}));
     CHECK(view_event(&window,&(im_event){.kind=IM_THEME_CHANGED}));
     view_paint(&window,&canvas);

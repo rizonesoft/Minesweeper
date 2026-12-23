@@ -81,7 +81,7 @@ static uint32_t behind_title[WIDE];
 static int painted(int system, int choice) {
     windows_look = look(system);
     style_update(&expected,&windows_look,(ThemeChoice)choice);
-    im_canvas c = {.pixels=pixels,.scale=1,.width=v->width,.height=v->height};
+    im_canvas c = {.full_redraw=true,.pixels=pixels,.scale=1,.width=v->width,.height=v->height};
     v->caption_live = true;
     v->caption_height = 32;
     v->insets = (im_caption_metrics){.right_inset=138,.dpi=96};
@@ -171,7 +171,7 @@ static int clock_shown(void) {
     for (int on = 0; on < 2; on++) {
         CHECK(!easy(AT_PLAYING));
         g->settings.timer = (uint8_t)on;
-        im_canvas c = {.pixels=pixels,.scale=1,.width=v->width,.height=v->height-32};
+        im_canvas c = {.full_redraw=true,.pixels=pixels,.scale=1,.width=v->width,.height=v->height-32};
         next_frame = 0;
         view_paint(&window,&c);
         CASE(!v->failed && (on ? next_frame > 0 && next_frame <= 1000 : !next_frame),on,(int)next_frame,0,0);

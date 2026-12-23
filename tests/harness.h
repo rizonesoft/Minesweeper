@@ -31,6 +31,7 @@ static im_window window;
 static uint8_t disk[SAVE_WITH_PLACEMENT];
 static int length, writes;
 static FileStatus write_status = FILE_SAVED;
+static bool write_unread; /* the new file cannot be read back */
 static int64_t ms = 100000;
 static uint32_t pixels[WIDE*TALL];
 static int row_length;
@@ -73,7 +74,8 @@ FileStatus file_load(Game *game) {
 
 FileStatus file_save_recovering(const Game *game, uint64_t now, FileWork *work, bool *archived) {
     writes++;
-    *archived = work->unverified = false;
+    *archived = false;
+    work->unverified = write_unread;
     if (write_status == FILE_SAVED) length = game_encode(game,now,disk,sizeof disk);
     return length ? write_status : FILE_WRITE_ERROR;
 }
@@ -83,7 +85,7 @@ enum { AT_READY, AT_PLAYING, AT_PAUSED, AT_CLEARED, AT_LOST, SITUATIONS };
 
 static inline int draw_size(int width, int height) {
     row_length = (int)(width*scale);
-    im_canvas c = {.pixels=pixels,.scale=scale,.width=row_length,.height=(int)(height*scale)};
+    im_canvas c = {.full_redraw=true,.pixels=pixels,.scale=scale,.width=row_length,.height=(int)(height*scale)};
     CHECK(c.width <= WIDE && c.height <= TALL);
     CHECK(view_draw(v,&c,true,false,32) && !v->failed);
     return 0;
@@ -239,7 +241,7 @@ static Game twin;
 
 /* A paint in this state of the window, and the tick after it. */
 static inline int repaint(im_window_state_kind state, void *handle) {
-    im_canvas c = {.pixels=pixels,.scale=1,.width=v->width,.height=v->height-32};
+    im_canvas c = {.full_redraw=true,.pixels=pixels,.scale=1,.width=v->width,.height=v->height-32};
     placement_state = state;
     window.state = NULL; /* only the paint reads the look of a real window */
     view_paint(&window,&c);

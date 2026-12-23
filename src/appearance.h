@@ -75,6 +75,9 @@ typedef struct {
 
 void style_update(Style *style, const im_appearance *system, ThemeChoice choice);
 void surface_rows(uint32_t *pixels, int w, int h, const Style *style, bool active, bool backdrop, int top, int total);
+/* A part of a surface of width by total pixels that begins at left and top. */
+void surface_part(uint32_t *pixels, int stride, int w, int h, const Style *style, bool active, bool backdrop,
+                  int left, int top, int width, int total);
 void surface_draw(uint32_t *pixels, int width, int height, const Style *style, bool active, bool backdrop, int title);
 void primary_fill(im_surface *surface, im_rect bounds, im_radii radii, const Style *style);
 void primary_hover(im_surface *surface, im_rect bounds, im_radii radii, const Style *style);
