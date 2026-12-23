@@ -9,6 +9,7 @@ set(WINDOW_SOURCES src/window.c src/damage.c src/caption.c src/play.c src/motion
 impossible_add_program(Minesweeper WINDOW TIER 3 SOURCES src/main.c src/sounds.c src/sound_data.c src/session.c src/store_file.c ${WINDOW_SOURCES})
 impossible_add_program(limits-fault WINDOW NOT_SHIPPED TIER 3 SOURCES tests/limits_fault.c src/main.c src/sounds.c src/sound_data.c src/session.c src/store_file.c ${WINDOW_SOURCES})
 set_property(SOURCE src/main.c TARGET_DIRECTORY limits-fault PROPERTY COMPILE_DEFINITIONS "$<$<STREQUAL:$<TARGET_PROPERTY:NAME>,limits-fault>:im_window_run=fault_run;im_args=fault_args>")
+set_property(SOURCE src/store_file.c TARGET_DIRECTORY limits-fault PROPERTY COMPILE_DEFINITIONS "$<$<STREQUAL:$<TARGET_PROPERTY:NAME>,limits-fault>:im_file_lock_write=fault_write;im_file_lock_acquire=fault_acquire>")
 impossible_add_program(window-capture CONSOLE TIER 1 SOURCES src/capture.c ${WINDOW_SOURCES})
 impossible_add_program(capture-fault CONSOLE TIER 1 SOURCES tests/capture_fault.c src/capture.c ${WINDOW_SOURCES})
 target_compile_definitions(capture-fault PRIVATE im_write=capture_write_failed)

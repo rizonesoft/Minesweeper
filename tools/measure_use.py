@@ -7,7 +7,8 @@ game knows: a kept Hard game on hexagons, each thing that a player does again an
 the SDK's own instrument, on a private desktop, with a profile of its own. Exit code 0 when all is within its limit, 1 when
 something is not, and 2 when it could not be measured: a computer that is too busy, a full disk, a program that does not open.
 
-An act counts only when the picture changed as much as that act changes it, so one that no longer reaches the game fails.
+Each time that an act is repeated, both of its halves have to show in the picture or in the saved game. One that did not is a
+fault of the program, unless the game could not be saved: then nothing after it was measured.
 A wake-up is a switch to a thread of the program, as Windows counts them.
 """
 import argparse
@@ -28,8 +29,9 @@ from measure_input import DPI, LEVELS, ROOT, places, saved, sdk_tools, spread
 
 FIRST_MS, PRIVATE_KB = 300, 16600  # D01 T01 §27 and §30: what it took and a tenth
 WORK_MS = 300  # of processor time until then, which other programs hardly change
-KEPT = {"memory_kb": 256, "handles": 4, "drawing objects": 0, "window objects": 0}  # what the SDK holds every program to
-SPANS = 8  # growth counts when so many series in a row bring it, as in the SDK
+KEPT = {"memory_kb": 256, "handles": 4, "drawing objects": 0, "window objects": 0}  # in SERIES times, what the SDK holds every program to
+SERIES = 900
+SPANS = 8  # so many series at most, as in the SDK
 RESTS = ("before the first move", "paused", "after the end", "minimised", "locked")  # nothing at all is drawn or woken
 CLOCK = "in play with the clock"
 TICKS = 15  # pictures in 10 s: one a second, and now and then one more, when the timer of Windows comes a moment early
@@ -37,6 +39,8 @@ TICKING_MS = 50  # of processor time in those 10 s
 # How much of the picture each act changes at its deepest point, at least. Less, and it did not reach the game.
 ACTS = {"hover": .0002, "flag": .0002, "deal": .001, "hint": .01, "menu": .02, "dialog": .3, "pause": .1, "theme": .5}
 PARTS = ("start", *ACTS, "rest")
+NEW, REST = "changes nothing that is seen", "does not go back"  # what is wrong when a half of an act does not show
+PATCH = 48  # pixels: so large is the part of the picture that tells the halves of an act apart
 SECONDS = 10
 
 
@@ -52,9 +56,19 @@ def judged(first, work, wait, busy):
     return wrong + [late], None
 
 
+class Wrong(Exception):
+    """The program did not do what it was told to."""
+
+
+def allowed(count):
+    """What so many times may leave behind: a shorter series has a smaller limit, so that a slow leak shows in it as well."""
+    return {what: limit*count//SERIES for what, limit in KEPT.items()}
+
+
 def grown(spans, limit):
-    """The least growth of these series, as far as it is over what is kept: a heap that fills up once has a quiet series after it."""
-    least = min(spans)
+    """What still grows after these series, as far as it is over the limit. Two quiet ones in a row end it: a heap that fills up
+    once has them. One alone does not, because Windows lets go of a few handles of its own at some time, which hides a slow leak."""
+    least = min(max(pair) for pair in zip(spans, spans[1:]))
     return least if least > limit else 0
 
 
@@ -104,10 +118,13 @@ def switches(process, program):
     return found
 
 
-def kept(state="play", practice=False):
-    """The kept game: Hard on hexagons, with its first square open."""
-    data = bytearray(saved("hard", 1, None if state == "fresh" else spread(1, *LEVELS["hard"][1:])[0])[:-4])
-    data[7], data[13] = practice, 1  # the light theme, whatever Windows has
+def kept(state="play", practice=False, other=False):
+    """The kept game: Hard on hexagons, with its first square open. The other one has one of its mines elsewhere."""
+    mines, alone = spread(1, *LEVELS["hard"][1:])
+    if other:
+        mines = {*sorted(mines)[:-1], alone[-1]}
+    data = bytearray(saved("hard", 1, None if state == "fresh" else mines)[:-4])
+    data[7], data[13], data[14] = practice, 1, 1  # the light theme, whatever Windows has, and question marks
     return bytes(data) + zlib.crc32(data).to_bytes(4, "little")
 
 
@@ -117,6 +134,12 @@ def inside(path, times, only, warm, spans, arguments):
     private_desktop.require_private_job()
     ct.WinDLL("winmm").timeBeginPeriod(1)
     failures, unmeasured = [], []
+    mines, alone = spread(1, *LEVELS["hard"][1:])
+
+    def differ(a, b):
+        """How much of the picture is another."""
+        a, b = (memoryview(one).cast("I")[::7] for one in (a, b))
+        return sum(x != y for x, y in zip(a, b))/len(a)
 
     class Game(program_limits.Program):
         """One start of the real program with a game of its own."""
@@ -142,6 +165,8 @@ def inside(path, times, only, warm, spans, arguments):
                 scale = now/DPI
                 told = SimpleNamespace(width=rect.right/scale, height=rect.bottom/scale)
                 self.at = {i: tuple(round(v*scale) for v in at) for i, at in places(told, "hard", 1).items()}
+                if max(alone) not in self.at:
+                    raise Wrong("the window did not show the kept game: its size is another")
             except BaseException:
                 self.close()
                 raise
@@ -155,9 +180,7 @@ def inside(path, times, only, warm, spans, arguments):
 
         def restored(self, data):
             """This very game is on the window: a flag set on one of its squares is the one square that its file then has changed."""
-            tile = spread(1, *LEVELS["hard"][1:])[1][0]
-            if tile not in self.at:
-                return fail("the window did not show the kept game: its size is another")
+            tile = alone[0]
             self.key(13)  # Resume has the focus
             self.settle(.3)
             self.click(self.at[tile], True)
@@ -165,14 +188,44 @@ def inside(path, times, only, warm, spans, arguments):
             now = self.file()
             same = len(now) >= len(data) and now[4:13] == data[4:13]  # level, shape, size, mines and state
             if not same or [i for i in range(250, len(data) - 4) if now[i] != data[i]] != [250 + tile] or list(self.folder.glob("Minesweeper/*.damaged*")):
-                fail("the window did not show the kept game, so nothing was measured on it")
+                self.missed("the window did not show the kept game, so nothing was measured on it")
+
+        def missed(self, text):
+            """What did not happen is a fault, unless a move shows and is not saved: a full disk, or a file that another holds."""
+            at = self.at[max(alone)]
+            for keys in ((27, 27), (13,)):  # close what is open, then resume: Escape may have hidden the board
+                for code in keys:
+                    self.key(code)
+                self.send(0x200, 0, at[0] | at[1] << 16)
+                before, data = self.look(self.around(at)), self.file()
+                self.click(at, True)
+                if self.look(self.around(at)) != before:
+                    if self.file() == data:
+                        raise program_limits.NotMeasured(f"{text}: the game could not be saved")
+                    break
+            raise Wrong(text)
+
+        def around(self, at):
+            """The part of the picture with this point in its middle."""
+            return tuple(max(0, min(v - PATCH//2, size - PATCH)) for v, size in zip(at, (self.width, self.height)))
+
+        def most(self, a, b):
+            """The part of the picture in which most pixels differ between two whole ones."""
+            count = {}
+            for y in range(0, self.height, 4):
+                for x in range(0, self.width, 4):
+                    if a[(y*self.width + x)*4:(y*self.width + x)*4 + 4] != b[(y*self.width + x)*4:(y*self.width + x)*4 + 4]:
+                        place = x//PATCH, y//PATCH
+                        count[place] = count.get(place, 0) + 1
+            place = max(count, key=count.get) if count else (0, 0)
+            return self.around(tuple(v*PATCH + PATCH//2 for v in place))
 
         def change(self, act):
             """How much of the picture an act changes."""
             before = self.look()
             act()
             self.settle(.3)
-            return sum(a != b for a, b in zip(before, self.look()))/len(before)
+            return differ(before, self.look())
 
         def key(self, code, message=0x100):
             self.send(message, code, 1)
@@ -188,25 +241,26 @@ def inside(path, times, only, warm, spans, arguments):
         def paint(self):
             self.send(0xF)
 
-        def look(self):
-            """The picture of the window as it is shown."""
+        def look(self, corner=None):
+            """The picture of the window as it is shown, or the part of it at this corner."""
+            (left, top), wide, high = corner or (0, 0), PATCH if corner else self.width, PATCH if corner else self.height
             user, gdi, w = self.user, ct.WinDLL("gdi32"), self.w
             for function in (user.GetDC, gdi.CreateCompatibleDC, gdi.CreateDIBSection, gdi.SelectObject):
                 function.restype = w.HANDLE
             self.paint()
             screen = w.HANDLE(user.GetDC(self.window))
             memory, bits = w.HANDLE(gdi.CreateCompatibleDC(None)), ct.c_void_p()
-            sheet = w.HANDLE(gdi.CreateDIBSection(memory, (w.DWORD*10)(40, self.width, self.height, 1 | 32 << 16), 0, ct.byref(bits), None, 0))
+            sheet = w.HANDLE(gdi.CreateDIBSection(memory, (w.DWORD*10)(40, wide, -high, 1 | 32 << 16), 0, ct.byref(bits), None, 0))
             old = w.HANDLE(gdi.SelectObject(memory, sheet))
-            if not gdi.BitBlt(memory, 0, 0, self.width, self.height, screen, 0, 0, 0xCC0020):
+            if not gdi.BitBlt(memory, 0, 0, wide, high, screen, left, top, 0xCC0020):
                 raise ct.WinError()
             gdi.GdiFlush()
-            data = ct.string_at(bits, self.width*self.height*4)
+            data = ct.string_at(bits, wide*high*4)
             gdi.SelectObject(memory, old)
             gdi.DeleteObject(sheet)
             gdi.DeleteDC(memory)
             user.ReleaseDC(self.window, screen)
-            return memoryview(data).cast("I")[::7]
+            return data
 
         def uses_now(self):
             memory, handles, drawing, window = self.sample()
@@ -235,6 +289,16 @@ def inside(path, times, only, warm, spans, arguments):
                 break
         print(f"start with a kept Hard game: first picture {min(firsts):.0f} ms, best of {len(firsts)} (median {statistics.median(firsts):.0f}), "
               f"{min(works):.0f} ms of processor time; private memory {private} KB", flush=True)
+        # Two at once: each has its own game, and what one saves is not in the file of the other.
+        games, both = [], (kept(), kept(other=True))
+        try:
+            for data in both:
+                games.append(Game(data))
+            for game, data in zip(games, both):
+                game.restored(data)
+        finally:
+            for game in games:
+                game.close()
         if private > PRIVATE_KB:
             fail(f"private memory {private} KB, the limit is {PRIVATE_KB}")
         wrong, reason = judged(min(firsts), min(works), statistics.median(waits), program_limits.BUSY)
@@ -245,7 +309,6 @@ def inside(path, times, only, warm, spans, arguments):
 
     def acts():
         RIGHT, DOWN, HOME, END, TAB, ENTER, ESCAPE, F2, F10 = 0x27, 0x28, 0x24, 0x23, 9, 13, 27, 0x71, 0x79
-        mines, alone = spread(1, *LEVELS["hard"][1:])
 
         def more(game, letter=None):
             game.key(F10, 0x104)
@@ -259,52 +322,57 @@ def inside(path, times, only, warm, spans, arguments):
             game.key(ESCAPE)
             game.key(ESCAPE)
 
-        def hover(game, n, deep):
+        # Each act stops where one of its halves has to show: in the picture, NEW or as at REST, and in what byte of the saved game.
+        def hover(game, n):
             """With the middle button down, which means nothing to the game: Windows takes away a pointer that it was only told of."""
-            for message in ((0x207, 0x200) if deep.look else (0x200,)):
-                game.send(message, 16, game.at[alone[n % 200]][0] | game.at[alone[n % 200]][1] << 16)
-            game.paint()
-            deep()
+            at = game.at[alone[n % 200]]
+            game.send(0x207, 16, at[0] | at[1] << 16)
+            game.send(0x200, 16, at[0] | at[1] << 16)
+            yield NEW, None
+            game.send(0x208, 0, at[0] | at[1] << 16)
+            game.send(0x201, 1, at[0] | at[1] << 16)
+            yield NEW, None
+            game.send(0x200, 1, 2 | 2 << 16)  # let go elsewhere, which opens nothing
+            game.send(0x202, 0, 2 | 2 << 16)
+            yield REST, None
 
-        def flag(game, n, deep):
-            for step in range(3):  # flag, question mark, empty
-                game.click(game.at[alone[n % 200]], True)
-                game.paint()
-                if not step:
-                    deep()
+        def flag(game, n):
+            tile = alone[n % 200]
+            for mark in (1, 2, 0):  # flag, question mark, empty
+                game.click(game.at[tile], True)
+                yield NEW, (250 + tile, mark << 2)
 
-        def deal(game, n, deep):
+        def deal(game, n):
             game.key(F2)
-            game.paint()
+            yield None, (12, 0)
             game.click(game.at[alone[n % 200]])
-            game.paint()
-            deep()
+            yield None, (12, 1)
 
-        def hint(game, n, deep):
+        def hint(game, n):
             game.key(ord("H"))
-            game.paint()
-            deep()
+            yield NEW, None
             game.key(ESCAPE)
+            yield REST, None
 
-        def menu(game, n, deep):
+        def menu(game, n):
             more(game)
-            game.paint()
-            deep()
+            yield NEW, None
             closed(game)
+            yield REST, None
 
-        def dialog(game, n, deep):
+        def dialog(game, n):
             more(game, "SH"[n % 2])
-            game.paint()
-            deep()
+            yield NEW, None
             closed(game)
+            yield REST, None
 
-        def pause(game, n, deep):
+        def pause(game, n):
             game.key(ord("P"))
-            game.paint()
-            deep()
+            yield NEW, None
             game.key(ord("P"))
+            yield REST, None
 
-        def theme(game, n, deep):
+        def theme(game, n):
             """Dark and light in turn, chosen in Settings."""
             more(game)
             game.key(END)
@@ -317,51 +385,64 @@ def inside(path, times, only, warm, spans, arguments):
                 game.key(DOWN)
             game.key(ENTER)
             closed(game)
-            game.paint()
-            deep()
+            yield NEW, (13, 2 - n % 2)
+
+        def once(game, act, n, corner):
+            """One time of an act, each half of it seen."""
+            before = shown = game.look(corner)
+            for half, (wanted, byte) in enumerate(act(game, n), 1):
+                now = game.look(corner)
+                if wanted == NEW and now == shown or wanted == REST and now != before:
+                    game.missed(f"{act.__name__}: at time {n + 1} its half {half} {wanted}")
+                if byte and game.file()[byte[0]] != byte[1]:
+                    game.missed(f"{act.__name__}: at time {n + 1} its half {half} is not in the saved game")
+                shown = now
 
         for act in (hover, flag, deal, hint, menu, dialog, pause, theme):
             name, share, began_at = act.__name__, ACTS[act.__name__], time.perf_counter()
             if name not in only:
                 continue
-            game = Game(kept(practice=name == "hint"))
+            game = None
             try:
+                game = Game(kept(practice=name == "hint"))
                 game.key(ENTER)  # Resume has the focus
                 game.settle(.3)
-                seen = []
-
-                def run(count, look=False):
-                    for n in range(count):
-                        rest = game.look() if look else None
-
-                        def deep():
-                            if look:
-                                now = game.look()
-                                seen.append(sum(a != b for a, b in zip(rest, now))/len(now))
-                        deep.look = look
-                        act(game, n, deep)
-                    game.settle(.3)
-                run(2, True)
+                seen, corners = [], []
+                for n in range(2):  # how much it changes, and where that is seen best
+                    before = game.look()
+                    most = (0, before)
+                    for _ in act(game, n):
+                        now = game.look()
+                        most = max(most, (differ(before, now), now), key=lambda one: one[0])
+                    seen.append(most[0])
+                    corners.append(game.most(before, most[1]))
                 if min(seen) < share:
-                    fail(f"{name}: changed {min(seen):.4f} of the picture, and at least {share} was to change: the act did not reach the game")
-                    continue
+                    game.missed(f"{name}: changed {min(seen):.4f} of the picture, and at least {share} was to change: the act did not reach the game")
+
+                def run(count):
+                    for n in range(count):
+                        once(game, act, n, game.around(game.at[alone[n % 200]]) if act in (hover, flag) else corners[n % 2])
+                    game.settle(.3)
                 run(warm - 2)
-                last = game.uses_now()
+                last, limits = game.uses_now(), allowed(times - warm)
                 series = []
                 for _ in range(spans):
                     run(times - warm)
                     now = game.uses_now()
                     series.append({what: now[what] - last[what] for what in KEPT})
                     last = now
-                    if not any(grown([one[what] for one in series], KEPT[what]) for what in KEPT):
+                    if len(series) > 1 and not any(grown([one[what] for one in series], limits[what]) for what in KEPT):
                         break
-                print(f"{name}, {times} times: " + ", ".join(f"{max(0, series[0][what])} {what}" for what in KEPT) + f" more than after {warm}; changes {min(seen):.2%} of the picture; "
-                      f"{time.perf_counter() - began_at:.0f} s, {len(series)} series", flush=True)
+                print(f"{name}, {times} times: " + ", ".join(f"{max(0, series[-1][what])} {what}" for what in KEPT) + f" more with {times - warm} times after {warm}; "
+                      f"changes {min(seen):.2%} of the picture; {time.perf_counter() - began_at:.0f} s, {len(series)} series", flush=True)
                 for what in KEPT:
-                    if growth := grown([one[what] for one in series], KEPT[what]):
-                        fail(f"{name}: {growth} {what} more with every {times - warm} times, the limit is {KEPT[what]}")
+                    if growth := grown([one[what] for one in series], limits[what]):
+                        fail(f"{name}: {growth} {what} more with every {times - warm} times, the limit is {limits[what]}")
+            except Wrong as error:
+                fail(str(error))
             finally:
-                game.close()
+                if game:
+                    game.close()
 
     def reached(game, name):
         """The game was in this state all along, and goes on from it."""
@@ -385,7 +466,6 @@ def inside(path, times, only, warm, spans, arguments):
         return game.file()[12] == 1 and game.change(lambda: game.key(P)) >= ACTS["pause"]
 
     def rest():
-        mines, _ = spread(1, *LEVELS["hard"][1:])
         for name in (*RESTS, CLOCK):
             game = Game(kept("fresh" if name.startswith("before") else "play"))
             try:
@@ -408,14 +488,16 @@ def inside(path, times, only, warm, spans, arguments):
                 woke, spent = sum(after[name] - before.get(name, 0) for name in after), (game.cycles() - cycles)/each
                 shown = game.frames()[0] - shown  # one that ended or hangs rests as well, and does not answer this
                 print(f"{name}, {SECONDS} s without input: {shown} pictures, {woke} wake-ups, {spent:.1f} ms of processor time", flush=True)
-                if not reached(game, name):
-                    fail(f"{name}: the game was not in that state")
                 if name in RESTS and (woke or shown):
                     fail(f"{name}: {woke} wake-ups and {shown} pictures in {SECONDS} s, and there was nothing to do")
                 if name == CLOCK and not SECONDS - 1 <= shown <= TICKS:
                     fail(f"{name}: {shown} pictures in {SECONDS} s, the limit is {TICKS}, and less than {SECONDS - 1} is no clock")
                 if name == CLOCK and spent > TICKING_MS:
                     fail(f"{name}: {spent:.1f} ms of processor time in {SECONDS} s, the limit is {TICKING_MS}")
+                if not reached(game, name):
+                    game.missed(f"{name}: the game was not in that state")
+            except Wrong as error:
+                fail(str(error))
             finally:
                 game.close()
 
@@ -423,17 +505,23 @@ def inside(path, times, only, warm, spans, arguments):
         # Should a game ever miss its own folder, it finds this one and never that of the player.
         os.environ.update(dict.fromkeys(("LOCALAPPDATA", "APPDATA", "USERPROFILE"), player))
         (Path(player) / "Minesweeper").mkdir()
-        (Path(player) / "Minesweeper" / "game.bin").write_bytes(b"untouched")
+        decoy = saved("easy", 0)  # a real game of another size, so that a window which reads it is told by its own
+        (Path(player) / "Minesweeper" / "game.bin").write_bytes(decoy)
+        if arguments:
+            arguments.append(player)  # for the fault that reads it
         try:
             if "start" in only:
-                start()
+                try:
+                    start()
+                except Wrong as error:
+                    fail(str(error))
             acts()
             if "rest" in only:
                 rest()
         except (OSError, program_limits.NotMeasured, subprocess.SubprocessError) as error:
             unmeasured.append(f"{type(error).__name__}: {error}")
         left = [path for path in Path(player).rglob("*") if path.is_file()]
-        if len(left) != 1 or left[0].read_bytes() != b"untouched":
+        if len(left) != 1 or left[0].read_bytes() != decoy:
             fail("a game was read or written outside its own folder")
     for failure in failures:
         print("FAIL:", failure)
@@ -453,8 +541,8 @@ def main():
     parser.add_argument("--inside", type=Path, help=argparse.SUPPRESS)  # the tools of the SDK as Windows names them
     args = parser.parse_args()
     only = args.only.split(",")
-    if not set(only) <= set(PARTS) or args.warm < 2 or args.times < 2*args.warm:
-        parser.error(f"--only takes {', '.join(PARTS)}, and --times is at least twice --warm")
+    if not set(only) <= set(PARTS) or args.warm < 2 or args.times < 2*args.warm or args.spans < 2:
+        parser.error(f"--only takes {', '.join(PARTS)}, --times is at least twice --warm, and --spans at least 2")
     tools = args.inside or sdk_tools(args.program)
     sys.path.insert(0, str(tools))
     sys.dont_write_bytecode = True
