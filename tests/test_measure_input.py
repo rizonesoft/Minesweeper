@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from measure_input import NO_SCALE, arrives, percentile, sdk_tools, why_not
+from measure_input import NO_SCALE, arrives, missing, percentile, sdk_tools, why_not
 
 
 def tile(ground, ink):
@@ -45,6 +45,14 @@ class Arrives(unittest.TestCase):
 
     def test_never(self):
         self.assertFalse(arrives(self.looks[1], self.looks, self.looks[1]))
+
+
+class Missing(unittest.TestCase):
+    def test_only_the_load_that_is_missing(self):
+        for used, loads in ((0, 4), (.02, 4), (2/24, 2), (3.5/24, 1), (4/24, 0), (1, 0)):
+            self.assertEqual(missing(4, used, 24), loads, used)
+        self.assertEqual(missing(0, 0, 24), 0)
+        self.assertEqual(missing(4, .5, 4), 2)
 
 
 class Percentile(unittest.TestCase):
