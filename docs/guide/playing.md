@@ -1,5 +1,7 @@
 # Playing
 
+The rules, the levels, and the practice mode that explains each step.
+
 ## The rules
 
 Open every square that has no mine. A number tells you how many mines touch that square. A square touches eight others, a hexagon six.

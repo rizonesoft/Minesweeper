@@ -13,7 +13,7 @@
 [![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/rizonesoft/ImpossibleSDK/blob/main/abi/tiers.json)
 [![For Impossible OS](https://img.shields.io/badge/for-Impossible%20OS-1B6FE0)](https://impossibleos.co/)
 
-[Impossible OS](https://impossibleos.co/) · [Impossible SDK](https://sdk.impossibleos.co/) · [Impossible Brand](https://brand.impossibleos.co/) · [Impossible Fonts](https://fonts.impossibleos.co/) · [Impossible Iodine](https://iodine.impossibleos.co/)
+[Website](https://minesweeper.impossibleos.co/) · [Impossible OS](https://impossibleos.co/) · [Impossible SDK](https://sdk.impossibleos.co/) · [Impossible Brand](https://brand.impossibleos.co/) · [Impossible Fonts](https://fonts.impossibleos.co/) · [Impossible Iodine](https://iodine.impossibleos.co/)
 
 </div>
 
@@ -112,7 +112,7 @@ The [plan](todo/01-minesweeper/TODO-01-minesweeper.md) names what comes next and
 
 ## Where is the guide?
 
-[The guide](docs/guide/README.md) has a page each for [playing](docs/guide/playing.md), [keys, mouse and touch](docs/guide/keys.md), [settings and statistics](docs/guide/settings.md), [where your game is kept](docs/guide/files.md) and [accessibility](docs/guide/accessibility.md).
+[The guide](docs/guide/start.md) has a page each for [playing](docs/guide/playing.md), [keys, mouse and touch](docs/guide/keys.md), [settings and statistics](docs/guide/settings.md), [where your game is kept](docs/guide/files.md) and [accessibility](docs/guide/accessibility.md).
 
 ## How is it built and tested?
 
