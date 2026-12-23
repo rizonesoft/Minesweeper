@@ -964,6 +964,16 @@ SDK ced4706 adopted in 5a1b11e. Use im_window_get_placement, im_window_set_place
 
 Short, quiet and our own. Off until they are wanted.
 
+**Corrected 2026-12-23 before the plan review:** the SDK plays through `im_sound_out_open`, `im_sound_out_play` and `im_sound_out_close` (`docs/guide/sound.md` there). Opening waits for the device and closing for a running fill function, so neither may stand in the way of the window.
+
+**Who plays what:** a move that changes the board makes at most one sound, chosen from the state after it: win, loss, otherwise open when a square was opened and flag when a mark was set, changed or taken away. A hint that is followed sounds like the move that it makes. Undo, a new game, a pause, a question, a refused move and a game read from its file make none. One function, `moved` in `src/play.c`, is called with the state before and after by `act` and by `hint_act` in `src/practice_view.c`, and calls `View.sound`, a function pointer like `View.clock_ns`. It is NULL in the capture and in every test that does not listen, and it is called only when `settings.sounds` is on.
+
+**Who opens the device:** a thread of `src/sounds.c`, started with the first sound and not before, so a player without sounds has no thread and no device. It holds one request: a newer one takes the place of one that has not begun, and cuts one that plays. It opens the player, plays, and closes it after 10 seconds without a request. When opening fails the request is dropped, and the next one tries again. The window only sets the request and wakes the thread. When the window has closed, `sounds_end` tells the thread to stop and waits for it, so a sound that plays at the close is cut and nothing outlives the program.
+
+**The sounds:** 24,000 samples a second, one channel, 16 bits, as arrays in `src/sound_data.c`, computed with whole numbers alone by `tools/make_sounds.py`, so that every Python gives the same bytes. Open: a short soft tap, 60 ms. Flag: two taps, 90 ms. Win: three rising notes, 400 ms. Loss: one low falling note, 350 ms. None is louder than -12 dB of full scale at its peak (8,231) and each begins and ends at zero, so that nothing clicks. How they sound to a person is the operator's to say in §28; another sound is a changed number in the script.
+
+**Size and tier:** the program goes from tier 1 to tier 3 of the SDK, the first that has sound. It still has no function for a network. `docs/guide/files.md` and its check in `tests/test_guide.py` name the tier and change with it.
+
 **Phase:** 2
 **Needs:** display-session, sound
 **Surface:** yes
@@ -971,22 +981,25 @@ Short, quiet and our own. Off until they are wanted.
 **Job:** hear a move without being disturbed.
 **Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
 **Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
-**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+**Threat model:** Windows 11 on x64 through the pinned SDK; Python 3.14 for the script; two threads of one program, the window's and that of the sounds, and as many copies of the program as a player starts, each with its own; no sound device, one that is taken out while it plays, one that another program holds, one that opens slowly or never, and an allocation or a thread that Windows refuses; moves faster than a sound is long; a close, a loss of power or a setting turned off while a sound plays; the only input is the player's own moves, and no file is read or written.
 
 **Build order:**
 
-1. Write `src/sounds.c`. Done when: each event has its sound.
-2. Open 200 squares at once. Done when: one sound is heard.
+1. Write `tools/make_sounds.py` and `src/sound_data.c`. Done when: the script proves its own output.
+2. Write `src/sounds.c` against a player that a test can replace. Done when: each state of the thread is tested.
+3. Call it from the moves. Done when: each move has its one sound.
 
 - [ ] Build with an SDK that has sound playback, by moving `sdk.json` to a green commit in a commit of its own when the pinned one lacks it. Done when: `python3 tools/sdk_ready.py --pinned sound` exits 0 and the build passes. Cheaper substitute: an unpinned copy.
-- [ ] Make the sounds for open, flag, win and loss from `tools/make_sounds.py`. Done when: two runs give the same bytes and none is over 400 ms or louder than -12 dB. Cheaper substitute: recordings.
-- [ ] Play them through the SDK without holding up the window. Done when: the frame after a move is on time with a missing sound device. Cheaper substitute: waiting for the sound.
-- [ ] Follow the setting, off for a new player. Done when: nothing is played until it is on, and the next move after that is heard. Cheaper substitute: on at first.
-- [ ] Play one sound for one move. Done when: opening 200 squares plays one. Cheaper substitute: 200.
-- [ ] Say in `docs/guide/settings.md` which sounds there are, in place of "not there yet". Done when: `python3 -m unittest tests.test_guide` passes with that text. Cheaper substitute: the old sentence.
+- [ ] Make the sounds in `src/sound_data.c` with `tools/make_sounds.py` as "The sounds" says. Done when: `tools/make_sounds.py --check` exits 0, two runs with the Python of Windows and of WSL give the same bytes, and `tests/test_sounds.py` fails for a sound that is longer than 400 ms, one whose peak is over 8,231, one that does not begin and end at zero, one that is silent and one that was changed by hand. Cheaper substitute: recordings.
+- [ ] Play them in `src/sounds.c` as "Who opens the device" says. Done when: `tests/sounds_tests.c`, with a player and a clock of its own, proves that nothing is started without a request, that two requests before the thread wakes play the last alone, that a request during a sound cuts it, that the device is closed after 10 seconds and opened again by the next request, that a device that fails to open, is lost or refuses its thread or memory drops the sound and nothing else and that the next is tried, and that `sounds_end` returns in each of these states with the player closed and the thread gone. Cheaper substitute: the SDK's call within the move.
+- [ ] Never hold up the window. Done when: with a player whose open takes 2 seconds, `sounds_play` returns in under 1 ms in each of 100 calls and `sounds_end` within the open that is running, and `tools/measure_input.py` holds its limits with sounds on. Cheaper substitute: waiting for the sound.
+- [ ] Give each move its sound through `moved` as "Who plays what" says. Done when: `tests/play_tests.c` and `tests/hint_tests.c` read the sounds of an opening of one square and of more than 200, a flag, a question mark and its removal, opening around a number, a win, a loss, a followed hint, and none for Undo, New game, Pause, a refused move and a game that was read, each from the calls of `View.sound`. Cheaper substitute: a sound for each square.
+- [ ] Follow the setting, off for a new player. Done when: `tests/settings_tests.c` reads no call until Sounds is on, one for the next move after that, and none after it is off again; a sound that plays when it is turned off ends. Cheaper substitute: on at first.
+- [ ] Hear it from the real program. Done when: `tests/test_sounds.py` finds with the SDK's look at Windows' mixer, or with a recording of what the device plays, that `Minesweeper.exe` with Sounds on sounds after a move and is silent with Sounds off, on a computer with a device; without one it is skipped with that reason and named so in `NOT_THERE` of `tools/ci_tests.py`. Cheaper substitute: the fake player.
+- [ ] Say in `docs/guide/settings.md` which sounds there are, in place of "not there yet", and correct what `docs/guide/files.md` says of the tier. Done when: `python3 -m unittest tests.test_guide` passes with that text. Cheaper substitute: the old sentence.
 - [ ] Commit: `window: sounds`
 
-**Test checkpoint:** `python3 ../SDK/tools/prove.py .` exits 0 after the commit and the new tests fail when their production change is reverted.
+**Test checkpoint:** `python3 tools/make_sounds.py --check`, `python3 -m unittest tests.test_sounds tests.test_guide` and the programs `sounds-tests`, `play-tests`, `hint-tests` and `settings-tests` exit 0; each new check fails when the line that it holds is taken out; the build of the commit is green at GitHub (§33).
 
 ## 23. Motion
 
