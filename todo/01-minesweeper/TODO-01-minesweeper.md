@@ -1317,6 +1317,8 @@ The README of today says that the board is still in development, which has not b
 
 ## 32. User guide
 
+> **Started:** 2026-12-23T06:13:08Z
+
 The program explains its rules in its own Help. What a person looks for outside it is nowhere: every key, every setting, where the files are and how to get rid of them.
 
 **Corrected 2026-12-23 before the plan review:** four facts of the first draft did not hold.
