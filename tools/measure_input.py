@@ -88,6 +88,24 @@ def saved(board, shape, mines=None, sounds=0):
     return body + zlib.crc32(body).to_bytes(4, "little")
 
 
+def places(window, board, shape):
+    """The centre of each square that is on the screen, in client pixels."""
+    _, width, height, _ = LEVELS[board]
+    found = {}
+    for i in range(width*height):
+        x, y = i % width, i//width
+        if shape:
+            left = (window.width*96/DPI - (width*38 + 35))/2 + 8
+            centre = left + 38*x + 19*(y % 2) + 18, 134 + 8 + 33.176*y + 20.8
+        else:
+            left = (window.width*96/DPI - (39*width + 9))/2 + 6
+            centre = left + 39*x + 18, 134 + 6 + 39*y + 18
+        at = tuple(round(c*DPI/96) for c in centre)
+        if 40 < at[0] < window.width - 40 and at[1] < window.height - 40:
+            found[i] = at
+    return found
+
+
 def arrives(frame, looks, final):
     """Whether a picture is on the way from one of these looks to the final one."""
     def apart(a, b):
@@ -286,23 +304,6 @@ def inside(program, boards, busy, limit, sounds):
                 app.kill()
                 app.wait(10)
             shutil.rmtree(folder, ignore_errors=True)
-
-    def places(window, board, shape):
-        """The centre of each square that is on the screen, in client pixels."""
-        _, width, height, _ = LEVELS[board]
-        found = {}
-        for i in range(width*height):
-            x, y = i % width, i//width
-            if shape:
-                left = (window.width*96/DPI - (width*38 + 35))/2 + 8
-                centre = left + 38*x + 19*(y % 2) + 18, 134 + 8 + 33.176*y + 20.8
-            else:
-                left = (window.width*96/DPI - (39*width + 9))/2 + 6
-                centre = left + 39*x + 18, 134 + 6 + 39*y + 18
-            at = tuple(round(c*DPI/96) for c in centre)
-            if 40 < at[0] < window.width - 40 and at[1] < window.height - 40:
-                found[i] = at
-        return found
 
     def one(board, shape, every):
         name = f"{board}, {'hexagons' if shape else 'squares'}"
