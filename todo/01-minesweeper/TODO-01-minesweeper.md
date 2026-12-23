@@ -1411,7 +1411,7 @@ The program explains its rules in its own Help. What a person looks for outside 
 ## 33. Build and tests on GitHub
 
 > **Started:** 2026-12-23T06:33Z
-> **Duration:** 2 h 10 min
+> **Duration:** 2 h 40 min
 
 **Corrected 2026-12-23:** re-planned with `todo-graph.py replan`; the build first began at 2026-12-23T06:33:29Z; its review chain is kept as `docs/reviews/01-minesweeper/D01-T01-s33-chain1.md`.
 
