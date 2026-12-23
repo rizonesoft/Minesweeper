@@ -62,11 +62,17 @@ class Use(unittest.TestCase):
         return done.returncode, done.stdout + done.stderr
 
     def few(self, only, fault):
-        """A program with a fault, a few times. A computer too busy to measure on says so, and then it is measured again."""
+        """A program with a fault, a few times."""
+        return self.measured(only, fault, "--warm", "10", "--spans", "3", times="30")
+
+    def measured(self, *given, **named):
+        """A save waits for a disk that other programs keep busy, 5 s and more on 2026-12-23. Nothing is measured then, and it is
+        measured again, up to three times and never in silence: a program that hangs does so again."""
         for _ in range(3):
-            code, said = self.use(only, fault, "--warm", "10", "--spans", "3", times="30")
+            code, said = self.use(*given, **named)
             if "NOT MEASURED: " not in said:
                 break
+            print(said[said.index("NOT MEASURED: "):].splitlines()[0], file=sys.stderr)
         return code, said
 
     def answers(self, fault=None):
@@ -94,7 +100,7 @@ class Use(unittest.TestCase):
         self.assertEqual(sorted(re.findall(r"\w+", " ".join(named))), sorted(ACTS))
 
     def done(self, *acts):
-        code, said = self.use(",".join(acts))
+        code, said = self.measured(",".join(acts))
         self.assertEqual(code, 0, said[-3000:])
         for act in acts:
             self.assertIn(f"{act}, 200 times: ", said)
