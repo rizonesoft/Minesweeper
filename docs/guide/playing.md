@@ -32,6 +32,12 @@ The clock starts when you open your first square, counts to 999 and stops when t
 
 Close the program whenever you like: the game waits as you left it.
 
+## When a game ends
+
+The game is cleared when every square without a mine is open. You need not flag the mines.
+
+When you open a mine the game is over. The mine that you hit is marked, the others that you had not flagged are shown, and each wrong flag turns into a cross. The round button above the board, or New game below it, begins the next game.
+
 ## Practice and hints
 
 Turn on Practice mode in the More menu. Two buttons join the first row: Undo takes moves back, also the one that hit a mine, and Hint shows a square that can be decided now. Why? tells you the reason, and the next button makes the move for you.

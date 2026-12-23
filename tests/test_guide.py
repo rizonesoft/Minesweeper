@@ -175,7 +175,7 @@ POINTER = [
 NOTICES = [
     ("Game not saved", "The last move could not be written. The reason stands below.",
      "**Retry** tries again. **Close** asks once more and then ends the program. **Play on** goes on with the game."),
-    ("Save unconfirmed", "The move was written, but Windows did not confirm it.",
+    ("Save unconfirmed", "The move was written, but what the program then read back was not the same.",
      "**Retry** tries again. **Close** asks once more and then ends the program. **Play on** goes on with the game."),
     ("Close without retrying?", "You chose Close while moves are not saved.",
      "**Go back** returns to the notice before. **Close anyway** ends the program without the moves since the last save."),
