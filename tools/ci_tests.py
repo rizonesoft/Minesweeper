@@ -43,6 +43,7 @@ PARTS = {
     "design": ["test_window.Window.test_square_frames", "test_window.Window.test_header",
                "test_window.Window.test_native_regions"],
     "tools": ["test_check_native", "test_check_design", "test_guide", "test_ci", "test_store"],
+    "use": ["test_use"],
     "rest": [],
 }
 # What runs on Linux as well, and what runs there instead.

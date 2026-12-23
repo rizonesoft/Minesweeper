@@ -4,7 +4,8 @@
 
 Impossible SDK measures every program as it opens (tools/program_limits.py, with each build). This measures what only the
 game knows: a kept Hard game on hexagons, each thing that a player does again and again, and rest in each state. It uses
-the SDK's own instrument, on a private desktop, with a profile of its own. Exit code 0 when all is within its limit.
+the SDK's own instrument, on a private desktop, with a profile of its own. Exit code 0 when all is within its limit, 1 when
+something is not, and 2 when it could not be measured: a computer that is too busy, a full disk, a program that does not open.
 
 An act counts only when the picture changed as much as that act changes it, so one that no longer reaches the game fails.
 A wake-up is a switch to a thread of the program, as Windows counts them.
@@ -37,6 +38,24 @@ TICKING_MS = 50  # of processor time in those 10 s
 ACTS = {"hover": .0002, "flag": .0002, "deal": .001, "hint": .01, "menu": .02, "dialog": .3, "pause": .1, "theme": .5}
 PARTS = ("start", *ACTS, "rest")
 SECONDS = 10
+
+
+def judged(first, work, wait, busy):
+    """What is wrong with a start, and why its time cannot be judged: over the limit while a ready thread waits this long for a processor.
+    The processor time is judged whatever else the computer does."""
+    wrong = [f"first picture: {work:.0f} ms of processor time, the limit is {WORK_MS}"] if work > WORK_MS else []
+    late = f"first picture {first:.0f} ms, the limit is {FIRST_MS}"
+    if first <= FIRST_MS:
+        return wrong, None
+    if wait > busy:
+        return wrong, f"{late}, and a thread that is ready waits {wait:.0f} ms for a processor, more than {busy}"
+    return wrong + [late], None
+
+
+def grown(spans, limit):
+    """The least growth of these series, as far as it is over what is kept: a heap that fills up once has a quiet series after it."""
+    least = min(spans)
+    return least if least > limit else 0
 
 
 def switches(process, program):
@@ -131,6 +150,30 @@ def inside(path, times, only, warm, spans, arguments):
             super().close()
             shutil.rmtree(self.folder, ignore_errors=True)
 
+        def file(self):
+            return (self.folder / "Minesweeper" / "game.bin").read_bytes()
+
+        def restored(self, data):
+            """This very game is on the window: a flag set on one of its squares is the one square that its file then has changed."""
+            tile = spread(1, *LEVELS["hard"][1:])[1][0]
+            if tile not in self.at:
+                return fail("the window did not show the kept game: its size is another")
+            self.key(13)  # Resume has the focus
+            self.settle(.3)
+            self.click(self.at[tile], True)
+            self.settle(.3)
+            now = self.file()
+            same = len(now) >= len(data) and now[4:13] == data[4:13]  # level, shape, size, mines and state
+            if not same or [i for i in range(250, len(data) - 4) if now[i] != data[i]] != [250 + tile] or list(self.folder.glob("Minesweeper/*.damaged*")):
+                fail("the window did not show the kept game, so nothing was measured on it")
+
+        def change(self, act):
+            """How much of the picture an act changes."""
+            before = self.look()
+            act()
+            self.settle(.3)
+            return sum(a != b for a, b in zip(before, self.look()))/len(before)
+
         def key(self, code, message=0x100):
             self.send(message, code, 1)
             self.send(message + 1, code, 0xC0000001 - (1 << 32))
@@ -175,8 +218,9 @@ def inside(path, times, only, warm, spans, arguments):
 
     def start():
         firsts, works, waits = [], [], []
+        data = kept()
         for _ in range(12):
-            game = Game(kept())
+            game = Game(data)
             try:
                 firsts.append(game.first)
                 works.append(game.worked)
@@ -184,22 +228,20 @@ def inside(path, times, only, warm, spans, arguments):
                 for _ in range(100):
                     game.rest()
                 waits += game.waits
+                game.restored(data)
             finally:
                 game.close()
             if min(firsts) <= FIRST_MS and len(firsts) >= 3:
                 break
         print(f"start with a kept Hard game: first picture {min(firsts):.0f} ms, best of {len(firsts)} (median {statistics.median(firsts):.0f}), "
               f"{min(works):.0f} ms of processor time; private memory {private} KB", flush=True)
-        if min(works) > WORK_MS:
-            fail(f"first picture: {min(works):.0f} ms of processor time, the limit is {WORK_MS}")
         if private > PRIVATE_KB:
             fail(f"private memory {private} KB, the limit is {PRIVATE_KB}")
-        if min(firsts) > FIRST_MS:
-            try:
-                program_limits.too_busy(waits)
-                fail(f"first picture {min(firsts):.0f} ms, the limit is {FIRST_MS}")
-            except program_limits.NotMeasured as error:
-                unmeasured.append(f"first picture {min(firsts):.0f} ms, the limit is {FIRST_MS}, and {error}")
+        wrong, reason = judged(min(firsts), min(works), statistics.median(waits), program_limits.BUSY)
+        for text in wrong:
+            fail(text)
+        if reason:
+            unmeasured.append(reason)
 
     def acts():
         RIGHT, DOWN, HOME, END, TAB, ENTER, ESCAPE, F2, F10 = 0x27, 0x28, 0x24, 0x23, 9, 13, 27, 0x71, 0x79
@@ -304,24 +346,43 @@ def inside(path, times, only, warm, spans, arguments):
                     fail(f"{name}: changed {min(seen):.4f} of the picture, and at least {share} was to change: the act did not reach the game")
                     continue
                 run(warm - 2)
-                first = game.uses_now()
-                began, least = None, None
+                last = game.uses_now()
+                series = []
                 for _ in range(spans):
                     run(times - warm)
-                    last = game.uses_now()
-                    more_now = {what: max(0, last[what] - first[what]) for what in KEPT}
-                    began = began or more_now
-                    least = {what: min(least[what], more_now[what]) for what in KEPT} if least else more_now
-                    if all(least[what] <= KEPT[what] for what in KEPT):
+                    now = game.uses_now()
+                    series.append({what: now[what] - last[what] for what in KEPT})
+                    last = now
+                    if not any(grown([one[what] for one in series], KEPT[what]) for what in KEPT):
                         break
-                    first = last
-                print(f"{name}, {times} times: " + ", ".join(f"{began[what]} {what}" for what in KEPT) + f" more than after {warm}; changes {min(seen):.2%} of the picture; "
-                      f"{time.perf_counter() - began_at:.0f} s", flush=True)
+                print(f"{name}, {times} times: " + ", ".join(f"{max(0, series[0][what])} {what}" for what in KEPT) + f" more than after {warm}; changes {min(seen):.2%} of the picture; "
+                      f"{time.perf_counter() - began_at:.0f} s, {len(series)} series", flush=True)
                 for what in KEPT:
-                    if least[what] > KEPT[what]:
-                        fail(f"{name}: {least[what]} {what} more with every {times - warm} times, the limit is {KEPT[what]}")
+                    if growth := grown([one[what] for one in series], KEPT[what]):
+                        fail(f"{name}: {growth} {what} more with every {times - warm} times, the limit is {KEPT[what]}")
             finally:
                 game.close()
+
+    def reached(game, name):
+        """The game was in this state all along, and goes on from it."""
+        P, F2 = ord("P"), 0x71
+        if name.startswith("before"):
+            return game.file()[12] == 0 and game.change(lambda: game.click(game.at[0])) >= .0002 and game.file()[12] == 1
+        if name == "paused":
+            return game.change(lambda: game.key(13)) >= ACTS["pause"]
+        if name == "after the end":
+            return game.file()[12] == 3 and game.change(lambda: game.key(F2)) >= .001 and game.file()[12] == 0
+        if name == "minimised":
+            iconic = game.user.IsIconic(game.window)
+            game.send(0x112, 0xF120)
+            game.settle(.5)
+            return iconic and not game.user.IsIconic(game.window) and game.change(lambda: game.key(P)) >= ACTS["pause"]
+        if name == "locked":
+            deaf = game.change(lambda: game.key(P)) == 0
+            game.send(0x2B1, 8)
+            game.settle(.3)
+            return deaf and game.change(lambda: game.key(P)) >= ACTS["pause"]
+        return game.file()[12] == 1 and game.change(lambda: game.key(P)) >= ACTS["pause"]
 
     def rest():
         mines, _ = spread(1, *LEVELS["hard"][1:])
@@ -347,6 +408,8 @@ def inside(path, times, only, warm, spans, arguments):
                 woke, spent = sum(after[name] - before.get(name, 0) for name in after), (game.cycles() - cycles)/each
                 shown = game.frames()[0] - shown  # one that ended or hangs rests as well, and does not answer this
                 print(f"{name}, {SECONDS} s without input: {shown} pictures, {woke} wake-ups, {spent:.1f} ms of processor time", flush=True)
+                if not reached(game, name):
+                    fail(f"{name}: the game was not in that state")
                 if name in RESTS and (woke or shown):
                     fail(f"{name}: {woke} wake-ups and {shown} pictures in {SECONDS} s, and there was nothing to do")
                 if name == CLOCK and not SECONDS - 1 <= shown <= TICKS:
@@ -356,11 +419,22 @@ def inside(path, times, only, warm, spans, arguments):
             finally:
                 game.close()
 
-    if "start" in only:
-        start()
-    acts()
-    if "rest" in only:
-        rest()
+    with tempfile.TemporaryDirectory(prefix="minesweeper-player-") as player:
+        # Should a game ever miss its own folder, it finds this one and never that of the player.
+        os.environ.update(dict.fromkeys(("LOCALAPPDATA", "APPDATA", "USERPROFILE"), player))
+        (Path(player) / "Minesweeper").mkdir()
+        (Path(player) / "Minesweeper" / "game.bin").write_bytes(b"untouched")
+        try:
+            if "start" in only:
+                start()
+            acts()
+            if "rest" in only:
+                rest()
+        except (OSError, program_limits.NotMeasured, subprocess.SubprocessError) as error:
+            unmeasured.append(f"{type(error).__name__}: {error}")
+        left = [path for path in Path(player).rglob("*") if path.is_file()]
+        if len(left) != 1 or left[0].read_bytes() != b"untouched":
+            fail("a game was read or written outside its own folder")
     for failure in failures:
         print("FAIL:", failure)
     for text in unmeasured:

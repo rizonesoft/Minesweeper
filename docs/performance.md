@@ -42,3 +42,30 @@ The parts of one paint on Hard at 150 percent, drawn into memory, as the mean of
 | Whole window, squares, Mica | 0.01 | 1.8 | 130.1 | 0.9 | 134.7 |
 
 Nearly all of it is the shapes and the text that the SDK draws, and their number is what the program decides. A flag and an opening also save the game before they show, which takes 10 ms in the median, so that a program that is ended at once loses no move.
+
+## What the program takes
+
+```text
+python3 tools/measure_use.py
+```
+
+This plays a kept Hard game on hexagons, the heaviest view of the three levels, in a profile of its own. Each limit has one tool that holds it:
+
+| Limit | At most | Measured 2026-12-23 | Held by |
+| --- | --- | --- | --- |
+| Hover, press or key to picture, as the window opens | 50 ms, median | 1.1, 1.3, 10.8 | `program_limits.py` of the SDK |
+| Each input on each board, at 150 percent | 50 ms, 95 of 100 | the first table | `measure_input.py` |
+| Start to first picture | 300 ms | 191 | `measure_use.py` |
+| Processor time until then | 300 ms | 168 | `measure_use.py` |
+| 10 s before the first move, paused, after the end, minimised or locked | no picture, no wake-up | none | `measure_use.py` |
+| 10 s of play with the clock | 15 pictures, 50 ms of processor time | 10 to 12, 21 | `measure_use.py` |
+| 900 more times of one act | 256 KB, 4 handles, no other object | the next table | `measure_use.py` |
+| Private memory as the window opens | 13332 KB | 12120 | `program_limits.py` |
+| Private memory with that game | 16600 KB | 15064 | `measure_use.py` |
+| Size of `Minesweeper.exe` | 2301 KB | 2150 | `program_limits.py` |
+
+The limits of the SDK's tool are in `app.json`, and every build holds them. The others are in `tools/measure_use.py`, and `tests/test_use.py` holds them with 200 times of each act.
+
+A start is timed from a folder of Windows. From the disk of WSL it takes three to seven times as long, because Windows loads the program over a network path there. A time over its limit is not judged on a computer that is too busy: the answer is then "NOT MEASURED" with exit code 2. Processor time, pictures, wake-ups and memory are judged always.
+
+A wake-up is a switch to a thread that runs the program's own code. Windows puts threads of its own into each program with a window, and one of them looks around some five times a second whatever the program does. It is not counted.
