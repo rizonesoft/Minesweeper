@@ -280,7 +280,43 @@ static bool at_px(int device, bool down, int x, int y) {
 }
 
 static int rung, hushed;
-static void ring(Sound sound) { rung++; hushed += sound == NO_SOUND; }
+static Sound last_rung;
+static void ring(Sound sound) { rung++; hushed += sound == NO_SOUND; last_rung = sound; }
+
+/* The next square without a mine, opened. The mines come first. */
+static bool opens_one(void) {
+    for (int i = g->board.left; i < g->board.count; i++) if (!g->cells[i].open) {
+        im_rect r = tile_box(v,i,IM_ONE,0);
+        tap(MOUSE,(r.left+r.right)/2,(r.top+r.bottom)/2);
+        return g->cells[i].open && g->board.state == PLAYING;
+    }
+    return false;
+}
+
+/* Off, on and off again by the switch itself, with a move after each. */
+static int switched(void) {
+    for (int device = 0; device <= KEYS; device++) {
+        CHECK(!easy(AT_PLAYING) && !g->settings.sounds);
+        v->sound = ring;
+        rung = hushed = 0;
+        CASE(opens_one() && !rung,device,rung,0,0);
+        for (int on = 1; on >= 0; on--) {
+            CHECK(!reach(MOUSE));
+            if (device < KEYS) push(device,SOUNDS);
+            else {
+                tabbed(SOUNDS);
+                press(SPACE);
+            }
+            CASE(g->settings.sounds == on && rung == !on && hushed == !on,device,on,rung,hushed);
+            press(27);
+            CHECK(!is_open() && !g->board.paused);
+            rung = hushed = 0;
+            CASE(opens_one() && rung == on && !hushed && (!on || last_rung == OPEN_SOUND),device,on,rung,(int)last_rung);
+            rung = 0;
+        }
+    }
+    return 0;
+}
 
 static int turned(void) {
     enum { SPACED = KEYS, ENTERED, DEVICES };
@@ -1000,7 +1036,7 @@ static int low(void) {
 
 int im_main(void) {
     static const struct { const wchar_t *name; int (*run)(void); } parts[] = {
-        {L"coloured",coloured}, {L"clock",clock_shown}, {L"drawn",drawn}, {L"turned",turned}, {L"listed",listed},
+        {L"coloured",coloured}, {L"clock",clock_shown}, {L"drawn",drawn}, {L"turned",turned}, {L"switched",switched}, {L"listed",listed},
         {L"opened",opened}, {L"marked",marked}, {L"kept",kept}, {L"low",low},
     };
     windows_look = look(0);

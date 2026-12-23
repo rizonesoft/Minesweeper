@@ -8,7 +8,7 @@
    ten seconds are a twentieth of one. */
 static struct {
     _Atomic int opens, closes, alive, most, plays, stops, starts;
-    _Atomic int hold, held, refuse_open, refuse_close, refuse_start, refuse_play, refuse_seek, hold_close, closing, state;
+    _Atomic int hold, held, refuse_open, refuse_close, refuse_start, refuse_play, refuse_seek, hold_close, closing, kept_open, state;
     _Atomic int64_t position;
     _Atomic int heard[256];
 } p;
@@ -64,7 +64,10 @@ static im_sound_out_result test_look(im_sound_out *player, im_sound_out_info *in
 
 static im_sound_out_result test_close(im_sound_out **player) {
     if (!*player) return IM_SOUND_OUT_INVALID;
-    if (p.refuse_close) return IM_SOUND_OUT_FAILED;
+    if (p.refuse_close) { /* its state is what it was, as in the SDK */
+        p.kept_open++;
+        return IM_SOUND_OUT_FAILED;
+    }
     p.closing = 1;
     while (p.hold_close) im_thread_sleep_ms(1);
     p.closing = 0;
@@ -95,6 +98,13 @@ static im_status test_start(im_thread **thread, void (*routine)(IM_CONTEXT void 
 
 #define CHECK(test) do { if (!(test)) { im_print(#test "\n"); return 1; } } while (0)
 #define WAIT(test) do { int n = 0; while (!(test) && n++ < 2000) im_thread_sleep_ms(1); CHECK(test); } while (0)
+
+static Sound wanted(void) {
+    im_mutex_lock(&s.lock);
+    Sound want = s.want;
+    im_mutex_unlock(&s.lock);
+    return want;
+}
 
 static int64_t now(void) { return im_clock_monotonic_ns()/1000000; }
 
@@ -179,7 +189,7 @@ static int refused(void) {
     begin();
     p.refuse_start = 1;
     sounds_play(OPEN_SOUND);
-    CHECK(p.starts == 1 && !s.thread && s.want == NO_SOUND);
+    CHECK(p.starts == 1 && !s.thread && wanted() == NO_SOUND);
     p.refuse_start = 0;
     p.refuse_open = 1;
     sounds_play(OPEN_SOUND);
@@ -192,8 +202,9 @@ static int refused(void) {
     CHECK(p.heard[0] == WIN_SOUND);
     p.refuse_seek = 1;
     sounds_play(FLAG_SOUND);
+    WAIT(wanted() == NO_SOUND);
     im_thread_sleep_ms(20);
-    CHECK(p.plays == 1 && s.want == NO_SOUND); /* never the sound before instead */
+    CHECK(p.plays == 1); /* never the sound before instead */
     p.refuse_seek = 0;
     p.state = IM_SOUND_OUT_LOST;
     sounds_play(FLAG_SOUND);
@@ -211,6 +222,49 @@ static int refused(void) {
     sounds_play(LOSS_SOUND);
     WAIT(p.plays == 3);
     CHECK(p.heard[2] == LOSS_SOUND);
+    return end();
+}
+
+/* What is asked for while the device opens is tried though that opening fails. */
+static int newer(void) {
+    begin();
+    p.hold = p.refuse_open = 1;
+    sounds_play(OPEN_SOUND);
+    WAIT(p.held);
+    sounds_play(FLAG_SOUND);
+    p.hold = 0;
+    WAIT(p.opens == 2);
+    im_thread_sleep_ms(20);
+    CHECK(p.opens == 2 && !p.plays); /* each once */
+    CHECK(!end());
+    begin();
+    p.hold = p.refuse_open = 1;
+    sounds_play(OPEN_SOUND);
+    WAIT(p.held);
+    sounds_play(NO_SOUND);
+    p.hold = 0;
+    im_thread_sleep_ms(20);
+    CHECK(p.opens == 1 && !p.plays);
+    return end();
+}
+
+/* A player that was told to end and did not is never played again, though it looks well. */
+static int unclosed(void) {
+    begin();
+    sounds_play(OPEN_SOUND);
+    WAIT(p.plays == 1);
+    p.refuse_close = 1;
+    WAIT(p.kept_open); /* ten seconds without a sound */
+    CHECK(p.state != IM_SOUND_OUT_LOST);
+    int before = p.kept_open;
+    sounds_play(FLAG_SOUND);
+    WAIT(p.kept_open > before && wanted() == NO_SOUND);
+    im_thread_sleep_ms(20);
+    CHECK(p.plays == 1 && p.opens == 1);
+    p.refuse_close = 0;
+    sounds_play(WIN_SOUND);
+    WAIT(p.plays == 2);
+    CHECK(p.opens == 2 && p.closes == 1 && p.heard[1] == WIN_SOUND);
     return end();
 }
 
@@ -323,10 +377,10 @@ static int stuck(void) {
 
 int im_main(void) {
     if (im_has_argument(L"stuck")) return stuck();
-    static int (*const parts[])(void) = {nothing,each,latest,kept,refused,off,samples,slow};
+    static int (*const parts[])(void) = {nothing,each,latest,kept,refused,newer,unclosed,off,samples,slow};
     for (unsigned i = 0; i < sizeof parts/sizeof *parts; i++) if (parts[i]()) {
         im_print("part ");
-        im_print((char[]){(char)('0'+i),'\n',0});
+        im_print((char[]){(char)('a'+i),'\n',0});
         return 1;
     }
     return 0;

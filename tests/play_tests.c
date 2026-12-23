@@ -631,10 +631,9 @@ static int sounded(void) {
     CHECK(!dealt(EASY,packed));
     click(2,0,10);
     CHECK(v.game.board.state == PLAYING && rang(OPEN_SOUND));
-    CHECK(game_undo(&v.game,v.now) && !v.game.cells[2].open);
     window.event(&window,&(im_event){.kind=IM_KEY_DOWN,.key='Z',.mods=IM_MOD_CTRL});
     key('Z',false);
-    CHECK(still());
+    CHECK(!v.game.cells[2].open && still()); /* the move was taken back, and without a sound */
     click(0,1,470);
     CHECK(v.game.cells[0].mark == FLAG && rang(FLAG_SOUND));
     im_rect one = tile_box(&v,1,v.scale,32); /* around the number */

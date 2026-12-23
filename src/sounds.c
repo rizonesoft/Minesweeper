@@ -26,17 +26,23 @@ static uint32_t fill(IM_CONTEXT void *context, int64_t first, int16_t *samples, 
     return 0;
 }
 
-static bool ready_player(im_sound_out **player) {
+/* One that cannot be closed is kept and closed later, so there are never two.
+   It has been told to end by then and plays nothing more, whatever it says of itself. */
+static bool close_player(im_sound_out **player, bool *ending) {
+    *ending = *player && im_sound_out_close(player) != IM_SOUND_OUT_OK;
+    return !*ending;
+}
+
+static bool ready_player(im_sound_out **player, bool *ending) {
     im_sound_out_info info;
-    bool good = *player && im_sound_out_look(*player,&info) == IM_SOUND_OUT_OK && info.state != IM_SOUND_OUT_LOST;
-    /* One that cannot be closed is kept and closed later, so there are never two. */
-    if (*player && !good && im_sound_out_close(player) != IM_SOUND_OUT_OK) return false;
-    return *player || im_sound_out_open(player,SOUND_RATE,1,fill,NULL) == IM_SOUND_OUT_OK;
+    if (*player && !*ending && im_sound_out_look(*player,&info) == IM_SOUND_OUT_OK && info.state != IM_SOUND_OUT_LOST) return true;
+    return close_player(player,ending) && im_sound_out_open(player,SOUND_RATE,1,fill,NULL) == IM_SOUND_OUT_OK;
 }
 
 static void work(IM_CONTEXT void *context) {
     (void)context;
     im_sound_out *player = NULL;
+    bool ending = false;
     im_mutex_lock(&s.lock);
     while (!s.stop) {
         if (s.cut) {
@@ -45,14 +51,14 @@ static void work(IM_CONTEXT void *context) {
             if (player) im_sound_out_stop(player);
             im_mutex_lock(&s.lock);
         } else if (s.want != NO_SOUND) {
-            im_mutex_unlock(&s.lock);
-            bool ready = ready_player(&player);
-            im_mutex_lock(&s.lock);
-            /* Opening takes a while. What is wanted now may be another sound, or none. */
-            if (ready && s.cut) continue;
+            /* Taken before the device opens, which takes a while and can fail: what is
+               wanted by then, another sound or none, has a turn of its own. */
             Sound sound = s.want;
             s.want = NO_SOUND;
-            if (!ready || s.stop || sound == NO_SOUND) continue;
+            im_mutex_unlock(&s.lock);
+            bool ready = ready_player(&player,&ending);
+            im_mutex_lock(&s.lock);
+            if (!ready || s.stop || s.cut || s.want != NO_SOUND) continue;
             im_mutex_unlock(&s.lock);
             /* A player that did not go to the sound would play the one before again. */
             if (im_sound_out_seek(player,sound_places[sound].first) == IM_SOUND_OUT_OK) im_sound_out_play(player);
@@ -60,7 +66,7 @@ static void work(IM_CONTEXT void *context) {
         } else if (im_cond_wait_ms(&s.wake,&s.lock,player ? KEEP : IM_WAIT_FOREVER) == IM_ERR_TIMEOUT &&
                    !s.stop && !s.cut && s.want == NO_SOUND) {
             im_mutex_unlock(&s.lock);
-            im_sound_out_close(&player);
+            close_player(&player,&ending);
             im_mutex_lock(&s.lock);
         }
     }
