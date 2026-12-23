@@ -798,11 +798,14 @@ class Window(unittest.TestCase):
                 def screen(x):
                     return ((point.x+round(x*scale)) & 65535) | (((point.y+round(16*scale)) & 65535) << 16)
 
-                # The native icon must open its menu on the press alone.
+                # The icon opens its menu with the release. A menu that opens with the press is closed by the release again.
                 # Keep the caption context click and Alt+Space independent.
                 icon = screen(24)
                 self.assertEqual(user.SendMessageW(hwnd, 0x84, 0, icon), 3)
-                for message, key, data in ((0xa1, 3, icon), (0xa5, 2, screen(150)), (0x106, 32, 0x20000001)):
+                for message, key, data in ((0xa2, 3, icon), (0xa5, 2, screen(150)), (0x106, 32, 0x20000001)):
+                    if message == 0xa2:
+                        user.SendMessageW(hwnd, 0xa1, key, data)
+                        menu(False)
                     self.assertTrue(user.PostMessageW(hwnd, message, key, data))
                     menu(True)
                     for _ in range(2):
