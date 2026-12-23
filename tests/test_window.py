@@ -60,9 +60,9 @@ class Window(unittest.TestCase):
             "<b>Cleared in 00:32.</b> Practice games are not counted.",
             "<b>Cleared in 00:42.</b> Your best Easy time is 00:42."])
 
-    def native(self, name, timeout):
+    def native(self, name, timeout, *parts):
         exe = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve() / name
-        windows_runner().run([exe], check=True, timeout=timeout)
+        windows_runner().run([exe, *parts], check=True, timeout=timeout)
 
     def test_shell(self):
         self.native("window-tests.exe", 60)
@@ -85,8 +85,17 @@ class Window(unittest.TestCase):
     def test_motion(self):
         self.native("motion-tests.exe", 900)
 
+    # Half of the time of damage-tests is that of one of its parts, "chances".
+    CHANCES = "chances"
+
     def test_damage(self):
-        self.native("damage-tests.exe", 900)
+        parts = re.search(r"int im_main\(void\) \{.*?\n    \};", (ROOT / "tests/damage_tests.c").read_text(encoding="utf-8"), re.S)[0]
+        parts = re.findall(r'\{L"(\w+)",', parts)
+        self.assertEqual(parts.count(self.CHANCES), 1)
+        self.native("damage-tests.exe", 900, *[part for part in parts if part != self.CHANCES])
+
+    def test_damage_by_chance(self):
+        self.native("damage-tests.exe", 900, self.CHANCES)
 
     def test_input_is_seen_at_once(self):
         """95 of 100 inputs show within 50 ms at 150 percent, on every board, beside four busy cores."""
@@ -618,6 +627,9 @@ class Window(unittest.TestCase):
 
         start = bytearray(target.read_bytes())
         self.assertEqual((start[12], start[17]), (1, 1))
+        # The board is dealt anew in every run. A square that is still covered and has no mine shows the move on each.
+        columns, cells = start[8], game_of(start)[-start[8]*start[9]:]
+        row, column = divmod(cells.index(0), columns)
         seen = []
         for on in (1, 0):
             start[17] = on
@@ -626,8 +638,8 @@ class Window(unittest.TestCase):
             with launch() as game:
                 game.key(13)  # Resume has the focus
                 before = board(game)
-                game.key(35)
-                game.key(13)
+                for key in (36, 33, *[40]*row, *[39]*column, 13):  # Home, Page Up, Down, Right
+                    game.key(key)
                 time.sleep(1)
                 after = board(game)
                 self.assertNotEqual(game_of(target.read_bytes()), game_of(start))

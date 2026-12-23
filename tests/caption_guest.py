@@ -111,7 +111,7 @@ def walk(child, keyboard):
 
     if keyboard:
         start = point(150)
-        command(0xf010)  # Move
+        command(0xf010)  # Move. real pointer: guest
         press(39)
         press(39)
         press(13)

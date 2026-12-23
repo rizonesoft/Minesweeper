@@ -35,9 +35,11 @@ SYSTEM = "windows" if os.name == "nt" else "linux"
 
 # The tests of Windows, for machines that work at the same time. "rest" takes every test that no other part names.
 PARTS = {
-    "boards": ["test_window.Window.test_square_board", "test_window.Window.test_hex_board"],
+    "boards": ["test_window.Window.test_square_board", "test_window.Window.test_hex_board",
+               "test_window.Window.test_reading"],
     "motion": ["test_window.Window.test_motion", "test_window.Window.test_settings"],
-    "damage": ["test_window.Window.test_damage", "test_window.Window.test_reading"],
+    "damage": ["test_window.Window.test_damage"],
+    "chances": ["test_window.Window.test_damage_by_chance"],
     "design": ["test_window.Window.test_square_frames", "test_window.Window.test_header",
                "test_window.Window.test_native_regions"],
     "tools": ["test_check_native", "test_check_design", "test_guide", "test_ci", "test_store"],
