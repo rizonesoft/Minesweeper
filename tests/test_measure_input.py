@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from measure_input import NO_SCALE, Load, arrives, percentile, placements, sdk_tools, why_not
+from measure_input import NO_SCALE, Load, after_deal, arrives, colours, looks_of, percentile, placements, sdk_tools, why_not
 
 
 def tile(ground, ink):
@@ -45,6 +45,74 @@ class Arrives(unittest.TestCase):
 
     def test_never(self):
         self.assertFalse(arrives(self.looks[1], self.looks, self.looks[1]))
+
+
+def square(face, ring=None, width=1, mark=None, side=63, tile=54):
+    """A picture as the tool reads one: a square with a ring of its own, the ground around it and a mark in its middle."""
+    first, last = (side - tile)//2, (side - tile)//2 + tile
+    pixels = []
+    for y in range(side):
+        for x in range(side):
+            inside = first <= x < last and first <= y < last
+            edge = inside and min(x - first, y - first, last - 1 - x, last - 1 - y) < width
+            middle = abs(x - side//2) < 9 and abs(y - side//2) < 9
+            pixels.append((217, 226, 236) if not inside else ring if ring and edge else mark if mark and middle else face(y - first))
+    return bytes(p[2] for p in pixels) + bytes(p[1] for p in pixels) + bytes(p[0] for p in pixels)
+
+
+class Looks(unittest.TestCase):
+    """The colours stand here a second time on purpose: they are those that a player is promised."""
+    CYAN, INK, OPEN, MARK, DIGIT = (0, 106, 134), (27, 27, 27), (251, 253, 255), (168, 63, 0), (0, 98, 163)
+
+    @staticmethod
+    def covered(y):
+        return tuple(a + (b - a)*y//54 for a, b in zip((195, 213, 230), (173, 195, 216)))
+
+    def lighter(self, y):
+        return tuple(min(255, c*112//100) for c in self.covered(y))
+
+    def pictures(self):
+        def plain(y):
+            return self.OPEN
+        return {
+            "rest": square(self.covered), "hover": square(self.lighter, self.CYAN), "press": square(plain),
+            "key": square(self.covered, self.INK, 3), "key on an open one": square(plain, self.INK, 3),
+            "flag": square(self.covered, mark=self.MARK), "flag below the pointer": square(self.lighter, self.CYAN, mark=self.MARK),
+            "opening": square(plain, mark=self.DIGIT), "a lighter one without its ring": square(self.lighter),
+            "a ring around a pressed one": square(plain, self.CYAN),
+        }
+
+    def test_each_look_and_no_other(self):
+        right = {"hover": {"hover", "flag below the pointer"}, "press": {"press"}, "key": {"key", "key on an open one"},
+                 "flag": {"flag", "flag below the pointer"},
+                 "opening": {"press", "opening", "key on an open one", "a ring around a pressed one"}}
+        looks, pictures = looks_of(colours()), self.pictures()
+        self.assertEqual(set(looks), set(right))
+        for name, look in looks.items():
+            self.assertEqual({shown for shown, picture in pictures.items() if look(picture)}, right[name], name)
+
+    def test_the_colours_are_those_of_the_design(self):
+        found = colours()
+        self.assertEqual((found["cyan"], found["open"]), (self.CYAN, self.OPEN))
+        self.assertEqual(colours("| `cyan` | Accent | `#6be4fb` | `#006a86` |\n| `line` | Hair | `#ffffff17` | `#0b254017` |"),
+                         {"cyan": self.CYAN})
+
+
+class Deal(unittest.TestCase):
+    def test_the_clock_of_the_game_says_when_it_ended(self):
+        """Released at 10 s, dealt 40.7 ms later, handled after 48, and P asked for at 11 s and answered 12 ms later."""
+        first, last = after_deal(10, 10.048, 11, 11.012, 959)
+        self.assertLessEqual(first, 40.7)
+        self.assertGreaterEqual(last, 40.7)
+        self.assertLess(last - first, 14.1)
+
+    def test_a_deal_at_once(self):
+        self.assertEqual(after_deal(10, 10.003, 11, 11.0005, 1001)[0], 0)
+
+    def test_an_end_outside_of_the_release_is_a_failure(self):
+        for ran in (0, 500, 940, 1100):
+            with self.assertRaisesRegex(ValueError, "the deal ended"):
+                after_deal(10, 10.048, 11, 11.001, ran)
 
 
 class Placements(unittest.TestCase):

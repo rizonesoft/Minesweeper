@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -236,7 +237,8 @@ class Sdk(unittest.TestCase):
             ci_tests.fetch_sdk(first, folder, source)
 
 
-class Handed(unittest.TestCase):
+class Built(unittest.TestCase):
+    """A build as one machine hands it to the others."""
     WHERE = {"repository": "r", "sdk": "s", "tools": "t"}
 
     def setUp(self):
@@ -252,6 +254,8 @@ class Handed(unittest.TestCase):
     def write(self, **changes):
         (self.folder / "manifest.json").write_text(json.dumps({**self.manifest, **changes}), encoding="utf-8")
 
+
+class Handed(Built):
     def refused(self, *names, where=None):
         with self.assertRaises(ci_tests.Refused) as caught:
             ci_tests.verify(self.folder, A, B, where)
@@ -293,6 +297,61 @@ class Handed(unittest.TestCase):
             self.refused("manifest.json cannot be read")
         path.unlink()
         self.refused("manifest.json cannot be read")
+
+
+class Fetched(Built):
+    """The program of a green build, put where a person can start it."""
+    URL = "https://github.com/a/b/actions/runs/77"
+
+    def setUp(self):
+        super().setUp()
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.home, self.out, self.asked = Path(scratch.name) / "home", Path(scratch.name) / "out/timed", []
+        self.made = repository(self.home, {"sdk.json": json.dumps({"commit": B})})
+        self.write(commit=self.made)
+
+    def get(self, judge=lambda commit, read: Fetched.URL):
+        def fetch(run, folder):
+            self.asked.append(run)
+            shutil.copytree(self.folder, folder)
+        return ci_tests.handed(self.made[:12], self.out, folder=self.home, judge=judge, fetch=fetch)
+
+    def test_the_program_of_the_commit(self):
+        for _ in range(2):  # the second takes the place of the first
+            said = self.get()
+            self.assertEqual((self.out / "Minesweeper.exe").read_text(encoding="utf-8"), "Minesweeper.exe")
+            for word in (self.made, self.URL, ci_tests.digest(self.folder / "Minesweeper.exe")):
+                self.assertIn(word, said)
+        self.assertEqual(self.asked, ["77", "77"])
+        self.assertEqual([path.name for path in self.out.parent.iterdir()], ["timed"])
+
+    def test_no_other_program(self):
+        self.get()
+        (self.out / "Minesweeper.exe").write_text("the one of before", encoding="utf-8")
+        whole = (self.folder / "Minesweeper.exe").read_bytes()
+        manifest = json.loads((self.folder / "manifest.json").read_text(encoding="utf-8"))
+
+        def red(commit, read):
+            raise ci_tests.Refused("the run ended with failure")
+        for change, words, judge in ((lambda: None, "ended with failure", red),
+                                     (lambda: self.write(commit=A), f"of commit {A}, not of {self.made}", None),
+                                     (lambda: self.write(**{**manifest, "sdk": A}), f"of SDK {A}, not of {B}", None),
+                                     (lambda: (self.folder / "Minesweeper.exe").write_bytes(b"x" + whole[1:]), "is not the file that was built", None),
+                                     (lambda: (self.folder / "manifest.json").unlink(), "manifest.json cannot be read", None)):
+            change()
+            with self.assertRaisesRegex(ci_tests.Refused, words):
+                self.get(*[judge] if judge else [])
+            self.assertEqual((self.out / "Minesweeper.exe").read_text(encoding="utf-8"), "the one of before")
+            (self.folder / "Minesweeper.exe").write_bytes(whole)
+            self.write(**manifest)
+
+    def test_a_folder_that_holds_something_else(self):
+        self.out.mkdir(parents=True)
+        (self.out / "mine.txt").write_text("mine", encoding="utf-8")
+        with self.assertRaisesRegex(ci_tests.Refused, "holds no build"):
+            self.get()
+        self.assertEqual((self.out / "mine.txt").read_text(encoding="utf-8"), "mine")
 
 
 class Reports(unittest.TestCase):

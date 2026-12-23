@@ -2,6 +2,7 @@
 """What GitHub builds and tests (.github/workflows/build.yml), and what its answer for a commit is worth.
 
     python3 tools/ci_tests.py of <commit> [--read]    the answer: 0 green, 1 not green, 3 not known yet
+    python3 tools/ci_tests.py handed <commit> <folder> [--read]    the program that its green build made and tested
 
 The rest is what the jobs of the workflow run:
 
@@ -21,6 +22,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 from pathlib import Path
@@ -427,6 +429,32 @@ def of(commit, read=False, folder=ROOT, ask=gh, main="origin/main"):
     return url
 
 
+def download(run, folder):
+    done = subprocess.run(["gh", "run", "download", run, "--name", HANDED.name, "--dir", str(folder)], capture_output=True,
+                          text=True, encoding="utf-8", cwd=ROOT, timeout=600)
+    if done.returncode:
+        raise NotKnown(f"GitHub did not give the build of run {run}: {done.stderr.strip()[:200]}")
+
+
+def handed(commit, out, read=False, folder=ROOT, judge=of, fetch=download):
+    """Put what the green build of this commit gave its tests into the folder `out`, whole and compared, and say what it is.
+
+    What was in `out` stays unless the new build is right."""
+    commit = git("rev-parse", "--verify", "--end-of-options", f"{commit}^{{commit}}", folder=folder)
+    url, out = judge(commit, read), Path(out)
+    if out.exists() and not (out / "manifest.json").is_file():
+        raise Refused(f"{out} is there and holds no build, so it is left alone")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out.parent, prefix=out.name + "-") as made:
+        new = Path(made) / "build"
+        fetch(url.rsplit("/", 1)[1], new)
+        verify(new, commit, json.loads(git("show", f"{commit}:sdk.json", folder=folder))["commit"])
+        if out.exists():
+            shutil.rmtree(out)
+        new.rename(out)
+    return f"{commit}, {url}, SHA-256 {digest(out / 'Minesweeper.exe')}"
+
+
 def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -435,9 +463,11 @@ def main(arguments=None):
     for name in ("pack", "say"):
         commands.add_parser(name).add_argument("build", type=Path)
     commands.add_parser("part").add_argument("name", choices=[*PARTS, "linux"])
-    one = commands.add_parser("of")
-    one.add_argument("commit")
-    one.add_argument("--read", action="store_true", help="a person has read what the commit changes of the rules")
+    for name in ("of", "handed"):
+        one = commands.add_parser(name)
+        one.add_argument("commit")
+        one.add_argument("--read", action="store_true", help="a person has read what the commit changes of the rules")
+    one.add_argument("folder", type=Path)
     args = parser.parse_args(arguments)
     try:
         if args.command == "sdk":
@@ -475,6 +505,9 @@ def main(arguments=None):
                   f"{len(expected(tests, 'linux'))} for Linux")
             if faults:
                 raise Refused("\n".join(faults))
+        elif args.command == "handed":
+            newest()
+            print(handed(args.commit, args.folder, args.read))
         else:
             newest()
             print(f"green: {of(args.commit, args.read)}")

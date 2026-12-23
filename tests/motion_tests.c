@@ -72,8 +72,9 @@ static void centre(int i, im_fixed *x, im_fixed *y) {
 }
 /* The frame while the move is still held down, on request. */
 static uint32_t old_frame[WIDE*TALL], rest[WIDE*TALL];
-static bool snap;
+static bool snap, sunk[960]; /* what is held down looks open already */
 static void held(void) {
+    for (int i = 0; i < all; i++) sunk[i] = play_pressed(v,i);
     if (!snap || paint()) return;
     memcpy(old_frame,pixels,sizeof pixels);
     snap = false;
@@ -156,22 +157,31 @@ static void go(int move, int device) {
 static Face looked[960];
 static void remember(void) { for (int i = 0; i < all; i++) looked[i] = board_face(&g->board,i); }
 
-/* Whether t is within 1 of `part` times the root of square/whole, but for
-   a ten thousandth that the places lose when they are divided. */
-static bool about(int64_t t, int64_t part, int64_t square, int64_t whole) {
-    int64_t low = t ? t-1 : 0, exact = square*part*part;
-    return low*low*whole <= exact+exact/10000 && exact-exact/10000 <= (t+1)*(t+1)*whole;
+/* Whether t is within 1 of `part` times way/whole, but for a ten thousandth
+   that the places lose when they are divided. */
+static bool about(int64_t t, int64_t part, int64_t way, int64_t whole) {
+    int64_t exact = way*part, loss = whole*part/10000;
+    return (t-1)*whole <= exact+loss && exact-loss <= (t+1)*whole;
 }
 static int64_t apart(int i, int j) {
     im_fixed x, y, a, b;
     centre(i,&x,&y);
     centre(j,&a,&b);
-    int64_t dx = (x-a)/1024, dy = (y-b)/1024; /* 64 to a pixel */
-    return dx*dx+dy*dy;
+    int64_t dx = (x-a)/64, dy = (y-b)/64, square = dx*dx+dy*dy, low = 0, high = 1<<24; /* 1024 to a pixel */
+    while (high-low > 1) {
+        int64_t middle = (low+high)/2;
+        if (middle*middle <= square) low = middle;
+        else high = middle;
+    }
+    return low;
+}
+/* A square is one frame of 16 ms into its fade when it begins. */
+static int due_share(int64_t gone, int64_t fade) {
+    return gone < 0 ? 0 : gone >= fade ? 256 : (int)((gone+16)*256/(fade+16));
 }
 static int turns(const int16_t *from, int count, int number) {
     static int64_t far[960];
-    int64_t farthest = 0;
+    int64_t farthest = 0, nearest = INT64_MAX;
     bool over = g->board.state >= CLEARED;
     int changed = 0;
     for (int i = 0; i < all; i++) {
@@ -183,15 +193,19 @@ static int turns(const int16_t *from, int count, int number) {
             if (d < far[i]) far[i] = d;
         }
         if (far[i] > farthest) farthest = far[i];
+        bool empty = board_face(&g->board,i) == DIGIT && !g->cells[i].number;
+        if (!(empty && sunk[i]) && far[i] < nearest) nearest = far[i]; /* the first that shows something new */
     }
+    if (nearest > farthest) nearest = 0;
+    farthest -= nearest;
     CASE(changed > 0 && v->motion.length,number,all,(int)form,changed);
-    int64_t size = (int64_t)36*36*64*64;
-    bool shorter = over || !about(0,18,farthest,size*151*151);
-    if (!over) shorter = farthest*18*18 > size*150*150;
+    int64_t size = (int64_t)36*1024;
+    bool shorter = over || farthest*18 > size*150;
     uint32_t last = 0;
     for (int i = 0; i < all; i++) {
         uint32_t t = v->motion.turn[i];
         if (board_face(&g->board,i) == looked[i]) { CASE(t == UINT16_MAX && motion_share(v,i) == MOVED,number,i,(int)t,0); continue; }
+        far[i] = far[i] > nearest ? far[i]-nearest : 0;
         if (!farthest) CHECK(!t);
         else if (shorter) CASE(about(t,over ? 400 : 150,far[i],farthest),number,i,(int)t,over);
         else CASE(about(t,18,far[i],size),number,i,(int)t,0);
@@ -215,7 +229,7 @@ static int run_out(int number) {
         CASE(next_frame == due,number,(int)at,(int)next_frame,(int)due);
         for (int i = 0; i < all; i++) if (turn[i] != UINT16_MAX) {
             int64_t gone = at-turn[i];
-            int share = gone <= 0 ? 0 : gone >= fade ? 256 : (int)(gone*256/fade);
+            int share = due_share(gone,fade);
             CASE(motion_share(v,i) == share,number,(int)at,i,motion_share(v,i));
         }
     }
@@ -378,20 +392,20 @@ static int blended(void) {
                 for (uint32_t quarter = 0; quarter <= 4; quarter++) {
                     ms = start+turn+quarter*fade/4;
                     v->motion.length = whole; /* the last one may have ended it, and the clock goes back */
-                    CHECK(!paint() && (motion_share(v,i) == (int)quarter*64));
+                    CHECK(!paint() && motion_share(v,i) == due_share(quarter*fade/4,fade));
                     if (v->height != tall) CHECK(move != MOST);
-                    int worst = 0;
+                    int worst = 0, share = motion_share(v,i);
                     for (int y = r.top/IM_ONE+(cut ? high/cut : 0); y < r.bottom/IM_ONE-(cut ? high/cut : 0); y++)
                         for (int x = r.left/IM_ONE+(cut ? broad/cut : 0); x < r.right/IM_ONE-(cut ? broad/cut : 0); x++) {
                             int j = y*row_length+x;
                             for (int s = 0; s < 24; s += 8) {
                                 int a = old_frame[j]>>s & 255, b = rest[j]>>s & 255, c = pixels[j]>>s & 255;
-                                int off = c-(a*(4-(int)quarter)+b*(int)quarter)/4;
+                                int off = c-(a*(256-share)+b*share)/256;
                                 if (off < 0) off = -off;
                                 if (off > worst) worst = off;
                             }
                         }
-                    CASE(worst <= (quarter%4 ? 3 : 0),number,10*move+(int)quarter,i,worst);
+                    CASE(worst <= (quarter < 4 ? 3 : 0),number,10*move+(int)quarter,i,worst);
                 }
             }
             CHECK(seen > 2);
@@ -420,14 +434,15 @@ static int unhindered(void) {
             bool on = animated && late < (int)v->motion.length;
             ms += late;
             CHECK(!paint() && !!v->motion.length == on);
-            if (on) CHECK(motion_share(v,all-wide-wide/2) == (late < 100 ? late*256/100 : 256));
+            if (on) CHECK(motion_share(v,all-wide-wide/2) == due_share(late,100));
             remember();
             snap = !animated;
             play(device,all-1);
             CASE(!snap && g->cells[all-1].open && g->board.state == CLEARED,shape,device,late,animated);
             if (animated) {
-                /* Its first frame has the board as it was while the move was held down,
+                /* Before its first fade it has the board as it was while the move was held down,
                    with nothing left of the wave before. */
+                for (int i = 0; i < all; i++) v->motion.turn[i] += v->motion.turn[i] != UINT16_MAX;
                 CHECK(!paint());
                 for (int i = 0; i < all; i++) {
                     if (i == all-1 && device == KEYS) continue; /* the ring went to the message */
@@ -436,6 +451,7 @@ static int unhindered(void) {
                     for (int y = r.top/IM_ONE+high; y < r.bottom/IM_ONE-high; y++) for (int x = r.left/IM_ONE+broad; x < r.right/IM_ONE-broad; x++)
                         CASE(pixels[y*row_length+x] == old_frame[y*row_length+x],10*shape+device,late,i,y*1000+x);
                 }
+                for (int i = 0; i < all; i++) v->motion.turn[i] -= v->motion.turn[i] != UINT16_MAX;
             }
             int n = game_encode(g,ms,after,sizeof after);
             if (!animated) {
@@ -475,7 +491,7 @@ static int unhindered(void) {
         CHECK(!paint());
         CASE(!!v->motion.length == (kind >= MOVE),kind,(int)v->motion.length,0,0);
         if (kind < MOVE) CHECK(!at_rest(kind,0,0));
-        else CHECK(motion_share(v,all-wide-wide/2) == 128);
+        else CHECK(motion_share(v,all-wide-wide/2) == due_share(50,100));
     }
     return 0;
 }
@@ -531,7 +547,7 @@ static int again(void) {
         int at = origin_of(MOST);
         play(KEYS,at);
         ms += 50;
-        CHECK(!paint() && motion_share(v,at) == 128);
+        CHECK(!paint() && motion_share(v,at) == due_share(50,100));
         window.event(&window,&(im_event){.kind=IM_KEY_DOWN,.key='Z',.mods=IM_MOD_CTRL});
         key('Z',false);
         CHECK(!v->motion.length && !g->cells[at].open);
@@ -540,7 +556,7 @@ static int again(void) {
         CHECK(g->cells[at].mark == QUESTION);
         play(KEYS,at);
         ms += 50;
-        CHECK(!paint() && motion_share(v,at) == 128 && !as_first());
+        CHECK(!paint() && motion_share(v,at) == due_share(50,100) && !as_first());
     }
     return 0;
 }
@@ -702,7 +718,7 @@ static int by_clock(void) {
             CHECK(!paint() && !memcmp(old_frame,pixels,(size_t)frame_size()*sizeof *rest));
             for (int k = 0; k < all; k++) {
                 int gone = v->motion.turn[k] == UINT16_MAX ? 100 : times[i]-v->motion.turn[k];
-                CASE(motion_share(v,k) == (gone <= 0 ? 0 : gone >= 100 ? 256 : gone*256/100),shape,times[i],k,motion_share(v,k));
+                CASE(motion_share(v,k) == due_share(gone,100),shape,times[i],k,motion_share(v,k));
             }
             memcpy(rest,old_frame,(size_t)frame_size()*sizeof *rest);
         }

@@ -1,14 +1,23 @@
 """Time the real window from an input to the end of the paint that shows it.
 
     python3 tools/measure_input.py [--program Minesweeper.exe] [--boards easy,custom] [--busy 4] [--limit 50] [--sounds]
+                                   [--commit <commit>]
 
 At 150 percent, on a private desktop and in a profile of its own. What an input
 shows is read from the pixels of the very square, so an input that never shows
 is a failure. It exits 1 and names each input whose 95th percentile is over the
 limit. A board that is over it is timed twice more, and the percentile is that of
 all its times: no slow one is left out. An input that never shows fails at once.
-The first opening of a fresh board deals it as well, so it has the time that a
-deal may take on top.
+Of the first opening of a fresh board three things are timed, each against its own
+limit: its press, the deal, and from the end of the deal to the picture. The clock
+of a game begins where its deal ends. P stops it, and the saved game says how long
+it ran.
+
+A hover, a press and a key count from the first picture that looks as design/SPEC.md
+says, in the light theme. Another look is not taken for it, however soon it comes.
+
+--commit times the program that the green Build of a commit made and tested, and no
+other: tools/ci_tests.py fetches it and compares it with the manifest of that Build.
 
 --busy 4 is four busy cores of the whole machine beside the game and this program: what others
 take counts, and only what is missing is added. It is read each second for as long as the times
@@ -23,8 +32,10 @@ square looks like (at rest, below the pointer or pressed) to what stands there i
 the end. A square that is only let go is one of the covered looks and does not count.
 """
 import argparse
+import hashlib
 import math
 import os
+import re
 import shutil
 import statistics
 import subprocess
@@ -44,7 +55,10 @@ SAMPLES = 100
 FIRSTS = 20  # each needs a window of its own
 SERIES = 3
 DPI = 144
+RING = 60  # so many pixels of a ring of 1 DIP at least have its full colour
+FOCUS = 300  # and of that of the focus, which is 2 wide: a corner of the next one has 67
 PLAIN = 20  # so many values of a picture have to differ
+LIGHT = 1  # the choice of a theme in a saved game
 READY, PLAYING = 0, 1
 DEAL = {"custom": 2000}  # of a level it is 100 (D01 T01 §4)
 
@@ -98,7 +112,7 @@ def saved(board, shape, mines=None, sounds=0):
     if state == PLAYING:
         cells[0] |= 2
     head[:18] = b"MSWP" + bytes((2 if state else 5, level, shape, 0, width, height)) + count.to_bytes(2, "little") + bytes(
-        (state, 0, 0, 1, sounds, 1))
+        (state, LIGHT, 0, 1, sounds, 1))
     # The mines of a fresh one are dealt with its first move.
     body = bytes(head) + (bytes(cells) if state else bytes(2 + 2*width*height))
     return body + zlib.crc32(body).to_bytes(4, "little")
@@ -111,6 +125,46 @@ def arrives(frame, looks, final):
     if any(apart(frame, look) < PLAIN for look in looks):
         return False
     return any(sum(min(l, f) - 2 <= v <= max(l, f) + 2 for v, l, f in zip(frame, look, final)) >= .98*len(frame) for look in looks)
+
+
+def colours(text=None):
+    """The light colours of the table in design/SPEC.md, each as red, green and blue. Those with an alpha are left out."""
+    if text is None:
+        text = (ROOT / "design/SPEC.md").read_text(encoding="utf-8")
+    rows = re.findall(r"^\| `(\w+)` +\|.*\| `#([0-9a-f]{6})` +\|$", text, re.M)
+    return {name: tuple(bytes.fromhex(value)) for name, value in rows}
+
+
+def near(picture, colour, apart=24):
+    """How many pixels of a picture, which is all its blue, then its green, then its red, are of this colour."""
+    size = len(picture)//3
+    return sum(all(abs(value - wanted) <= apart for value, wanted in zip(pixel, colour))
+               for pixel in zip(picture[2*size:], picture[size:2*size], picture[:size]))
+
+
+def looks_of(spec):
+    """What a square has to look like after each input, by its picture with what lies around it: 63 pixels at 150 percent.
+
+    A flag and an opening are told by where they lead: `arrives` takes the first picture on the way there."""
+    ink, mark = (27, 27, 27), (168, 63, 0)  # primary text, 89 percent black on light; a flag on a covered square
+    face = 33*33  # the inside of a square
+
+    def ringed(picture):
+        return near(picture, ink) >= FOCUS
+
+    def flat(picture):  # of the inside alone
+        return near(bytes(picture[plane*63*63 + y*63 + x] for plane in range(3) for y in range(15, 48) for x in range(15, 48)), spec["open"], 2)
+
+    def accent(picture):
+        return near(picture, spec["cyan"]) >= RING
+
+    return {
+        "hover": lambda picture: accent(picture) and flat(picture) < face//2 and not ringed(picture),
+        "press": lambda picture: flat(picture) > .98*face and not accent(picture) and not ringed(picture),
+        "key": ringed,
+        "flag": lambda picture: near(picture, mark) >= RING and flat(picture) < face//2,
+        "opening": lambda picture: flat(picture) >= face//2 and near(picture, mark) < RING,
+    }
 
 
 class Load:
@@ -196,6 +250,18 @@ def sdk_tools(program, environment=os.environ):
     return Path(folder) / "tools"
 
 
+def after_deal(began, handled, asked, answered, ran):
+    """How many milliseconds after the release the deal ended, at the earliest and at the latest.
+
+    began and handled are the times before and after the release, asked and answered those before and after P, in
+    seconds, and ran the milliseconds that the clock of the game says between the deal and P. The program reads its
+    clock in whole milliseconds, some time between asked and answered, so the end of the deal is known to a few."""
+    first, last = (asked - began)*1000 - ran - 1, (answered - began)*1000 - ran + 1
+    if last < 0 or first > (handled - began)*1000:
+        raise ValueError(f"the deal ended {first:.1f} to {last:.1f} ms after the release, which took {(handled - began)*1000:.1f}")
+    return max(first, 0), max(last, 0)
+
+
 def inside(program, boards, busy, limit, sounds):
     """On Windows, on the desktop that this process was started on."""
     import ctypes as ct
@@ -205,7 +271,8 @@ def inside(program, boards, busy, limit, sounds):
         function.restype = w.HANDLE
     user.SetThreadDpiAwarenessContext(w.HANDLE(-4))
     user.SendMessageW.argtypes = [w.HWND, w.UINT, ct.c_size_t, ct.c_ssize_t]
-    failures, apps = [], []
+    failures, apps, right = [], [], looks_of(colours())
+    print(f"{program}: SHA-256 {hashlib.sha256(Path(program).read_bytes()).hexdigest()}", flush=True)
 
     class Window:
         def __init__(self, app):
@@ -267,8 +334,8 @@ def inside(program, boards, busy, limit, sounds):
             gdi.DeleteObject(w.HANDLE(sheet))
             return data
 
-        def shows(self, act, centre, side, looks):
-            """Milliseconds from the message to the end of the paint after which the square looks like none of these."""
+        def shows(self, act, centre, side, looks, right):
+            """Milliseconds from the message to the end of the paint after which the square looks like none of these and right."""
             start = time.perf_counter()
             act()
             done = time.perf_counter()
@@ -276,7 +343,7 @@ def inside(program, boards, busy, limit, sounds):
                 self.paint()
                 seen = time.perf_counter()
                 now = self.pixels(centre, side)
-                if now not in looks:
+                if now not in looks and right(now):
                     return (seen - start)*1000, now
                 if seen - done > 2:
                     return None, now
@@ -287,7 +354,8 @@ def inside(program, boards, busy, limit, sounds):
             found = []
             start = time.perf_counter()
             act()
-            done = last = time.perf_counter()
+            self.began, self.handled = start, time.perf_counter()
+            done = last = self.handled
             while time.perf_counter() - last < .06 or time.perf_counter() - done < .15:
                 self.paint()
                 seen = time.perf_counter()
@@ -341,6 +409,13 @@ def inside(program, boards, busy, limit, sounds):
                 app.wait(10)
             shutil.rmtree(folder, ignore_errors=True)
 
+    def clock_of(folder):
+        """The milliseconds that a paused game says it was played, from the moment that its board was dealt."""
+        data = (folder / "Minesweeper" / "game.bin").read_bytes()
+        if data[12] != PLAYING:
+            failures.append(f"the first opening left the game in state {data[12]}, whose clock does not run")
+        return int.from_bytes(data[18:26], "little")
+
     def places(window, board, shape):
         """The centre of each square that is on the screen, in client pixels."""
         _, width, height, _ = LEVELS[board]
@@ -368,11 +443,12 @@ def inside(program, boards, busy, limit, sounds):
             """What was asked for stands there now, so the first picture on the way to it can be told."""
             if waiting:
                 window.settle()
-            for point, (times, side, looks, pictures) in waiting.items():
+            for point, (times, side, looks, pictures, asked) in waiting.items():
                 window.send(0x200, 0, point)
                 window.paint()
                 final = window.pixels(point, side)
-                times.append(next((t for t, frame in pictures if arrives(frame, looks, final)), None))
+                there = right[asked](window.pixels(point, outer))
+                times.append(next((t for t, frame in pictures if there and arrives(frame, looks, final)), None))
             waiting.clear()
 
         def covered(window, away, point, side):
@@ -406,8 +482,8 @@ def inside(program, boards, busy, limit, sounds):
                         point = at[squares[n*7 % len(squares)]]
                         window.send(0x200, 16, away)
                         window.settle() if n < 2 else window.paint()
-                        rest = window.pixels(point, inner)
-                        t, _ = window.shows(lambda: window.send(0x200, 16, point), point, inner, (rest,))
+                        rest = window.pixels(point, outer)
+                        t, _ = window.shows(lambda: window.send(0x200, 16, point), point, outer, (rest,), right["hover"])
                         times["hover"].append(t)
                     window.send(0x208, 0, away)
                     for square, flagged in placements(squares, SAMPLES):
@@ -418,10 +494,11 @@ def inside(program, boards, busy, limit, sounds):
                             window.send(0x204, 2, point)
                             window.send(0x205, 0, point)
                         looks = covered(window, away, point, inner)
-                        t, down = window.shows(lambda: window.send(0x204, 2, point), point, inner, looks)
+                        t, _ = window.shows(lambda: window.send(0x204, 2, point), point, outer, (), right["press"])
                         times["press"].append(t)
+                        down = window.pixels(point, inner)
                         pictures = window.watch(lambda: window.send(0x205, 0, point), point, inner)
-                        waiting[point] = times["flag"], inner, looks + [down], pictures
+                        waiting[point] = times["flag"], inner, looks + [down], pictures, "flag"
                     prove(window)
                     data = (folder / "Minesweeper" / "game.bin").read_bytes()
                     placed = {i for i in range(LEVELS[board][1]*LEVELS[board][2]) if data[250+i] >> 2 == 1}
@@ -444,7 +521,7 @@ def inside(program, boards, busy, limit, sounds):
                         column += step
                         point = at[row[column]]
                         rest = window.pixels(point, outer)
-                        t, _ = window.shows(lambda: window.send(0x100, 38 + step), point, outer, (rest,))
+                        t, _ = window.shows(lambda: window.send(0x100, 38 + step), point, outer, (rest,), right["key"])
                         window.send(0x101, 38 + step)
                         if n >= 0:
                             times["key"].append(t)
@@ -457,7 +534,7 @@ def inside(program, boards, busy, limit, sounds):
                     window.paint()
                     looks.append(window.pixels(point, inner))
                     pictures = window.watch(lambda: window.send(0x202, 0, point), point, inner)
-                    waiting[point] = times["opening"], inner, looks, pictures
+                    waiting[point] = times["opening"], inner, looks, pictures, "opening"
                 prove(window)
             finally:
                 stop(folder, app, window)
@@ -466,7 +543,7 @@ def inside(program, boards, busy, limit, sounds):
                 failures.append(f"{name}, {key}: only {len(values)} timed")
             every.setdefault(key, []).extend(values)
             report(f"{name}, {key}", every[key])
-        firsts = []
+        firsts = {key: [] for key in ("first press", "deal", "first opening after its deal")}
         for n in range(FIRSTS):
             folder, app = start(saved(board, shape, sounds=sounds))
             window = None
@@ -475,19 +552,31 @@ def inside(program, boards, busy, limit, sounds):
                 at = places(window, board, shape)
                 point = at[list(at)[len(at)//2 + n]]
                 # An empty square that is open looks as it did pressed, so its neighbours count.
-                near, away = 160, (round(60*DPI/96), window.height - 8)
-                looks = covered(window, away, point, near)
-                window.send(0x201, 1, point)
+                wide, away = 160, (round(60*DPI/96), window.height - 8)
+                looks = covered(window, away, point, wide)
+                t, _ = window.shows(lambda: window.send(0x201, 1, point), point, outer, (), right["press"])
+                firsts["first press"].append(t)
                 window.settle()
-                looks.append(window.pixels(point, near))
-                pictures = window.watch(lambda: window.send(0x202, 0, point), point, near)
-                waiting[point] = firsts, near, looks, pictures
+                looks.append(window.pixels(point, wide))
+                pictures = window.watch(lambda: window.send(0x202, 0, point), point, wide)
+                began, handled, shown = window.began, window.handled, []
                 time.sleep(.5)
+                waiting[point] = shown, wide, looks, pictures, "opening"
                 prove(window)
+                asked = time.perf_counter()
+                window.send(0x100, 0x50)  # P
+                answered = time.perf_counter()
+                window.send(0x101, 0x50)
+                ran = clock_of(folder)
+                # Each of the two times is as long as it can have been.
+                first, last = after_deal(began, handled, asked, answered, ran)
+                firsts["deal"].append(last)
+                firsts["first opening after its deal"].append(None if shown[0] is None else shown[0] - first)
             finally:
                 stop(folder, app, window)
-        every.setdefault("first", []).extend(firsts)
-        report(f"{name}, first opening with its deal", every["first"], DEAL.get(board, 100))
+        for key, values in firsts.items():
+            every.setdefault(key, []).extend(values)
+            report(f"{name}, {key}", every[key], DEAL.get(board, 100) - limit if key == "deal" else 0)
 
     def spent():
         """The seconds of processor time so far: of all cores, and of all programs but the game and this one."""
@@ -562,6 +651,8 @@ def main():
     parser.add_argument("--busy", type=int, default=0, help="so many cores have other work: what the machine does already counts")
     parser.add_argument("--limit", type=float, default=50, help="milliseconds, 0 for none")
     parser.add_argument("--sounds", action="store_true", help="with the sounds of the game on")
+    parser.add_argument("--commit", help="time the program of the green Build of this commit, and no other")
+    parser.add_argument("--read", action="store_true", help="a person has read what the commit changes of the rules of the Build")
     parser.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     boards = args.boards.split(",")
@@ -569,7 +660,18 @@ def main():
         parser.error(f"--boards takes {', '.join(LEVELS)}")
     if args.inside:
         return inside(str(args.program), boards, args.busy, args.limit, int(args.sounds))
-    sys.path.insert(0, str(sdk_tools(args.program)))
+    environment = dict(os.environ)
+    if args.commit:
+        import ci_tests
+        folder = ROOT / "build/timed"
+        try:
+            ci_tests.newest()
+            print("the program of", ci_tests.handed(args.commit, folder, args.read), flush=True)
+            environment["IMPOSSIBLE_SDK_DIR"] = str(ci_tests.sdk_module("bootstrap").tools_root() / f"sdk-{ci_tests.pinned()}")
+        except (ci_tests.Refused, ci_tests.NotKnown) as refused:
+            raise SystemExit(f"measure_input: {refused}") from None
+        args.program = folder / "Minesweeper.exe"
+    sys.path.insert(0, str(sdk_tools(args.program, environment)))
     sys.dont_write_bytecode = True
     import private_desktop
 

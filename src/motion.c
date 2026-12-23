@@ -31,7 +31,7 @@ void motion_play(View *v, const int16_t *origin, int origins) {
         origins = 1;
     }
     static uint32_t away[sizeof m->turn/sizeof *m->turn];
-    uint32_t farthest = 0;
+    uint32_t farthest = 0, nearest = UINT32_MAX;
     for (int i = 0; i < b->count; i++) {
         Face face = board_face(b,i);
         m->turn[i] = STILL;
@@ -49,9 +49,16 @@ void motion_play(View *v, const int16_t *origin, int origins) {
         }
         away[i] = root(least);
         if (away[i] > farthest) farthest = away[i];
+        /* An empty square that was held down looks the same when it is open. */
+        bool shows = face != DIGIT || b->cells[i].number || !(m->was[i] & SUNK);
+        if (shows && away[i] < nearest) nearest = away[i];
     }
     motion_end(v);
     if (!opened) return; /* a mark, or nothing */
+    /* The first picture answers the input, so the wave starts at the nearest square that shows something new. */
+    if (nearest > farthest) nearest = 0;
+    for (int i = 0; i < b->count; i++) away[i] = away[i] > nearest ? away[i]-nearest : 0;
+    farthest -= nearest;
     /* So many milliseconds for so far, unless the last would come too late. */
     im_rect r = tile_box(v,0,IM_ONE,0);
     uint64_t time = PACE, way = (uint64_t)(r.right-r.left);
@@ -85,8 +92,9 @@ int motion_share(const View *v, int index) {
     const Motion *m = &v->motion;
     if (!motion_moves(v,index)) return MOVED;
     uint64_t gone = v->now-m->start, turn = m->turn[index];
-    if (gone <= turn) return 0;
-    return gone-turn >= m->fade ? MOVED : (int)((gone-turn)*MOVED/m->fade);
+    if (gone < turn) return 0;
+    /* A fade begins one frame in: at its very start the square looks as it did before. */
+    return gone-turn >= m->fade ? MOVED : (int)((gone-turn+FRAME)*MOVED/(m->fade+FRAME));
 }
 
 /* The square as it was, under the focus ring and the pointer of now. */
