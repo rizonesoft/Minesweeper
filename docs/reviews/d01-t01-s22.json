@@ -1,0 +1,116 @@
+{
+  "ref": "D01 T01 \u00a722",
+  "title": "Sounds",
+  "implementation_sha": "c4048575e1220165a42c6b18760e0ffe6c268b00",
+  "date": "2026-12-23",
+  "reviews": [
+    {
+      "round": 1,
+      "report": "docs/reviews/01-minesweeper/D01-T01-s22.md",
+      "verdict": "fixed",
+      "writer_model": "claude-opus-5-6"
+    }
+  ],
+  "checks": [
+    "python3 tools/make_sounds.py --check -> exit 0",
+    "python3 -m unittest tests.test_sounds tests.test_guide -> OK",
+    "tests.test_window.Window.test_input_is_seen_at_once -> Ran 1 test in 797.762s OK",
+    "sounds-tests, sounds-tests stuck, play-tests, hint-tests, settings-tests -> exit 0 each",
+    "gh run view 51416366021 -> success, the green Build of ae9139e1, which differs from this commit in one line of the review record"
+  ],
+  "completion": {
+    "report": "docs/reviews/01-minesweeper/D01-T01-s22.md",
+    "verdict": "completed",
+    "candidate": "d1af1d570da7e8307bd389bd159391e720ae2ab8",
+    "reviewer": "astra",
+    "model": "gpt-6.3-astra",
+    "filed": [],
+    "writer_model": "claude-opus-5-6"
+  },
+  "rounds_spent": 1,
+  "round_cap": 33,
+  "plan": {
+    "report": "docs/reviews/01-minesweeper/D01-T01-s22.md",
+    "candidate": "9b4b91dabe411a10b97fd4f3460b8cc886dbe316",
+    "reviewer": "astra",
+    "model": "gpt-6.3-astra",
+    "effort": "medium",
+    "lenses": [
+      "plan"
+    ],
+    "writer_model": "claude-opus-5-6"
+  },
+  "schedule_sha": "9b4b91dabe411a10b97fd4f3460b8cc886dbe316",
+  "schedule": {
+    "policy": "three-pass",
+    "pass_cap": 33,
+    "blocking": [
+      "P1",
+      "P2"
+    ],
+    "finding_classes": true,
+    "recurrence_cap": 3,
+    "replan_cap": 2,
+    "threat_model": true,
+    "plan": {
+      "effort": "medium",
+      "lenses": [
+        "plan"
+      ]
+    },
+    "rounds": [
+      {
+        "effort": "medium",
+        "lenses": [
+          "adversarial",
+          "integration",
+          "source-defect",
+          "consistency",
+          "quality",
+          "optimization",
+          "design"
+        ]
+      }
+    ],
+    "completion": {
+      "effort": "low",
+      "lenses": [
+        "plan-delivery",
+        "record"
+      ]
+    },
+    "reconciliation": {
+      "effort": "low",
+      "lenses": [
+        "adversarial",
+        "integration",
+        "plan-delivery",
+        "record"
+      ]
+    },
+    "lenses": {
+      "thread-safety": "Which state is reached from two threads (UI, worker, callback, timer) without one lock or atomic owning it, and which lock order, wait, cancellation or teardown can deadlock or run after its owner is gone?",
+      "memory-safety": "Which pointer, reference, view, handle or iterator can outlive what it refers to, and which size, index or cast is trusted unchecked?"
+    }
+  },
+  "passes_spent": 6,
+  "pass_cap": 33,
+  "writer_model": "claude-opus-5-6",
+  "reconciliations": [
+    {
+      "run": "2026-12-23T18:23:11Z",
+      "candidate": "5dc1486dbf4cb3a11e1806eea1d988e3b03c2379",
+      "writer_model": "claude-opus-5-6"
+    },
+    {
+      "run": "2026-12-23T18:39:58Z",
+      "candidate": "aa365549376449513eeefefeeb1d04c190f8ba59",
+      "writer_model": "claude-opus-5-6"
+    },
+    {
+      "run": "2026-12-23T19:10:54Z",
+      "candidate": "d1af1d570da7e8307bd389bd159391e720ae2ab8",
+      "writer_model": "claude-opus-5-6"
+    }
+  ]
+}

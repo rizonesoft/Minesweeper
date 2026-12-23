@@ -47,7 +47,7 @@ Sections: 27 | Checklist items: 230
 | [x]    | D01 T01 §19 | Statistics and help                         | display-session, dialog               | 16    |
 | [x]    | D01 T01 §20 | Settings                                    | display-session, settings             | 16    |
 | [x]    | D01 T01 §21 | The game that waits                         | display-session, placement            | 7     |
-| [ ]    | D01 T01 §22 | Sounds                                      | display-session, sound                | 9     |
+| [x]    | D01 T01 §22 | Sounds                                      | display-session, sound                | 9     |
 | [x]    | D01 T01 §23 | Motion                                      | display-session                       | 11    |
 | [ ]    | D01 T01 §24 | Large boards, zoom and maximise             | display-session, scroll               | 8     |
 | [ ]    | D01 T01 §25 | Screen reader                               | display-session, uia                  | 8     |
@@ -77,6 +77,6 @@ Sections: 1 | Checklist items: 4
 | ------ | ----------- | ------------------- | -------- | ----- |
 | [ ]    | D01 T01 §28 | The operator's look | operator | 4     |
 
-Progress: 22/36 verified sections, 4 ready to run now.
+Progress: 23/36 verified sections, 3 ready to run now.
 
-Checklist: 206/284 items completed (includes Commit items).
+Checklist: 207/284 items completed (includes Commit items).

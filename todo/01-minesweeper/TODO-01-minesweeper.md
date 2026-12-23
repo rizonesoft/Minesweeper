@@ -53,7 +53,7 @@ title: "TODO-01 -- Minesweeper"
 | 19 | §19 | Statistics and help | §6, §15 | [x] |
 | 20 | §20 | Settings | §6, §15, §8 | [x] |
 | 21 | §21 | The game that waits | §6, §14 | [x] |
-| 22 | §22 | Sounds | §20 | [ ] |
+| 22 | §22 | Sounds | §20 | [x] |
 | 23 | §23 | Motion | §11, §12, §20 | [x] |
 | 24 | §24 | Large boards, zoom and maximise | §12, §17, §21 | [ ] |
 | 25 | §25 | Screen reader | §13, §15, §18, §20, §19, §17, §16 | [ ] |
@@ -1023,9 +1023,12 @@ Short, quiet and our own. Off until they are wanted.
 - [x] Follow the setting, off for a new player. Done when: `tests/settings_tests.c` reads no call until Sounds is on, one for the next move after that, and none after it is off again; a sound that plays when it is turned off ends. Cheaper substitute: on at first.
 - [x] Hear it from the real program. Done when: `tests/test_sounds.py` finds with the SDK's look at Windows' mixer, or with a recording of what the device plays, that `Minesweeper.exe` with Sounds on sounds after a move and is silent with Sounds off, on a computer with a device; without one it is skipped with that reason and named so in `NOT_THERE` of `tools/ci_tests.py`. Cheaper substitute: the fake player.
 - [x] Say in `docs/guide/settings.md` which sounds there are, in place of "not there yet", and hold the sentence on networks in `docs/guide/files.md` to tier 3 in `tests/test_guide.py`. Done when: `python3 -m unittest tests.test_guide` passes with that text and fails when tier 3 gets a function for a network. Cheaper substitute: the old sentence.
-- [ ] Commit: `window: sounds`
+- [x] Commit: `window: sounds`
 
 **Test checkpoint:** `tier` in `app.json` is 3, `python3 tools/make_sounds.py --check`, `python3 -m unittest tests.test_sounds tests.test_guide tests.test_window.Window.test_input_is_seen_at_once` and the programs `sounds-tests`, `sounds-tests stuck`, `play-tests`, `hint-tests` and `settings-tests` exit 0; each new check fails when the line that it holds is taken out; the build of the commit is green at GitHub (§33).
+
+> **Verified:** 2026-12-23 | §22 | c4048575e1220165a42c6b18760e0ffe6c268b00
+> **Review:** `docs/reviews/d01-t01-s22.json`
 
 ## 23. Motion
 
