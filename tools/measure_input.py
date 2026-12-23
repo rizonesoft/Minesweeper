@@ -13,7 +13,7 @@ deal may take on top.
 --busy 4 is four busy cores of the whole machine beside the game and this program: what others
 take counts, and only what is missing is added. It is read each second for as long as the times
 are taken, so a load is added when other work ends. The last line says how many cores were busy.
-Fewer than that for more than 5 percent of the seconds is a failure, whatever the times are.
+Fewer than that in one second is a failure, whatever the times are: they are taken again.
 
 With --sounds the game plays its sounds meanwhile, and a mixer that does not know the
 program after them is a failure.
@@ -118,7 +118,6 @@ class Load:
 
     start() gives a load of one core, with kill() and wait(seconds)."""
     SPARE = .5  # it aims so much higher, so that other work which varies a little does not go below
-    PART = .95  # of the seconds
 
     def __init__(self, wanted, start):
         self.wanted, self.start, self.running, self.seconds = wanted, start, [], []
@@ -145,10 +144,10 @@ class Load:
         """What was seen, and what is wrong with it or None."""
         if not self.seconds:
             return "no second of the load was read", "no second of the load was read"
-        enough = sum(busy >= self.wanted for busy in self.seconds)/len(self.seconds)
+        short = sum(busy < self.wanted for busy in self.seconds)
         said = f"busy cores beside the game: {statistics.median(self.seconds):.1f} in the median, {min(self.seconds):.1f} at least, " \
-               f"{self.wanted} or more in {enough:.0%} of {len(self.seconds)} seconds"
-        return said, None if enough >= self.PART else f"the load was not there: {said}"
+               f"fewer than {self.wanted} in {short} of {len(self.seconds)} seconds"
+        return said, f"the load was not there the whole time, take the times again: {said}" if short else None
 
 
 def percentile(times, part):

@@ -85,7 +85,7 @@ class Missing(unittest.TestCase):
         self.assertEqual(len(ended), 5)
 
     def test_a_load_that_goes_is_a_failure(self):
-        for seconds, fine in (([4.0]*95 + [0]*5, True), ([4.0]*94 + [0]*6, False), ([11]*40 + [3.9]*60, False), ([], False)):
+        for seconds, fine in (([4.0]*100, True), ([8]*199 + [3.9], False), ([0] + [8]*199, False), ([11]*40 + [3.9]*60, False), ([], False)):
             load = Load(4, lambda: self.One([]))
             for busy in seconds:
                 load.second(busy)
