@@ -29,7 +29,7 @@ Sections: 6 | Checklist items: 38
 
 ### Phase 2: Window
 
-Sections: 27 | Checklist items: 216
+Sections: 27 | Checklist items: 220
 
 | Status | Reference   | Deliverable                                 | Needs                                 | Items |
 | ------ | ----------- | ------------------------------------------- | ------------------------------------- | ----- |
@@ -42,15 +42,15 @@ Sections: 27 | Checklist items: 216
 | [x]    | D01 T01 §14 | Result under the board                      | display-session                       | 4     |
 | [x]    | D01 T01 §15 | Level and More menus                        | display-session, menus, dialog        | 16    |
 | [x]    | D01 T01 §16 | Pause                                       | display-session, pause-events         | 4     |
-| [ ]    | D01 T01 §17 | Custom board                                | display-session, dialog, number       | 7     |
+| [ ]    | D01 T01 §17 | Custom board                                | display-session, dialog, number       | 8     |
 | [x]    | D01 T01 §18 | Practice in the window                      | display-session                       | 19    |
 | [x]    | D01 T01 §19 | Statistics and help                         | display-session, dialog               | 16    |
 | [x]    | D01 T01 §20 | Settings                                    | display-session, settings             | 16    |
 | [x]    | D01 T01 §21 | The game that waits                         | display-session, placement            | 7     |
-| [ ]    | D01 T01 §22 | Sounds                                      | display-session, sound                | 6     |
+| [ ]    | D01 T01 §22 | Sounds                                      | display-session, sound                | 7     |
 | [x]    | D01 T01 §23 | Motion                                      | display-session                       | 11    |
-| [ ]    | D01 T01 §24 | Large boards, zoom and maximise             | display-session, scroll               | 7     |
-| [ ]    | D01 T01 §25 | Screen reader                               | display-session, uia                  | 7     |
+| [ ]    | D01 T01 §24 | Large boards, zoom and maximise             | display-session, scroll               | 8     |
+| [ ]    | D01 T01 §25 | Screen reader                               | display-session, uia                  | 8     |
 | [ ]    | D01 T01 §26 | Every scale, contrast and size              | display-session                       | 7     |
 | [ ]    | D01 T01 §29 | Redraw only what changed                    | display-session                       | 11    |
 | [ ]    | D01 T01 §32 | User guide                                  | windows-host                          | 7     |
@@ -79,4 +79,4 @@ Sections: 1 | Checklist items: 3
 
 Progress: 21/36 verified sections, 5 ready to run now.
 
-Checklist: 182/269 items completed (includes Commit items).
+Checklist: 182/273 items completed (includes Commit items).
