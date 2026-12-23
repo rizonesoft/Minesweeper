@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from measure_input import NO_SCALE, arrives, missing, percentile, placements, sdk_tools, why_not
+from measure_input import NO_SCALE, Load, arrives, percentile, placements, sdk_tools, why_not
 
 
 def tile(ground, ink):
@@ -62,14 +62,37 @@ class Placements(unittest.TestCase):
 
 
 class Missing(unittest.TestCase):
-    def test_only_the_load_that_is_missing(self):
-        for used, loads in ((0, 4), (.02, 4), (2/24, 2), (3.5/24, 1), (4/24, 0), (1, 0)):
-            self.assertEqual(missing(4, used, 24), loads, used)
-        self.assertEqual(missing(0, 0, 24), 0)
-        self.assertEqual(missing(4, .5, 4), 2)
+    class One:
+        def __init__(self, ended):
+            self.ended = ended
 
+        def kill(self):
+            self.ended.append(self)
 
-class Percentile(unittest.TestCase):
+        def wait(self, seconds):
+            return 0
+
+    def test_the_load_is_there_for_as_long_as_the_times_are_taken(self):
+        """Other programs take six cores, end their work and begin again. The number of loads follows them."""
+        ended = []
+        load = Load(4, lambda: self.One(ended))
+        running = []
+        for others in (6, 6, 0, 0, 0, 0, 3, 3, 3, 3, 9, 9, 9, 9, 9, 9):
+            load.second(others + len(load.running))
+            running.append(len(load.running))
+        self.assertEqual(running, [0, 0, 5, 5, 5, 5, 4, 3, 3, 3, 2, 1, 0, 0, 0, 0])
+        self.assertEqual([n for n, busy in enumerate(load.seconds) if busy < 4], [2])  # the one second in which the work ended
+        self.assertEqual(len(ended), 5)
+
+    def test_a_load_that_goes_is_a_failure(self):
+        for seconds, fine in (([4.0]*95 + [0]*5, True), ([4.0]*94 + [0]*6, False), ([11]*40 + [3.9]*60, False), ([], False)):
+            load = Load(4, lambda: self.One([]))
+            for busy in seconds:
+                load.second(busy)
+            self.assertEqual(load.told()[1] is None, fine, seconds[-1:])
+            load.stop()
+            self.assertEqual(load.running, [])
+
     def test_one_slow_time_of_twenty(self):
         self.assertEqual(percentile([1]*19 + [90], .95), 1)
         self.assertEqual(percentile([1]*18 + [80, 90], .95), 80)

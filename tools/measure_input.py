@@ -10,9 +10,10 @@ all its times: no slow one is left out. An input that never shows fails at once.
 The first opening of a fresh board deals it as well, so it has the time that a
 deal may take on top.
 
---busy 4 is four busy cores of the whole machine: what other programs take counts, and only
-what is missing is added. A machine that is that busy already gets no load. The first line
-says what was in use and how many loads were added.
+--busy 4 is four busy cores of the whole machine beside the game and this program: what others
+take counts, and only what is missing is added. It is read each second for as long as the times
+are taken, so a load is added when other work ends. The last line says how many cores were busy.
+Fewer than that for more than 5 percent of the seconds is a failure, whatever the times are.
 
 With --sounds the game plays its sounds meanwhile, and a mixer that does not know the
 program after them is a failure.
@@ -25,9 +26,11 @@ import argparse
 import math
 import os
 import shutil
+import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import zlib
 from pathlib import Path
@@ -110,9 +113,42 @@ def arrives(frame, looks, final):
     return any(sum(min(l, f) - 2 <= v <= max(l, f) + 2 for v, l, f in zip(frame, look, final)) >= .98*len(frame) for look in looks)
 
 
-def missing(wanted, used, cores):
-    """How many loads to start so that `wanted` cores are busy, when `used` of the time of all `cores` is taken already."""
-    return max(0, math.ceil(wanted - used*cores - .01))
+class Load:
+    """Keeps `wanted` cores busy beside the game: told each second how many were, it starts what is missing and ends what is too much.
+
+    start() gives a load of one core, with kill() and wait(seconds)."""
+    SPARE = .5  # it aims so much higher, so that other work which varies a little does not go below
+    PART = .95  # of the seconds
+
+    def __init__(self, wanted, start):
+        self.wanted, self.start, self.running, self.seconds = wanted, start, [], []
+
+    def second(self, busy, counted=True):
+        """`busy` cores were in use in the last second, the loads of its own among them."""
+        if counted:
+            self.seconds.append(busy)
+        for _ in range(min(math.ceil(self.wanted + self.SPARE - busy), self.wanted + 1 - len(self.running))):
+            self.running.append(self.start())
+        if self.running and busy - 1 > self.wanted + 2*self.SPARE:
+            self.end(self.running.pop())
+
+    @staticmethod
+    def end(one):
+        one.kill()
+        one.wait(10)
+
+    def stop(self):
+        while self.running:
+            self.end(self.running.pop())
+
+    def told(self):
+        """What was seen, and what is wrong with it or None."""
+        if not self.seconds:
+            return "no second of the load was read", "no second of the load was read"
+        enough = sum(busy >= self.wanted for busy in self.seconds)/len(self.seconds)
+        said = f"busy cores beside the game: {statistics.median(self.seconds):.1f} in the median, {min(self.seconds):.1f} at least, " \
+               f"{self.wanted} or more in {enough:.0%} of {len(self.seconds)} seconds"
+        return said, None if enough >= self.PART else f"the load was not there: {said}"
 
 
 def percentile(times, part):
@@ -170,7 +206,7 @@ def inside(program, boards, busy, limit, sounds):
         function.restype = w.HANDLE
     user.SetThreadDpiAwarenessContext(w.HANDLE(-4))
     user.SendMessageW.argtypes = [w.HWND, w.UINT, ct.c_size_t, ct.c_ssize_t]
-    failures = []
+    failures, apps = [], []
 
     class Window:
         def __init__(self, app):
@@ -285,6 +321,7 @@ def inside(program, boards, busy, limit, sounds):
         (folder / "Minesweeper").mkdir()
         (folder / "Minesweeper" / "game.bin").write_bytes(data)
         app = subprocess.Popen([program], cwd=folder, env=dict(os.environ, LOCALAPPDATA=str(folder), USERPROFILE=str(folder)))
+        apps.append(app)
         return folder, app
 
     def stop(folder, app, window):
@@ -453,25 +490,46 @@ def inside(program, boards, busy, limit, sounds):
         every.setdefault("first", []).extend(firsts)
         report(f"{name}, first opening with its deal", every["first"], DEAL.get(board, 100))
 
-    def processor_use(seconds=3):
-        """The part of the processor that all of Windows takes, over so many seconds."""
-        def now():
-            idle, kernel, user_time = (ct.c_ulonglong() for _ in range(3))
-            if not ct.windll.kernel32.GetSystemTimes(ct.byref(idle), ct.byref(kernel), ct.byref(user_time)):
+    def spent():
+        """The seconds of processor time so far: of all cores, and of all programs but the game and this one."""
+        def read(function, *first):
+            times = [ct.c_ulonglong() for _ in range(4 if first else 3)]
+            if not function(*first, *map(ct.byref, times)):
                 raise ct.WinError()
-            return idle.value, kernel.value + user_time.value  # kernel time holds the idle time
-        idle, whole = now()
-        time.sleep(seconds)
-        idle, whole = (after - before for after, before in zip(now(), (idle, whole)))
-        return 1 - idle/whole
+            return [t.value/1e7 for t in times]
+        idle, kernel, others = read(ct.windll.kernel32.GetSystemTimes)
+        own = sum(sum(read(ct.windll.kernel32.GetProcessTimes, w.HANDLE(int(app._handle)))[2:]) for app in list(apps))
+        return kernel + others, kernel + others - idle - own - time.process_time()  # the kernel's time holds the idle time
 
-    load = "import sys,threading,time\nthreading.Thread(target=lambda:(sys.stdin.read(),__import__('os')._exit(0)),daemon=True).start()\n" \
+    def cores_busy(before, after):
+        whole, used = (b - a for a, b in zip(before, after))
+        return used/whole*os.cpu_count()
+
+    def keep_busy():
+        try:
+            before = spent()
+            while not over.wait(1):
+                after = spent()
+                load.second(cores_busy(before, after))
+                before = after
+        except Exception as problem:  # a thread that ends says nothing by itself
+            failures.append(f"the load could not be read: {problem!r}")
+
+    spin = "import sys,threading,time\nthreading.Thread(target=lambda:(sys.stdin.read(),__import__('os')._exit(0)),daemon=True).start()\n" \
            "end=time.time()+3500\nwhile time.time()<end: pass"
-    used, cores = processor_use(), os.cpu_count()
-    loads = missing(busy, used, cores)
-    print(f"processor before the times: {used:.0%} of {cores} cores in use; {loads} loads added, so that {busy} cores are busy", flush=True)
-    others = [subprocess.Popen([sys.executable, "-c", load], stdin=subprocess.PIPE) for _ in range(loads)]
+    load = Load(busy, lambda: subprocess.Popen([sys.executable, "-c", spin], stdin=subprocess.PIPE))
+    over, keeper = threading.Event(), threading.Thread(target=keep_busy)
     try:
+        if busy:
+            for _ in range(15):  # nothing is timed before the load is there
+                before = spent()
+                time.sleep(1)
+                seen = cores_busy(before, spent())
+                if seen >= busy:
+                    break
+                load.second(seen, counted=False)
+            print(f"before the times: {seen:.1f} of {os.cpu_count()} cores busy, {len(load.running)} loads of its own", flush=True)
+            keeper.start()
         for board in boards:
             for shape in (0, 1):
                 every = {}
@@ -484,9 +542,15 @@ def inside(program, boards, busy, limit, sounds):
                     print("  over the limit, so more times are taken:", "; ".join(slow), flush=True)
                     del failures[before:]
     finally:
-        for other in others:
-            other.kill()
-            other.wait(10)
+        over.set()
+        if keeper.ident:
+            keeper.join()
+        load.stop()
+    if busy:
+        said, wrong = load.told()
+        print(said)
+        if wrong:
+            failures.append(wrong)
     for failure in failures:
         print("FAIL:", failure)
     return 1 if failures else 0
