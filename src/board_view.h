@@ -18,6 +18,8 @@ static inline im_fixed tile_type(const View *v, im_rect r) {
     return (r.right-r.left)*(v->game.board.shape == HEXAGON ? 48 : 55)/100;
 }
 
+enum { CAPACITY = 960 }; /* squares of the largest board */
+
 typedef struct {
     Face face;
     int number, hint;
@@ -36,7 +38,7 @@ Tile board_tile(const View *v, int index);
 im_rect tile_box(const View *v, int index, im_fixed scale, int title);
 int tile_hit(const View *v, int x, int y);
 bool board_draw(View *v, im_surface *s, int title, bool active);
-/* Whether the kept picture of a square is no longer that of now. False when
-   nothing that is kept fits. */
-bool board_changed(View *v, int index, bool *changed);
+/* Which squares no longer look as in the kept pictures. False when nothing
+   that is kept fits. */
+bool board_changed(const View *v, bool *changed);
 void square_release(View *v);

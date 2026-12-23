@@ -29,7 +29,7 @@ Sections: 6 | Checklist items: 38
 
 ### Phase 2: Window
 
-Sections: 26 | Checklist items: 211
+Sections: 27 | Checklist items: 216
 
 | Status | Reference   | Deliverable                                 | Needs                                 | Items |
 | ------ | ----------- | ------------------------------------------- | ------------------------------------- | ----- |
@@ -59,6 +59,7 @@ Sections: 26 | Checklist items: 211
 | [ ]    | D01 T01 §31 | README, banner and pictures                 | windows-host                          | 7     |
 | [ ]    | D01 T01 §34 | Website                                     | site-kit                              | 6     |
 | [ ]    | D01 T01 §35 | Drift checks and repair                     | site-kit                              | 5     |
+| [ ]    | D01 T01 §36 | Show a move before it is saved              | windows-host, display-session         | 5     |
 
 ### Phase 3: Endurance and release
 
@@ -76,6 +77,6 @@ Sections: 1 | Checklist items: 3
 | ------ | ----------- | ------------------- | -------- | ----- |
 | [ ]    | D01 T01 §28 | The operator's look | operator | 3     |
 
-Progress: 21/35 verified sections, 5 ready to run now.
+Progress: 21/36 verified sections, 5 ready to run now.
 
-Checklist: 182/264 items completed (includes Commit items).
+Checklist: 182/269 items completed (includes Commit items).

@@ -5,12 +5,17 @@
 At 150 percent, on a private desktop and in a profile of its own. What an input
 shows is read from the pixels of the very square, so an input that never shows
 is a failure. It exits 1 and names each input whose 95th percentile is over the
-limit. Other work on the computer can only add time, so a board that is over the
-limit is timed again, three times at most, and has to be over it each time to
-fail. An input that never shows fails at once. The first opening of a fresh board deals it as well, so it has the time
-that a deal may take on top.
+limit. A board that is over it is timed twice more, and the percentile is that of
+all its times: no slow one is left out. An input that never shows fails at once.
+The first opening of a fresh board deals it as well, so it has the time that a
+deal may take on top.
+
+A flag or an opening shows with the first picture on the way from what a covered
+square looks like (at rest, below the pointer or pressed) to what stands there in
+the end. A square that is only let go is one of the covered looks and does not count.
 """
 import argparse
+import math
 import os
 import shutil
 import subprocess
@@ -22,8 +27,10 @@ from pathlib import Path
 
 LEVELS = {"easy": (0, 10, 10, 14), "medium": (1, 15, 13, 34), "hard": (2, 24, 16, 81), "custom": (3, 40, 24, 180)}
 SAMPLES = 100
-TRIES = 3
+FIRSTS = 20  # each needs a window of its own
+SERIES = 3
 DPI = 144
+PLAIN = 20  # so many values of a picture have to differ
 READY, PLAYING = 0, 1
 DEAL = {"custom": 2000}  # of a level it is 100 (D01 T01 §4)
 
@@ -74,9 +81,20 @@ def saved(board, shape, mines=None):
     return body + zlib.crc32(body).to_bytes(4, "little")
 
 
-def percentile(values, part):
-    values = sorted(values)
-    return values[min(len(values) - 1, int(len(values)*part))]
+def arrives(frame, looks, final):
+    """Whether a picture is on the way from one of these looks to the final one."""
+    def apart(a, b):
+        return sum(abs(x - y) > 2 for x, y in zip(a, b))
+    if any(apart(frame, look) < PLAIN for look in looks):
+        return False
+    return any(sum(min(l, f) - 2 <= v <= max(l, f) + 2 for v, l, f in zip(frame, look, final)) >= .98*len(frame) for look in looks)
+
+
+def percentile(times, part):
+    """The value that this part of the times does not pass. Of less than 20, 95 percent is the worst, whatever it was."""
+    if part*len(times) > len(times) - 1:
+        raise ValueError(f"{len(times)} times are too few for {part:.0%}")
+    return sorted(times)[math.ceil(part*len(times)) - 1]
 
 
 def inside(program, boards, busy, limit):
@@ -112,11 +130,8 @@ def inside(program, boards, busy, limit):
             self.handle = w.HWND(found[0])
             user.WaitForInputIdle(w.HANDLE(int(app._handle)), 5000)
             now = user.GetDpiForWindow(self.handle)
-            if now != DPI:
-                r = w.RECT()
-                user.GetWindowRect(self.handle, ct.byref(r))
-                to = w.RECT(r.left, r.top, r.left + (r.right-r.left)*DPI//now, r.top + (r.bottom-r.top)*DPI//now)
-                user.SendMessageW(self.handle, 0x2E0, DPI | DPI << 16, ct.addressof(to))
+            if now != DPI:  # the SDK draws at the scale of the display, whatever a message says
+                raise SystemExit(f"measure_input: this display is at {now*100//96} percent, and the limit is set at {DPI*100//96}")
             # Windows makes it active some time after it is shown. Nobody types into it before.
             info = (w.DWORD*18)(72)
             for _ in range(1000):
@@ -148,23 +163,41 @@ def inside(program, boards, busy, limit):
                 raise ct.WinError()
             gdi.GdiFlush()
             data = ct.string_at(bits, side*side*4)
+            data = data[::4] + data[1::4] + data[2::4]
             gdi.SelectObject(w.HANDLE(self.memory), w.HANDLE(old))
             gdi.DeleteObject(w.HANDLE(sheet))
             return data
 
-        def shows(self, act, centre, side, unlike):
+        def shows(self, act, centre, side, looks):
             """Milliseconds from the message to the end of the paint after which the square looks like none of these."""
             start = time.perf_counter()
             act()
+            done = time.perf_counter()
             while True:
                 self.paint()
                 seen = time.perf_counter()
                 now = self.pixels(centre, side)
-                if now not in unlike:
+                if now not in looks:
                     return (seen - start)*1000, now
-                if seen - start > .5:
+                if seen - done > 2:
                     return None, now
                 time.sleep(.001)
+
+        def watch(self, act, centre, side):
+            """Each new picture of a square with its time, until none has come for as long as a frame of a fade can take."""
+            found = []
+            start = time.perf_counter()
+            act()
+            done = last = time.perf_counter()
+            while time.perf_counter() - last < .06 or time.perf_counter() - done < .15:
+                self.paint()
+                seen = time.perf_counter()
+                now = self.pixels(centre, side)
+                if not found or now != found[-1][1]:
+                    found.append(((seen - start)*1000, now))
+                    last = seen
+                time.sleep(.001)
+            return found
 
         def settle(self):
             time.sleep(.25)
@@ -173,10 +206,10 @@ def inside(program, boards, busy, limit):
     def report(name, times, extra=0):
         missing = sum(t is None for t in times)
         times = [t for t in times if t is not None]
-        if missing or not times:
-            failures.append(f"{name}: {missing} never showed")
-            print(f"  {name}: {missing} never showed", flush=True)
-        if not times:
+        if missing or len(times) < FIRSTS:
+            failures.append(f"{name}: {len(times)} showed and {missing} never did")
+            print(f"  {failures[-1]}", flush=True)
+        if len(times) < FIRSTS:
             return
         middle, most, worst = percentile(times, .5), percentile(times, .95), max(times)
         print(f"  {name}: {len(times)}, median {middle:.1f} ms, 95th percentile {most:.1f}, worst {worst:.1f}", flush=True)
@@ -221,10 +254,31 @@ def inside(program, boards, busy, limit):
                 found[i] = at
         return found
 
-    def one(board, shape):
+    def one(board, shape, every):
         name = f"{board}, {'hexagons' if shape else 'squares'}"
         inner, outer = 33, 63  # inside a square, and with its focus ring
         times = {key: [] for key in ("hover", "press", "flag", "opening", "key")}
+        waiting = {}  # what has to be seen in the end where a move was timed
+
+        def prove(window):
+            """What was asked for stands there now, so the first picture on the way to it can be told."""
+            if waiting:
+                window.settle()
+            for point, (times, side, looks, pictures) in waiting.items():
+                window.send(0x200, 0, point)
+                window.paint()
+                final = window.pixels(point, side)
+                times.append(next((t for t, frame in pictures if arrives(frame, looks, final)), None))
+            waiting.clear()
+
+        def covered(window, away, point, side):
+            """A covered square at rest and below the pointer."""
+            looks = []
+            for place in (away, point):
+                window.send(0x200, 0, place)
+                window.paint()
+                looks.append(window.pixels(point, side))
+            return looks
         mines, alone = spread(shape, *LEVELS[board][1:])
         for _ in range(12):
             if len(times["opening"]) >= SAMPLES:
@@ -254,13 +308,14 @@ def inside(program, boards, busy, limit):
                     window.send(0x208, 0, away)
                     for n in range(SAMPLES):
                         point = at[squares[n*7 % len(squares)]]
-                        window.send(0x200, 0, point)
-                        window.paint()
-                        over = window.pixels(point, inner)
-                        t, down = window.shows(lambda: window.send(0x204, 2, point), point, inner, (over,))
+                        if point in waiting:
+                            prove(window)
+                        looks = covered(window, away, point, inner)
+                        t, down = window.shows(lambda: window.send(0x204, 2, point), point, inner, looks)
                         times["press"].append(t)
-                        t, _ = window.shows(lambda: window.send(0x205, 0, point), point, inner, (over, down))
-                        times["flag"].append(t)
+                        pictures = window.watch(lambda: window.send(0x205, 0, point), point, inner)
+                        waiting[point] = times["flag"], inner, looks + [down], pictures
+                    prove(window)
                     # What the first pass marked stands on some squares: go on to none.
                     data = (folder / "Minesweeper" / "game.bin").read_bytes()
                     for i in range(LEVELS[board][1]*LEVELS[board][2]):
@@ -284,41 +339,45 @@ def inside(program, boards, busy, limit):
                         if n >= 0:
                             times["key"].append(t)
                 for i in squares[:-3]:
-                    if len(times["opening"]) >= SAMPLES:
+                    if len(times["opening"]) + len(waiting) >= SAMPLES:
                         break
                     point = at[i]
-                    window.send(0x200, 0, point)
-                    window.paint()
-                    over = window.pixels(point, inner)
+                    looks = covered(window, away, point, inner)
                     window.send(0x201, 1, point)
                     window.paint()
-                    down = window.pixels(point, inner)
-                    t, _ = window.shows(lambda: window.send(0x202, 0, point), point, inner, (over, down))
-                    times["opening"].append(t)
+                    looks.append(window.pixels(point, inner))
+                    pictures = window.watch(lambda: window.send(0x202, 0, point), point, inner)
+                    waiting[point] = times["opening"], inner, looks, pictures
+                prove(window)
             finally:
                 stop(folder, app, window)
         for key, values in times.items():
             if len(values) < SAMPLES:
                 failures.append(f"{name}, {key}: only {len(values)} timed")
-            report(f"{name}, {key}", values)
+            every.setdefault(key, []).extend(values)
+            report(f"{name}, {key}", every[key])
         firsts = []
-        for n in range(5):
+        for n in range(FIRSTS):
             folder, app = start(saved(board, shape))
             window = None
             try:
                 window = Window(app)
                 at = places(window, board, shape)
                 point = at[list(at)[len(at)//2 + n]]
-                window.send(0x200, 0, point)
+                # An empty square that is open looks as it did pressed, so its neighbours count.
+                near, away = 160, (round(60*DPI/96), window.height - 8)
+                looks = covered(window, away, point, near)
                 window.send(0x201, 1, point)
                 window.settle()
-                # An empty square that is open looks as it did pressed, so its neighbours count.
-                near = 160
-                down = window.pixels(point, near)
-                firsts.append(window.shows(lambda: window.send(0x202, 0, point), point, near, (down,))[0])
+                looks.append(window.pixels(point, near))
+                pictures = window.watch(lambda: window.send(0x202, 0, point), point, near)
+                waiting[point] = firsts, near, looks, pictures
+                time.sleep(.5)
+                prove(window)
             finally:
                 stop(folder, app, window)
-        report(f"{name}, first opening with its deal", firsts, DEAL.get(board, 100))
+        every.setdefault("first", []).extend(firsts)
+        report(f"{name}, first opening with its deal", every["first"], DEAL.get(board, 100))
 
     load = "import sys,threading,time\nthreading.Thread(target=lambda:(sys.stdin.read(),__import__('os')._exit(0)),daemon=True).start()\n" \
            "end=time.time()+3500\nwhile time.time()<end: pass"
@@ -326,13 +385,14 @@ def inside(program, boards, busy, limit):
     try:
         for board in boards:
             for shape in (0, 1):
-                for again in range(TRIES):
+                every = {}
+                for series in range(SERIES):
                     before = len(failures)
-                    one(board, shape)
+                    one(board, shape, every)
                     slow = [f for f in failures[before:] if "the limit is" in f]
-                    if not slow or len(slow) < len(failures) - before or again + 1 == TRIES:
+                    if not slow or len(slow) < len(failures) - before or series + 1 == SERIES:
                         break
-                    print("  over the limit, once more:", "; ".join(slow), flush=True)
+                    print("  over the limit, so more times are taken:", "; ".join(slow), flush=True)
                     del failures[before:]
     finally:
         for other in others:

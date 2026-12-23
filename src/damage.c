@@ -65,12 +65,11 @@ static void menu_part(View *v, const Picture *p, int title) {
 
 /* The squares hold the colours, the size and the activity they were drawn with. */
 static bool tiles_find(View *v, int title) {
+    bool changed[CAPACITY];
     if (v->game.board.paused) return true;
-    for (int i = 0; i < v->game.board.count; i++) {
-        bool changed;
-        if (!board_changed(v,i,&changed)) return false;
-        if (changed) part_add(v,tile_box(v,i,v->scale,title),v->scale+IM_ONE);
-    }
+    if (!board_changed(v,changed)) return false;
+    for (int i = 0; i < v->game.board.count; i++)
+        if (changed[i]) part_add(v,tile_box(v,i,v->scale,title),v->scale+IM_ONE);
     return true;
 }
 

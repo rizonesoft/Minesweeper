@@ -129,6 +129,7 @@ typedef struct {
     im_dirty_rect parts[PARTS]; /* what the last paint drew, when it was not everything */
     int part_count;
     bool partial, painting, nested;
+    bool whole; /* all of the window is asked for since the last paint */
     int left, top, page_width, page_height; /* where the pixels that are drawn begin in the page */
     Control focus, hover, held, pressed, last_down;
     uint32_t pointer_id;

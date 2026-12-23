@@ -4,7 +4,6 @@
 #include "layer.h"
 #include "path.h"
 
-enum { CAPACITY = 960 };
 
 static im_fixed device(im_fixed x, im_fixed scale) {
     return (im_fixed)(((int64_t)x*scale+IM_ONE/2)>>16);
@@ -326,6 +325,7 @@ static bool drawn_whole(const View *v, const im_surface *s, Span a) {
     return a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom;
 }
 
+/* Only for a pixel that is drawn: another has no address. */
 static uint32_t *live_at(const View *v, const im_surface *s, uint32_t *out, int x, int y) {
     return out+(ptrdiff_t)(y-v->top)*s->stride+x-v->left;
 }
@@ -412,8 +412,8 @@ static bool fade_paint(View *v, im_surface *s, int index, im_rect r, uint32_t *o
     return ok;
 }
 
-/* `to` begins at the top left of the page. */
-static void fade_draw(const View *v, const im_surface *s, const struct Fade *f, int share, uint32_t *to, int stride) {
+/* `to` begins at the pixel `left`, `top` of the page. */
+static void fade_draw(const View *v, const im_surface *s, const struct Fade *f, int share, uint32_t *to, int stride, int left, int top) {
     int size = f->width*f->height;
     uint32_t part = (uint32_t)share, rest = MOVED-part;
     Span a = drawn_span(v,s,(Span){f->left,f->top,f->left+f->width,f->top+f->height});
@@ -425,7 +425,7 @@ static void fade_draw(const View *v, const im_surface *s, const struct Fade *f, 
         const uint32_t two = UINT32_MAX/257, half = 1u<<23 | 1u<<7;
         uint32_t low = ((c & two)*rest+(d & two)*part+half)>>8 & two;
         uint32_t high = (c>>8 & two)*rest+(d>>8 & two)*part+half;
-        to[(ptrdiff_t)y*stride+x] = low | (high & ~two);
+        to[(ptrdiff_t)(y-top)*stride+x-left] = low | (high & ~two);
     }
 }
 
@@ -502,7 +502,7 @@ static bool draw_hexagons(View *v, im_surface *s, int title, bool reuse, uint32_
             r.right+s->scale <= 0 || r.left-s->scale >= PX(s->width) || (f && !crosses[i])) continue;
         if (f) {
             if (!fade_paint(v,s,i,r,out)) return false;
-            fade_draw(v,s,f,f->now.share,live_at(v,s,out,0,0),s->stride);
+            fade_draw(v,s,f,f->now.share,out,s->stride,v->left,v->top);
         } else if (!paint_tile(v,s,shown(v,i),r)) return false;
         v->tile_draws++;
     }
@@ -517,8 +517,8 @@ static bool draw_hexagons(View *v, im_surface *s, int title, bool reuse, uint32_
         if (!f || empty(drawn_span(v,s,(Span){f->left,f->top,f->left+f->width,f->top+f->height}))) continue;
         int share = shown(v,i).share;
         if (!crosses[i]) {
-            fade_draw(v,s,f,share,live_at(v,s,out,0,0),s->stride);
-            if (cache) fade_draw(v,s,f,share,cache->pixels,width);
+            fade_draw(v,s,f,share,out,s->stride,v->left,v->top);
+            if (cache) fade_draw(v,s,f,share,cache->pixels,width,0,0);
             v->tile_draws++;
         }
         if (share == MOVED || crosses[i]) fade_free(v,i);
@@ -526,17 +526,16 @@ static bool draw_hexagons(View *v, im_surface *s, int title, bool reuse, uint32_
     return true;
 }
 
-bool board_changed(View *v, int index, bool *changed) {
+bool board_changed(const View *v, bool *changed) {
     const struct BoardCache *c = v->cache;
     const Board *b = &v->game.board;
     if (!c || c->shape != b->shape || c->columns != b->width || c->rows != b->count/b->width) return false;
-    Tile t = shown(v,index);
-    *changed = !same(c->tiles[index],t);
-    if (!*changed && t.share && t.share < MOVED) {
+    bool crosses[CAPACITY];
+    find_crossing(v,v->scale,crosses);
+    for (int i = 0; i < b->count; i++) {
+        Tile t = shown(v,i);
         /* One that crosses others is painted with them in each frame. */
-        bool crosses[CAPACITY];
-        find_crossing(v,v->scale,crosses);
-        *changed = crosses[index];
+        changed[i] = !same(c->tiles[i],t) || (crosses[i] && t.share && t.share < MOVED);
     }
     return true;
 }
@@ -585,7 +584,7 @@ static Fading draw_board(View *v, im_surface *s, int title, bool active) {
         if (!unchanged) {
             if (!drawn_whole(v,s,a)) return NOT_PAINTED;
             struct Fade *f = v->motion.fading[i];
-            if (f) fade_draw(v,s,f,tile.share,live_at(v,s,out,0,0),s->stride);
+            if (f) fade_draw(v,s,f,tile.share,out,s->stride,v->left,v->top);
             else if (!paint_tile(v,s,tile,r)) return NOT_PAINTED;
             if (tile.share == MOVED) fade_free(v,i);
             v->tile_draws++;

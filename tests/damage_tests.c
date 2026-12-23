@@ -9,9 +9,11 @@
 #undef im_alloc
 IM_MEMORY void *im_alloc(size_t bytes);
 static int allocations = -1, refused; /* no limit */
+static bool alone; /* one request is refused, and not those after it */
 void *test_alloc(size_t bytes) {
     if (!allocations) {
         refused++;
+        if (alone) allocations = -1;
         return NULL;
     }
     if (allocations > 0) allocations--;
@@ -418,80 +420,202 @@ static int waves(void) {
     return 0;
 }
 
-/* Windows asks for one square while a wave runs, and hears of the others. */
-static int uncovered(void) {
-    static uint8_t map[960];
-    for (int denied = 0; denied < 2; denied++) {
-        CHECK(!begin(board_level(EASY),EASY,SQUARE,false,AT_READY));
-        memset(map,0,sizeof map);
-        for (int i = 0; i < 14; i++) map[i] = 1;
-        CHECK(fixture_start(g,board_level(EASY),EASY,SQUARE,false,map,100));
-        view_layout(v);
-        CHECK(!check(1,0) && game_move(g,0,MARK,ms));
-        im_rect r = tile_box(v,99,v->scale,32);
-        int x = (r.left+r.right)/2/IM_ONE, y = (r.top+r.bottom)/2/IM_ONE;
-        at_point(IM_POINTER_DOWN,x,y,MOUSE,IM_MOUSE_BUTTON_PRIMARY,IM_MOUSE_BUTTON_MASK_PRIMARY);
-        at_point(IM_POINTER_UP,x,y,MOUSE,IM_MOUSE_BUTTON_PRIMARY,0);
-        CHECK(!check(2,0) && v->motion.length);
-        memcpy(elsewhere,pixels,(size_t)wide*high*sizeof *pixels); /* what is seen */
-        int asked_ever = 0;
-        for (int i = 0; i < 60; i++) {
-            ms += 16;
-            window.tick(&window);
-            im_canvas c = canvas();
-            c.full_redraw = false;
-            c.dirty = (im_dirty_rect){x-10,y-10,x+10,y+10};
-            asks = 0;
-            refuse_ask = denied && i == 4 ? 0 : -1;
-            view_paint(&window,&c);
-            if (refuse_ask == 0) {
-                CHECK(window.failed && v->failed);
-                window.failed = v->failed = false;
-                break;
-            }
-            CHECK(!window.failed);
-            asked_ever += asks;
-            for (int k = -1; k < asks; k++) {
-                im_dirty_rect p = k < 0 ? c.dirty : asked_for[k];
-                for (int row_ = p.top; row_ < p.bottom; row_++)
-                    memcpy(elsewhere+row_*wide+p.left,pixels+row_*wide+p.left,(size_t)(p.right-p.left)*sizeof *pixels);
-            }
-            CHECK(draw_twin(twin_pixels));
-            int at = differs(elsewhere,twin_pixels);
-            CASE(!at,i,asks,at%wide,at/wide);
+/* What Windows shows: only what it was asked for, with holes between, while the canvas tells one box around it all. */
+static uint32_t *const shown_pixels = elsewhere;
+static im_dirty_rect region[PARTS];
+static int regions;
+static im_dirty_rect cut(im_dirty_rect r) {
+    return (im_dirty_rect){r.left < 0 ? 0 : r.left,r.top < 0 ? 0 : r.top,r.right > wide ? wide : r.right,r.bottom > high ? high : r.bottom};
+}
+
+/* Paints until nothing is asked for. Returns how many, 0 when one failed. */
+static int deliver(void) {
+    int turns = 0;
+    while (regions && turns < 9) {
+        im_canvas c = canvas();
+        c.dirty = cut(region[0]);
+        for (int i = 1; i < regions; i++) {
+            im_dirty_rect r = cut(region[i]);
+            if (r.left < c.dirty.left) c.dirty.left = r.left;
+            if (r.top < c.dirty.top) c.dirty.top = r.top;
+            if (r.right > c.dirty.right) c.dirty.right = r.right;
+            if (r.bottom > c.dirty.bottom) c.dirty.bottom = r.bottom;
         }
-        CHECK(denied || (asked_ever > 20 && !v->motion.length));
-        refuse_ask = -1;
+        c.full_redraw = !c.dirty.left && !c.dirty.top && c.dirty.right == wide && c.dirty.bottom == high;
+        asks = 0;
+        turns++;
+        view_paint(&window,&c);
+        allocations = -1;
+        if (window.failed) return 0;
+        for (int i = 0; i < regions; i++) {
+            im_dirty_rect r = cut(region[i]);
+            for (int y = r.top; y < r.bottom; y++)
+                memcpy(shown_pixels+y*wide+r.left,pixels+y*wide+r.left,(size_t)(r.right-r.left)*sizeof *pixels);
+        }
+        regions = asks;
+        memcpy(region,asked_for,sizeof region);
     }
+    return turns;
+}
+
+static int opened_corner(int shape) {
+    static uint8_t map[960];
+    CHECK(!begin(board_level(EASY),EASY,(Shape)shape,false,AT_READY));
+    memset(map,0,sizeof map);
+    for (int i = 0; i < 14; i++) map[i] = 1;
+    CHECK(fixture_start(g,board_level(EASY),EASY,(Shape)shape,false,map,100));
+    view_layout(v);
+    CHECK(!check(1,0));
+    im_rect r = tile_box(v,99,v->scale,32);
+    int x = (r.left+r.right)/2/IM_ONE, y = (r.top+r.bottom)/2/IM_ONE;
+    at_point(IM_POINTER_DOWN,x,y,MOUSE,IM_MOUSE_BUTTON_PRIMARY,IM_MOUSE_BUTTON_MASK_PRIMARY);
+    at_point(IM_POINTER_UP,x,y,MOUSE,IM_MOUSE_BUTTON_PRIMARY,0);
+    CHECK(!check(2,0) && v->motion.length);
     return 0;
 }
 
-/* Memory that runs out at each place of a partial paint. */
-static int little_memory(void) {
-    int failed = 0;
-    static uint8_t map[960];
-    for (int shape = 0; shape < 2; shape++) for (int room = 0; room < 12; room++) {
-        CHECK(!begin(board_level(EASY),EASY,(Shape)shape,false,AT_READY));
-        memset(map,0,sizeof map);
-        for (int i = 0; i < 14; i++) map[i] = 1;
-        CHECK(fixture_start(g,board_level(EASY),EASY,(Shape)shape,false,map,100));
-        view_layout(v);
-        CHECK(!check(1,room));
-        im_rect r = tile_box(v,99,v->scale,32);
-        int x = (r.left+r.right)/2/IM_ONE, y = (r.top+r.bottom)/2/IM_ONE;
-        at_point(IM_POINTER_DOWN,x,y,MOUSE,IM_MOUSE_BUTTON_PRIMARY,IM_MOUSE_BUTTON_MASK_PRIMARY);
-        at_point(IM_POINTER_UP,x,y,MOUSE,IM_MOUSE_BUTTON_PRIMARY,0);
-        ms += 60;
-        allocations = room;
-        refused = 0;
-        CHECK(!paint());
-        allocations = -1;
-        CASE(!refused || !v->motion.length,shape,room,refused,0);
-        failed += refused > 0;
-        /* Squares that had no room are kept by the next paint, and used by the one after. */
-        CHECK(!same_as_twin(shape,room) && !check(2,room) && !check(3,room) && v->partial);
+/* Windows uncovers a part while a wave runs, before the frame that is asked for: what changed beside it is shown too. */
+static int uncovered(void) {
+    enum { ONE_SQUARE, STRIPS, CORNERS, PLACES };
+    enum { FINE, NO_MEMORY, REFUSED, FAULTS };
+    for (int shape = 0; shape < 2; shape++) for (int place = 0; place < PLACES; place++) for (int fault = 0; fault < FAULTS; fault++) {
+        int again = 0, ended = 0;
+        for (int late = 1; late < (fault == NO_MEMORY ? 12 : 2); late++) {
+            CHECK(!opened_corner(shape));
+            memcpy(shown_pixels,pixels,(size_t)wide*high*sizeof *pixels);
+            v->whole = false;
+            im_rect r = tile_box(v,99,v->scale,32);
+            int l = r.left/IM_ONE, t = r.top/IM_ONE, e = r.right/IM_ONE+1, b = r.bottom/IM_ONE+1;
+            for (int i = 0; i < (fault == NO_MEMORY ? late+3 : 40); i++) {
+                ms += 16;
+                if (place == ONE_SQUARE) { region[0] = (im_dirty_rect){l+8,t+8,e-8,b-8}; regions = 1; }
+                else if (place == STRIPS) {
+                    region[0] = (im_dirty_rect){0,9,wide,20}; /* above and below the board, and short of the edges */
+                    region[1] = (im_dirty_rect){0,high-20,wide,high-9};
+                    regions = 2;
+                } else {
+                    region[0] = (im_dirty_rect){0,0,9,9};
+                    region[1] = (im_dirty_rect){wide-9,high-9,wide,high};
+                    regions = 2;
+                }
+                bool moving = v->motion.length;
+                if (fault == NO_MEMORY && i == late) allocations = refused = 0;
+                refuse_ask = fault == REFUSED && i == 4 ? 0 : -1;
+                int turns = deliver();
+                if (refuse_ask == 0) {
+                    CASE(!turns && window.failed && v->failed,shape,place,i,turns);
+                    window.failed = v->failed = false;
+                    break;
+                }
+                CASE(turns && turns <= 2,shape,place,i,turns); /* it never asks without end */
+                again += turns > 1;
+                ended += fault == NO_MEMORY && i == late && refused && moving && !v->motion.length;
+                CHECK(draw_twin(twin_pixels));
+                int at = differs(shown_pixels,twin_pixels);
+                CASE(!at,shape*100+place*10+fault,i,at ? (at-1)%wide : 0,at ? (at-1)/wide : 0);
+            }
+            CASE(fault || !v->motion.length,shape,place,fault,late);
+        }
+        refuse_ask = -1;
+        CASE(fault == REFUSED || again > 5,shape,place,fault,again);
+        CASE(fault != NO_MEMORY || ended > 2,shape,place,fault,ended);
     }
-    CHECK(failed > 4);
+    /* What Windows shows whole anyway costs no second paint. */
+    CHECK(!begin(board_level(EASY),EASY,SQUARE,false,AT_PLAYING) && !check(1,0));
+    im_rect r = tile_box(v,40,v->scale,32);
+    for (int i = 0; i < 4; i++) {
+        at_point(IM_POINTER_MOVE,(r.left+r.right)/2/IM_ONE+(i%2)*40,(r.top+r.bottom)/2/IM_ONE,MOUSE,0,0);
+        asks = 0;
+        CASE(!check(2,i) && v->part_count && !asks,i,v->part_count,asks,0);
+        ms += 1000;
+        window.tick(&window);
+        CASE(asks == 1,i,asks,0,0);
+        asks = 0;
+        CASE(!check(3,i) && v->part_count && !asks,i,v->part_count,asks,0);
+    }
+    /* The SDK does not show the window again after Windows changed its look, so the program asks. */
+    memcpy(shown_pixels,pixels,(size_t)wide*high*sizeof *pixels);
+    windows_look = look(1);
+    asks = 0;
+    CHECK(window.event(&window,&(im_event){.kind=IM_THEME_CHANGED}) && asks == 1);
+    region[0] = asked_for[0];
+    regions = 1;
+    CHECK(deliver() == 1 && draw_twin(twin_pixels) && !differs(shown_pixels,twin_pixels));
+    return 0;
+}
+
+/* The same count for the memory of the SDK's drawing: layers, letters and symbols. */
+static void *short_alloc(void *ctx, size_t size) {
+    if (!allocations) {
+        refused++;
+        if (alone) allocations = -1;
+        return NULL;
+    }
+    if (allocations > 0) allocations--;
+    return real_alloc(ctx,size);
+}
+static void *(*real_realloc)(void *ctx, void *at, size_t old, size_t size);
+static void *short_realloc(void *ctx, void *at, size_t old, size_t size) {
+    if (!allocations) {
+        refused++;
+        if (alone) allocations = -1;
+        return NULL;
+    }
+    if (allocations > 0) allocations--;
+    return real_realloc(ctx,at,old,size);
+}
+
+/* Memory that runs out at each place of a partial paint, once or for good. */
+static int little_memory(void) {
+    for (int shape = 0; shape < 2; shape++) for (int glass = 0; glass < 2; glass++) for (int once = 0; once < 2; once++) {
+        int room = 0, drawn = 0, failed = 0;
+        static Game before;
+        CHECK(!begin(board_level(EASY),EASY,(Shape)shape,false,AT_PLAYING));
+        window.backdrop_active = glass;
+        if (glass) windows_look.transparency_enabled = true;
+        before = *g;
+        for (;; room++) {
+            *g = before;
+            motion_end(v);
+            CHECK(!paint());
+            if (room%8 == 0) CASE(!check(3,room) && v->partial,shape,glass,once,room);
+            /* One square on its way, one flag with its symbol, and the letters of the counter. */
+            int number = 0, flag = 0;
+            while (g->cells[number].open || g->cells[number].mine || !g->cells[number].number) number++;
+            while (g->cells[flag].open || !g->cells[flag].mine) flag++;
+            im_rect r = tile_box(v,number,v->scale,32);
+            int x = (r.left+r.right)/2/IM_ONE, y = (r.top+r.bottom)/2/IM_ONE;
+            at_point(IM_POINTER_DOWN,x,y,MOUSE,IM_MOUSE_BUTTON_PRIMARY,IM_MOUSE_BUTTON_MASK_PRIMARY);
+            at_point(IM_POINTER_UP,x,y,MOUSE,IM_MOUSE_BUTTON_PRIMARY,0);
+            CHECK(v->motion.length && game_move(g,flag,MARK,(uint64_t)ms));
+            ms += 40;
+            real_alloc = v->host.alloc;
+            real_realloc = v->host.realloc;
+            v->host.alloc = short_alloc;
+            v->host.realloc = short_realloc;
+            alone = once;
+            refused = 0;
+            allocations = room;
+            im_canvas c = canvas();
+            view_paint(&window,&c);
+            allocations = -1;
+            alone = false;
+            v->host.alloc = real_alloc;
+            v->host.realloc = real_realloc;
+            if (!refused) break;
+            CASE(room < 2000,shape,glass,once,room);
+            CASE(v->failed == window.failed && (!once || !v->failed),shape,glass,once,room);
+            if (v->failed) { /* the window closes with its error */
+                failed++;
+                window.failed = v->failed = false;
+                continue;
+            }
+            drawn++;
+            /* Squares that had no room are kept by the next paint, and used by the one after. */
+            CASE(!same_as_twin(shape,room),shape,glass,once,room);
+        }
+        CASE(!v->failed && room > 40 && (once ? drawn : failed) == room,shape,glass,once,room);
+    }
     return 0;
 }
 

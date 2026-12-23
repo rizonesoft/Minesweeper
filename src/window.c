@@ -460,13 +460,21 @@ static Control hit(View *v, int x, int y) {
     return NO_CONTROL;
 }
 
+static bool ask_whole(im_window *window) {
+    View *v = window->user;
+    return v->whole = im_window_invalidate(window,0,0,32767,32767);
+}
+
 static bool dispatch(im_window *window, const im_event *event) {
     View *v = window->user;
     if (event->kind != IM_POINTER_MOVE && event->kind != IM_TOUCH_MOVE)
         v->now = (uint64_t)v->clock_ns()/1000000;
     if (event->kind == IM_WINDOW_MINIMIZED_CHANGED || event->kind == IM_SESSION_LOCK_CHANGED)
         return pause_event(v,event);
-    if (event->kind == IM_THEME_CHANGED) return true;
+    if (event->kind == IM_THEME_CHANGED) {
+        ask_whole(window); /* the one handled event after which the SDK does not; it repeats a refused one */
+        return true;
+    }
     if (event->kind == IM_DPI_CHANGED || event->kind == IM_WINDOW_FOCUS_LOST ||
         (event->kind == IM_WINDOW_ACTIVE_CHANGED && !event->active)) {
         v->tile_hover = v->tile_held = -1;
@@ -658,7 +666,7 @@ void theme_apply(im_window *window, const View *v) {
     if (window->theme_mode != mode) im_window_set_theme_mode(window,mode);
 }
 
-bool view_event(im_window *window, const im_event *event) {
+static bool respond(im_window *window, const im_event *event) {
     View *v = window->user;
     Game *g = &v->game;
     bool over = g->board.state >= CLEARED;
@@ -691,6 +699,14 @@ bool view_event(im_window *window, const im_event *event) {
     return true;
 }
 
+bool view_event(im_window *window, const im_event *event) {
+    View *v = window->user;
+    bool handled = respond(window,event);
+    /* The SDK asks for the whole window then. */
+    if (handled && event->kind != IM_THEME_CHANGED) v->whole = true;
+    return handled;
+}
+
 void view_tick(im_window *window) {
     View *v = window->user;
     v->now = (uint64_t)v->clock_ns()/1000000;
@@ -703,7 +719,7 @@ void view_tick(im_window *window) {
     }
     if (v->menu.open) im_menu_tick(&v->menu,v->menu.generation,(uint32_t)v->now);
     if (v->fit == FIT_NOW) fit(window,v);
-    if (!im_window_invalidate(window,0,0,32767,32767)) v->failed = window->failed = true;
+    if (!ask_whole(window)) v->failed = window->failed = true;
 }
 
 /* A paint within a paint has pixels of its own. It draws a copy to which
@@ -731,6 +747,8 @@ void view_paint(im_window *window, im_canvas *canvas) {
         return;
     }
     v->painting = true;
+    bool whole = v->whole;
+    v->whole = false;
     v->now = (uint64_t)v->clock_ns()/1000000;
     im_appearance system;
     im_appearance_read_window(window,&system);
@@ -765,14 +783,9 @@ void view_paint(im_window *window, im_canvas *canvas) {
         v->away = away;
     }
     bool drawn = view_draw_over(v,canvas,window->active,window->backdrop_active,v->caption_live ? 0 : 32);
-    if (drawn && v->partial && !canvas->full_redraw) {
-        /* Windows shows the part that it asked for. What changed beside it has to be asked for. */
-        for (int i = 0; i < v->part_count; i++) {
-            im_dirty_rect p = v->parts[i], d = canvas->dirty;
-            if (p.left >= d.left && p.top >= d.top && p.right <= d.right && p.bottom <= d.bottom) continue;
-            if (!im_window_invalidate(window,p.left,p.top,p.right,p.bottom)) drawn = false;
-        }
-    }
+    /* Windows shows only what it asked for, which can have holes that the canvas
+       does not tell. What a change drew elsewhere needs one paint of the whole. */
+    if (drawn && !whole && (!v->partial || v->part_count) && !ask_whole(window)) drawn = false;
     /* Without room for its pictures the motion has ended in this frame. */
     if (v->motion.length && (!delay || motion < delay)) delay = motion;
     if (!drawn ||

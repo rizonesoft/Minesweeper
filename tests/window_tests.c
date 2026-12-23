@@ -455,6 +455,12 @@ static int moving(void) {
     return 0;
 }
 
+/* A paint of the whole window, as it follows an event. */
+static void paint_whole(im_window *window, im_canvas *canvas) {
+    ((View *)window->user)->whole = true;
+    view_paint(window,canvas);
+}
+
 int im_main(void) {
     CHECK(!caption());
     im_window window;
@@ -495,7 +501,7 @@ int im_main(void) {
     im_canvas canvas = {.full_redraw=true,.pixels=pixels,.width=641,.height=812,.scale=1.5f};
     CHECK(view_event(&window,&(im_event){.kind=IM_DPI_CHANGED,.dpi=144,.scale=1.5f}));
     CHECK(view_event(&window,&(im_event){.kind=IM_THEME_CHANGED}));
-    view_paint(&window,&canvas);
+    paint_whole(&window,&canvas);
     CHECK(!window.failed && v.scale == IM_ONE*3/2 && v.width == 427 && im_equal(v.seconds,"000"));
     int ink = 0;
     for (int y = 84; y < 114; y++) for (int x = 27; x < 57; x++)
@@ -504,13 +510,13 @@ int im_main(void) {
     v.style.transparency = true;
     CHECK(view_draw(&v,&canvas,true,true,32));
     for (int i = 0; i < canvas.width*canvas.height; i++) CHECK((pixels[i] >> 24) >= 204);
-    view_paint(&window,&canvas);
+    paint_whole(&window,&canvas);
     uint32_t active = pixels[0];
     window.active = false;
     v.hover = v.pressed = FLAGS;
     CHECK(view_event(&window,&(im_event){.kind=IM_WINDOW_ACTIVE_CHANGED,.active=false}));
     CHECK(!v.hover && !v.pressed);
-    view_paint(&window,&canvas);
+    paint_whole(&window,&canvas);
     CHECK(pixels[0] != active || v.style.palette.theme == IM_CONTRAST);
     CHECK(b->state == READY && b->left == 14);
     window.active = true;

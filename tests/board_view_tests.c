@@ -166,35 +166,41 @@ static int contrast(void) {
     return 0;
 }
 
+/* A paint of the whole window, as it follows an event. */
+static void paint_whole(im_window *window, im_canvas *canvas) {
+    ((View *)window->user)->whole = true;
+    view_paint(window,canvas);
+}
+
 static int transitions(void) {
     CHECK(game_ready(&v.game,board_level(EASY),EASY,SQUARE,false));
     view_measure(&v);
     im_canvas canvas = {.full_redraw=true,.width=427,.height=541,.scale=1,.pixels=image};
     Board *b = &v.game.board;
     window.active = true;
-    view_paint(&window,&canvas);
+    paint_whole(&window,&canvas);
     CHECK(!window.failed && v.tile_draws == 100);
-    view_paint(&window,&canvas);
+    paint_whole(&window,&canvas);
     CHECK(v.tile_draws == 0);
     canvas.pixels = fresh;
-    view_paint(&window,&canvas);
+    paint_whole(&window,&canvas);
     CHECK(!window.failed && !v.tile_draws);
     for (int i = 0; i < canvas.width*canvas.height; i++) CHECK(fresh[i] == image[i]);
     canvas.pixels = image;
     window.backdrop_active = true;
-    view_paint(&window,&canvas);
+    paint_whole(&window,&canvas);
     CHECK(!window.failed && v.tile_draws == 100);
     window.backdrop_active = false;
-    view_paint(&window,&canvas);
+    paint_whole(&window,&canvas);
     CHECK(!window.failed && v.tile_draws == 100);
     uint32_t resting = image[108*427+38];
     v.focus = GRID;
     v.tile_focus = 0;
     v.keyboard = true;
-    view_paint(&window,&canvas);
+    paint_whole(&window,&canvas);
     CHECK(!window.failed && v.tile_draws == 1 && image[108*427+38] != resting);
     CHECK(view_event(&window,&(im_event){.kind=IM_WINDOW_FOCUS_LOST}));
-    view_paint(&window,&canvas);
+    paint_whole(&window,&canvas);
     CHECK(!window.failed && v.tile_draws == 1 && image[108*427+38] == resting);
     /* The SDK latches failure on the affected window. Use a separate
        host record for that paint and retry with the same view and cache. */
@@ -202,16 +208,16 @@ static int transitions(void) {
     im_host saved_host = v.host;
     v.host.alloc = NULL;
     canvas.pixels = fresh; /* where there is no picture yet, so that all of it is due */
-    view_paint(&failed,&canvas);
+    paint_whole(&failed,&canvas);
     canvas.pixels = image;
     CHECK(failed.failed && v.failed && !v.cache);
     v.host = saved_host;
-    view_paint(&window,&canvas);
+    paint_whole(&window,&canvas);
     CHECK(!window.failed && !v.failed && v.tile_draws == 100 && image[108*427+38] == resting);
-    view_paint(&window,&canvas);
+    paint_whole(&window,&canvas);
     CHECK(!window.failed && !v.tile_draws);
     window.active = false;
-    view_paint(&window,&canvas);
+    paint_whole(&window,&canvas);
     CHECK(v.tile_draws == 100);
     window.active = true;
     style_update(&v.style,&(im_appearance){0},FORCE_DARK);

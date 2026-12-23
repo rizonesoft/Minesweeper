@@ -67,6 +67,7 @@ title: "TODO-01 -- Minesweeper"
 | 33 | §33 | Build and tests on GitHub | §9 | [ ] |
 | 34 | §34 | Website | §31 | [ ] |
 | 35 | §35 | Drift checks and repair | §31, §33 | [ ] |
+| 36 | §36 | Show a move before it is saved | §21, §29 | [ ] |
 
 ## 1. Board and rules
 > **Started:** 2026-12-17T02:51:41Z
@@ -1201,6 +1202,8 @@ A hover costs as much as the whole window, because `view_draw` draws everything 
 
 The window is invalidated whole, as now, so nothing depends on guessing in an event what a later paint will find. Showing an unchanged buffer costs one copy by Windows, which the measurement includes. Where Windows asks for a part only, because it was uncovered, and something outside it changed by the clock, `view_paint` asks for that rectangle again with `im_window_invalidate`, each on its own, because the call for a list succeeds when one of them does. One that is refused fails the window with its error, as a refused frame does today. The capture program and the tests that call `view_draw` themselves get whole pictures.
 
+**Corrected 2026-12-23 after the round:** a paint cannot tell what Windows will show of it: the update region can have holes, and the canvas gives only the box around it, which can even be the whole window. So nothing is worked out from `canvas->dirty`. The program knows only when the whole window is asked for: after an event that it handled and after `view_tick`. Any other paint that drew a change, in part or whole, asks once for the whole window, and the paint that follows finds nothing changed and ends it. A refusal closes the window with its error. After a changed look of Windows (`IM_THEME_CHANGED`) the SDK does not ask, though the event is handled, so the program does; before, a window at rest kept its old look until the next input.
+
 **A paint within a paint:** `view_paint` counts how deep it is. A nested paint draws everything into the buffer it was given and drops what was kept, squares included, and the outer one drops it again when it ends, because the SDK does not show it. The next paint is whole.
 
 **When memory runs out** in a partial paint, what was kept is dropped and the same paint draws everything. Without room for a fade the motion ends and the settled board is drawn, as §23 has it. If the whole paint fails too, the window closes with its error, as today.
@@ -1211,7 +1214,7 @@ The window is invalidated whole, as now, so nothing depends on guessing in an ev
 
 **The first opening** deals its board first, which §4 limits to 100 ms on a level and 2 seconds on a Custom board. Its press shows within 50 ms like any other, and the picture of the opening comes within 50 ms after the deal.
 
-**The save stays before the picture.** Handling the release of a flag takes 10 ms in the median, 18 at the 95th percentile and 25 at worst on all three levels, nearly all of it the save, and the press before it 0.2 ms. A paint has what is left of the 50 ms. Saving after the picture would be faster still, but a program killed in between would lose the last move, which §21 promises to keep.
+**The save stays before the picture.** Handling the release of a flag takes 10 ms in the median, 18 at the 95th percentile and 25 at worst on all three levels, nearly all of it the save, and the press before it 0.2 ms. A paint has what is left of the 50 ms. Saving after the picture would be faster still, but a program killed in between would lose the last move, which §21 promises to keep. **Corrected 2026-12-23:** other programs that hold the disk can make the save alone longer than the limit, so §36 puts the picture first and keeps that promise. The limit here stays as it is and is proved beside four busy cores.
 
 **Phase:** 2
 **Needs:** display-session
@@ -1220,6 +1223,8 @@ The window is invalidated whole, as now, so nothing depends on guessing in an ev
 **Job:** see at once what the hand did.
 **Treatment:** the same pictures; only how much of them is drawn changes.
 **Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Corrected 2026-12-23 after the round, on measuring:** a flag or an opening counts from the first picture on the way from a covered look (at rest, below the pointer, pressed) to what stands there in the end; until then a square that was only let go could pass for it. A board over the limit is timed twice more and judged by all its times together, not by the best of three. The display itself has to be at 150 percent, because the SDK draws at its scale whatever a message says. A 95th percentile needs 20 times or more, and `percentile` refuses less: the first opening was timed 5 times a board, so its percentile was its worst time, and one of 153.8 ms on Easy failed the run of that morning however often the board was timed again. It is timed 20 times now, against the same limit. The percentile is also the 95th value of 100, as "95 of 100" says, where it was the 96th.
+
 **Threat model:** Windows 11 on x64 through the pinned SDK, built on Windows and WSL with Python 3.14; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order, several before one paint; theme, contrast, text size, scale, activity and reduced motion change at any moment; a paint comes late, nested or for a part of the window; memory runs out at any allocation; the disk is full, the file is locked or its replacement fails while a move is saved; the computer is busy with other work; the measurement and the tests touch no file outside their own temporary profile.
 
 **Build order:**
@@ -1398,6 +1403,28 @@ What is published goes stale without a sound, as this README did. The kit of the
 - [ ] Commit: `ci: drift is found and repaired`
 
 **Test checkpoint:** the kit's drift check exits 0 on `main` and 1 with each planted drift, and the repair run is linked in the record.
+
+## 36. Show a move before it is saved
+
+A flag and an opening are saved in `event` of `src/session.c` before Windows asks for the picture. On 2026-12-23, over 400 flags beside four busy cores, the paint took 6.5 ms in the median and 10.1 at worst, and the save before it 11.9 in the median, 22.2 at the 95th percentile and 56.5 at worst. When other programs hold the disk, the save alone takes longer than the 50 ms of §29: one suite run had 50.7 ms at the 95th percentile for a flag on Easy, where a quiet one has 25.8. The picture does not need the disk, so it comes first. §21 promises that a killed program comes back with its last move, and that stays: the save follows in the same event, before the message returns.
+
+**Phase:** 2
+**Needs:** windows-host, display-session
+**Surface:** no
+**Threat model:** Windows 11 x64 with a WSL build; another program that holds the disk or the save's lock, a full disk, a paint that fails or asks again within itself, a window that is minimized, hidden or locked, two copies of the program; the program killed between the picture and the save loses at most the move whose message has not returned.
+
+**Build order:**
+
+1. Give the SDK a call that paints what is asked for at once. Done when: it is on the SDK's main with its test and review.
+2. Paint, then save, in one event. Done when: a save that is held up does not hold up the picture.
+
+- [ ] Add a call to `include/impossible/window.h` of the SDK, through `../SDK/tools/contribute.py`, that carries out the paint a window has been asked for before it returns, and does nothing for a window that is hidden, minimized or within a paint. Done when: the SDK's test finds the paint callback run before the call returns, once, and never inside itself. Cheaper substitute: a message loop within the event.
+- [ ] Call it in `event` of `src/session.c` between the move and `save`. Done when: a test holds the save's lock for 300 ms and finds the flag and the opening on the screen before the lock is let go. Cheaper substitute: a save by a timer, which an input can overtake.
+- [ ] Keep what §21 promises. Done when: a program killed right after the message of a move has returned comes back with it, over 50 kills on each side of the save, and a save that fails still pauses and tells it as before. Cheaper substitute: the tests of §21 as they are.
+- [ ] Time a flag and an opening while another program writes and flushes to the same disk, in `tools/measure_input.py` with `--busy-disk`. Done when: the 95th percentile of both is under 50 ms on each board, and the build of §29 fails the same run. Cheaper substitute: busy cores alone.
+- [ ] Commit: `session: a move shows before it is saved`
+
+**Test checkpoint:** `python3 tools/measure_input.py --busy 4 --busy-disk 2` exits 0, and exits 1 for a build that saves before the picture.
 
 ## Verification
 

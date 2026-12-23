@@ -1,0 +1,52 @@
+"""What tools/measure_input.py takes for a move that shows."""
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from measure_input import arrives, percentile
+
+
+def tile(ground, ink):
+    """A square whose middle third has another colour."""
+    return bytes([ground]*100 + [ink]*100 + [ground]*100)
+
+
+def between(a, b, part):
+    return bytes(round(x + (y - x)*part) for x, y in zip(a, b))
+
+
+class Arrives(unittest.TestCase):
+    looks = [tile(90, 90), tile(100, 100), tile(70, 70)]  # at rest, below the pointer, pressed
+    final = tile(30, 200)
+
+    def test_steps(self):
+        for part in (.1, .5, 1):
+            self.assertTrue(arrives(between(self.looks[2], self.final, part), self.looks, self.final), part)
+
+    def test_let_go(self):
+        for look in self.looks:
+            self.assertFalse(arrives(look, self.looks, self.final))
+
+    def test_something_else(self):
+        self.assertFalse(arrives(tile(200, 30), self.looks, self.final))
+        self.assertFalse(arrives(tile(85, 85), self.looks, self.final))
+
+    def test_never(self):
+        self.assertFalse(arrives(self.looks[1], self.looks, self.looks[1]))
+
+
+class Percentile(unittest.TestCase):
+    def test_one_slow_time_of_twenty(self):
+        self.assertEqual(percentile([1]*19 + [90], .95), 1)
+        self.assertEqual(percentile([1]*18 + [80, 90], .95), 80)
+
+    def test_too_few(self):
+        for count in (1, 5, 15, 19):
+            with self.assertRaises(ValueError):
+                percentile([1]*count, .95)
+        self.assertEqual(percentile([1, 2, 3], .5), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
