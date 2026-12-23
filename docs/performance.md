@@ -10,20 +10,20 @@ It reads from the pixels of the very square whether an input shows. A flag and a
 
 ## Measured
 
-On 2026-12-23, at 150 percent beside at least four busy cores and with sounds on, on a computer with 6 cores and 12 threads that built other programs as well. Easy and Medium had four loads added to that work; on Hard and Custom, 87 and 66 percent of the processor were in use already, so `--busy` added none. Each number is the median and then the 95th percentile in milliseconds, of 100 inputs, or of 200 on Medium with squares and 300 with hexagons, where the first 100 flags came to 50.4 and 50.5 ms and more were timed. Each flag is one that is placed on an empty square. The first opening with its deal took 37.5 to 45.4 ms in the median and at most 84.5 at the 95th percentile, of 100 allowed; the slowest single one was 232.3 ms, on Medium with hexagons.
+On 2026-12-23, at 150 percent and with sounds on, on a computer with 6 cores and 12 threads that built other programs as well. The tool looks at the processor for as long as the times are taken and starts a load of its own whenever fewer than four cores are busy: on every board at least 7.4 cores were busy beside the game all the time, and 8.3 to 10.3 in the median. Each number is the median and then the 95th percentile in milliseconds, of 100 inputs. Each flag is one that is placed on an empty square. The first opening with its deal took 36.9 to 49.0 ms in the median and at most 65.3 at the 95th percentile, of 100 allowed. The slowest single input of all was an opening on Hard with hexagons that took 276.1 ms.
 
 | Board | Hover | Press | Flag | Opening | Key |
 | --- | --- | --- | --- | --- | --- |
-| Easy, squares | 2.3, 4.3 | 2.4, 4.0 | 16.4, 28.2 | 16.5, 24.7 | 3.1, 4.1 |
-| Easy, hexagons | 2.9, 4.5 | 2.9, 4.3 | 21.2, 35.5 | 20.5, 36.6 | 3.6, 4.9 |
-| Medium, squares | 3.0, 4.1 | 3.1, 5.5 | 21.5, 41.2 | 18.1, 29.3 | 3.6, 7.0 |
-| Medium, hexagons | 3.5, 6.7 | 3.5, 6.1 | 22.8, 49.9 | 24.8, 47.4 | 4.1, 6.2 |
-| Hard, squares | 3.7, 4.9 | 4.0, 5.0 | 9.2, 11.7 | 8.5, 10.6 | 4.2, 5.3 |
-| Hard, hexagons | 3.8, 4.9 | 3.8, 5.4 | 9.0, 11.2 | 9.0, 21.2 | 7.2, 24.1 |
-| Custom 40 by 24, squares | 4.6, 6.1 | 4.9, 6.1 | 10.0, 11.8 | 10.0, 21.0 | 5.5, 7.0 |
-| Custom 40 by 24, hexagons | 4.4, 6.1 | 4.5, 6.0 | 9.8, 12.4 | 9.5, 13.2 | 4.8, 5.9 |
+| Easy, squares | 3.3, 4.7 | 3.4, 4.6 | 16.5, 22.9 | 8.3, 9.8 | 3.5, 4.4 |
+| Easy, hexagons | 3.7, 5.8 | 3.7, 4.6 | 9.4, 11.2 | 9.0, 10.8 | 4.1, 5.2 |
+| Medium, squares | 3.4, 4.7 | 3.6, 4.5 | 9.0, 10.9 | 8.5, 10.2 | 3.5, 4.5 |
+| Medium, hexagons | 3.6, 4.6 | 3.5, 4.8 | 8.9, 11.5 | 8.9, 10.8 | 4.1, 5.4 |
+| Hard, squares | 4.3, 5.4 | 4.3, 5.3 | 10.0, 12.1 | 9.9, 12.3 | 4.3, 5.4 |
+| Hard, hexagons | 3.9, 5.1 | 4.3, 6.5 | 9.6, 12.3 | 9.6, 12.7 | 4.5, 6.1 |
+| Custom 40 by 24, squares | 3.0, 3.5 | 2.8, 3.4 | 6.4, 7.5 | 5.8, 6.8 | 3.5, 4.4 |
+| Custom 40 by 24, hexagons | 3.2, 3.8 | 2.9, 3.4 | 6.5, 7.7 | 5.8, 6.5 | 3.6, 4.2 |
 
-What is left near the limit is the disk and not the drawing: a flag and an opening are saved before they show, and that is why they take longer on Easy and Medium, measured while the disk was busy, than on the larger boards. On one night with other programs building, 400 flags on Easy came to 50.7 ms at the 95th percentile: the paint took 10.1 ms at worst, the save before it 56.5, and a bare write of a file on that disk 54.1. D01 T01 §36 shows a move before it is saved, so that the disk no longer holds up the picture.
+What is left near the limit is the disk and not the drawing: a flag and an opening are saved before they show, and how long that takes changes with what else uses the disk. On one night with other programs building, 400 flags on Easy came to 50.7 ms at the 95th percentile: the paint took 10.1 ms at worst, the save before it 56.5, and a bare write of a file on that disk 54.1. D01 T01 §36 shows a move before it is saved, so that the disk no longer holds up the picture.
 
 The first press with the mouse after a key took up to 471.5 ms on Custom until 2026-12-23, because the ring of the focus made the whole board count as changed. It is drawn as four squares at most now.
 
