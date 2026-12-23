@@ -54,8 +54,16 @@
         "alt": "Practice mode on an Easy board: a hint rings three squares and says that the 2 beside them already has all its mines, so they are safe. A button opens them."
       },
       {
+        "name": "cleared",
+        "alt": "A finished Easy game: every safe square is open, all 14 mines are flagged, and a card gives the time and the best Easy time, with a New game button."
+      },
+      {
         "name": "statistics",
         "alt": "The statistics: best time for each level, games played, games cleared, current and longest streak, and the average Easy time."
+      },
+      {
+        "name": "settings",
+        "alt": "The settings: the theme, question marks, the timer, sounds and animations, each with its switch or list."
       }
     ]
   }
