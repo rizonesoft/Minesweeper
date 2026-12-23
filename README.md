@@ -24,3 +24,4 @@ The Windows build opens the first row, counters, board area and footer. The boar
 
 GPL-3.0-only. See [LICENSE](LICENSE).
 
+
