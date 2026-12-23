@@ -2,7 +2,7 @@
 
 A hover, a press, a flag, an opening and a key are seen within 50 ms in 95 of 100 cases, at 150 percent on every board, also beside four busy cores. `tests/test_window.py` holds that with `tools/measure_input.py`, which plays the real program on a private desktop in a profile of its own:
 
-```text
+```sh
 python3 tools/measure_input.py --busy 4 --sounds
 ```
 
@@ -45,7 +45,7 @@ Nearly all of it is the shapes and the text that the SDK draws, and their number
 
 ## What the program takes
 
-```text
+```sh
 python3 tools/measure_use.py
 ```
 
@@ -55,7 +55,9 @@ This plays a kept Hard game on hexagons, the heaviest view of the three levels, 
 | --- | --- | --- | --- |
 | Hover, press or key to picture, as the window opens | 50 ms, median | 1.1, 1.3, 10.8 | `program_limits.py` of the SDK |
 | Each input on each board, at 150 percent | 50 ms, 95 of 100 | the first table | `measure_input.py` |
-| Start to first picture | 300 ms | 191 | `measure_use.py` |
+| Fresh game, start to first picture | 500 ms | to be read | `program_limits.py` |
+| 10 s idle as the window opens | 10 ms of processor time | to be read | `program_limits.py` |
+| Start to first picture, with that game | 300 ms | 191 | `measure_use.py` |
 | Processor time until then | 300 ms | 168 | `measure_use.py` |
 | 10 s before the first move, paused, after the end, minimised or locked | no picture, no wake-up | none | `measure_use.py` |
 | 10 s of play with the clock | 15 pictures, 50 ms of processor time | 10 to 12, 21 | `measure_use.py` |
@@ -64,7 +66,11 @@ This plays a kept Hard game on hexagons, the heaviest view of the three levels, 
 | Private memory with that game | 16600 KB | 15064 | `measure_use.py` |
 | Size of `Minesweeper.exe` | 2301 KB | 2150 | `program_limits.py` |
 
-The limits of the SDK's tool are in `app.json`, and every build holds them. The others are in `tools/measure_use.py`, and `tests/test_use.py` holds them with 200 times of each act.
+The limits of the SDK's tool are in `app.json`, and every build holds them. The others are in `tools/measure_use.py`, and `tests/test_use.py` holds them with series of 100 and a limit in proportion: 28 KB and no handle.
+
+Each act has two halves, such as a menu that opens and closes, and both have to show each time, in the picture or in the saved game. An act that did not happen is a fault. Where the game could not be saved, because the disk is full or another program holds the file, the answer is "NOT MEASURED".
+
+Growth counts when no two series in a row stay within the limit, of eight at most. One quiet series is not enough, because Windows lets go of some six handles of its own once in a run, and that hides a slow leak.
 
 A start is timed from a folder of Windows. From the disk of WSL it takes three to seven times as long, because Windows loads the program over a network path there. A time over its limit is not judged on a computer that is too busy: the answer is then "NOT MEASURED" with exit code 2. Processor time, pictures, wake-ups and memory are judged always.
 

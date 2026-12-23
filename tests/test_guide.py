@@ -531,27 +531,31 @@ class Guide:
 
     def building(self):
         page = self.read("docs/building.md")
-        commands = [line for block in re.findall(r"^```(?:sh|powershell)\n(.*?)^```", page, re.S | re.M) for line in block.splitlines() if line.strip()]
+        commands = {name: [line for block in re.findall(r"^```(?:sh|powershell)\n(.*?)^```", self.read(name), re.S | re.M) for line in block.splitlines() if line.strip()]
+                    for name in ("docs/building.md", "docs/performance.md")}
         capture = self.read("src/capture.c")
         scenes = re.findall(r'\{"([^"]+)",', capture)
-        known = {"app_build.py": {"--no-test": ()}, "window-capture.exe": {"--design-state": scenes, "--theme": ("dark", "light"), "--out": ("build/frames",)}, "measure_input.py": {"--busy": ()}}
+        known = {"app_build.py": {"--no-test": ()}, "window-capture.exe": {"--design-state": scenes, "--theme": ("dark", "light"), "--out": ("build/frames",)}}
+        for tool in ("measure_input.py", "measure_use.py"):
+            known[tool] = {option: () for option in re.findall(r'add_argument\("(--[\w-]+)"', self.read(f"tools/{tool}"))}
         for option in known["window-capture.exe"]:
             if f'"{option}"' not in capture:
                 self.fault(f"src/capture.c no longer takes {option}")
-        if len(commands) < 6:
-            self.fault("docs/building.md has no commands")
-        for command in commands:
+        for name, least in (("docs/building.md", 6), ("docs/performance.md", 2)):
+            if len(commands[name]) < least:
+                self.fault(f"{name} has no commands")
+        for name, command in ((name, command) for name, several in commands.items() for command in several):
             for path in re.findall(r"(?<![\w./])((?:tools|tests|scripts|src)/[\w./-]+)", command):
                 if not (self.root / path).is_file():
-                    self.fault(f"docs/building.md: {path} is not there")
+                    self.fault(f"{name}: {path} is not there")
             for module in re.findall(r"\btests\.(\w+)", command):
                 if not (self.root / "tests" / f"{module}.py").is_file():
-                    self.fault(f"docs/building.md: tests.{module} is not there")
+                    self.fault(f"{name}: tests.{module} is not there")
             words = command.split()
             takes = next((options for program, options in known.items() if program in command), {})
             for word, value in zip(words, words[1:] + [""]):
                 if word.startswith("--") and (word not in takes or takes[word] and value not in takes[word]):
-                    self.fault(f"docs/building.md: nothing takes {word} {value}".rstrip())
+                    self.fault(f"{name}: nothing takes {word} {value}".rstrip())
         if "sdk.json" not in page:
             self.fault("docs/building.md does not name sdk.json")
         self.hosted(page)
@@ -679,6 +683,10 @@ class GuideTest(unittest.TestCase):
             ("docs/guide/keys.md", "| `H` | in practice | Shows a hint. |\n", "| `H` | in practice | Shows a hint. |\n" * 2, "stand there twice"),
             ("docs/guide/playing.md", "(keys.md)", "(files.md)", "files.md is called Keys and pointer"),
             ("docs/building.md", "--no-test", "--bogus", "nothing takes --bogus"),
+            ("docs/performance.md", "--busy 4", "--bogus 4", "docs/performance.md: nothing takes --bogus 4"),
+            ("docs/performance.md", "tools/measure_use.py\n", "tools/measure_use.py --bogus\n", "docs/performance.md: nothing takes --bogus"),
+            ("docs/performance.md", "tools/measure_use.py\n", "tools/measure_using.py\n", "docs/performance.md: tools/measure_using.py is not there"),
+            ("tools/measure_input.py", 'add_argument("--busy"', 'add_argument("--loaded"', "docs/performance.md: nothing takes --busy"),
             ("docs/building.md", "--theme dark", "--bogus dark", "nothing takes --bogus dark"),
             ("docs/building.md", "--design-state playing", "--design-state plying", "nothing takes --design-state plying"),
             ("docs/building.md", "| Test on Linux | Linux |", "| Test on Linux | Windows |", "has no row Test on Linux | Linux"),
