@@ -5,16 +5,20 @@ a label, a notice or a first value is read from the sources, so that a new one c
 """
 import ast
 import getpass
+import json
 import os
 import re
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+from measure_input import sdk_tools
 GUIDE = ("README", "playing", "keys", "settings", "files", "accessibility")
 KEY_SOURCES = ("play", "menus", "window", "dialog", "session", "settings")
 NAMES = {"ENTER": "Enter", "ALT": "Alt", "ESCAPE": "Escape", "SPACE": "Space", "PAGE_UP": "Page Up", "PAGE_DOWN": "Page Down", "END": "End",
@@ -255,14 +259,22 @@ RESET = ("**Reset…** in Statistics asks \"Reset these statistics?\" first. Res
 NETWORK = ("Nothing leaves your computer. There is no account, no update check and no telemetry, and the program is built without any function of "
            "Windows for a network: the build refuses each function that is not on the list of its tier.")
 REMOVE = "Close the program and delete the folder `%LOCALAPPDATA%\\Minesweeper`. That removes the game, the settings and the statistics."
-NOT_YET = {"playing": "A Custom board cannot be made yet.", "settings": "There are no sounds yet, so this switch does nothing so far.",
-           "keys": "The board cannot be zoomed yet.",
+# What there is to hear is held to these words by tests/test_sounds.py, and when by tests/play_tests.c.
+HEARD = ("With Sounds on you hear one soft tap for an opening, however many squares it opens, two for a flag, three rising notes when a board is "
+         "cleared and a low falling one after a mine. Undo and a new game are silent.")
+# What tiers 0 to 3 of the SDK may use. None of these has a function for a network.
+LIBRARIES = {"kernel32.dll", "user32.dll", "gdi32.dll", "shell32.dll", "winmm.dll", "oleaut32.dll", "uiautomationcore.dll"}
+NOT_YET = {"playing": "A Custom board cannot be made yet.", "keys": "The board cannot be zoomed yet.",
            "accessibility": "A screen reader is not told what is on the board yet."}
 
 
 class Guide:
-    def __init__(self, root):
+    def __init__(self, root, tiers=None):
         self.root, self.faults = Path(root), []
+        if tiers is None:
+            sdk = sdk_tools(Path(os.environ.get("IMPOSSIBLE_BUILD", "build")) / "Minesweeper.exe").parent
+            tiers = json.loads((sdk / "abi/tiers.json").read_text(encoding="utf-8"))["tiers"]
+        self.tiers = tiers
 
     def fault(self, text):
         self.faults.append(text)
@@ -433,7 +445,7 @@ class Guide:
         for theme in themes:
             self.holds("settings", f"**{theme}**")
         self.holds("settings", RESET)
-        self.holds("settings", NOT_YET["settings"])
+        self.holds("settings", HEARD)
         dialog = self.source("dialog")
         for text in ("Reset these statistics?", "Best times, games and streaks with square tiles will be lost.", '"Reset…"', '"Cancel"'):
             if text not in dialog:
@@ -500,8 +512,11 @@ class Guide:
             self.holds("files", text)
         if '"Not saved"' not in self.source("window"):
             self.fault("src/window.c no longer says Not saved")
-        if not re.search(r"^impossible_add_program\(Minesweeper WINDOW TIER 1 ", self.read("CMakeLists.txt"), re.M):
-            self.fault("Minesweeper is no longer built at tier 1, so what files.md says of a network has to be looked at again")
+        if not re.search(r"^impossible_add_program\(Minesweeper WINDOW TIER 3 ", self.read("CMakeLists.txt"), re.M):
+            self.fault("Minesweeper is no longer built at tier 3, so what files.md says of a network has to be looked at again")
+        for tier in self.tiers[:4]:
+            for more in sorted({name for key in ("functions", "resolved") for name in tier.get(key, {})} - LIBRARIES):
+                self.fault(f"tier {tier['tier']} of the SDK has {more} now, so what files.md says of a network has to be looked at again")
 
     def accessibility(self):
         rows = [row for table in self.tables("accessibility").values() for row in table]
@@ -558,15 +573,16 @@ class Guide:
                 self.fault(f"docs/building.md: build.yml has no {' | '.join(job)}")
         script = self.read("tools/ci_tests.py")
         table = re.search(r"^NOT_THERE = (\{.*?^\})", script, re.S | re.M)
-        excused = {name.split(".")[-1]: reason for name, reason in ast.literal_eval(table[1]).items()} if table else {}
+        excused = {name.split(".")[-1]: (name, reason) for name, reason in ast.literal_eval(table[1]).items()} if table else {}
         if not excused:
             self.fault("tools/ci_tests.py: NOT_THERE was not found")
         said = dict((name, (reason, how)) for name, reason, how in re.findall(r"^- `(test_\w+)`: (.+)\. Run `python3 ([^`]+)`\.$", page, re.M))
         bodies = "\n".join(path.read_text(encoding="utf-8") for path in sorted((self.root / "tests").glob("test_*.py")))
-        for name, reason in excused.items():
+        for name, (whole, reason) in excused.items():
             body = re.search(rf"^    def {name}\(.*?(?=^    def |^class |\Z)", bodies, re.S | re.M)
             there, how = said.get(name, ("", ""))
-            if there != reason or not how or not body or any(f'"{word}"' not in body[0] for word in how.split()):
+            alone = how == f"-m unittest tests.{whole}"  # the test itself, or the words of the command that it runs
+            if there != reason or not how or not body or not alone and any(f'"{word}"' not in body[0] for word in how.split()):
                 self.fault(f"docs/building.md does not say of {name}: {reason}, with the command that it runs")
         for name in set(said) - set(excused):
             self.fault(f"docs/building.md: {name} is not in NOT_THERE")
@@ -617,6 +633,13 @@ class GuideTest(unittest.TestCase):
     def test_guide_says_what_the_program_does(self):
         self.assertEqual(Guide(ROOT).check(), [])
 
+    def test_a_tier_with_a_network(self):
+        tiers = json.loads(json.dumps(Guide(ROOT).tiers))
+        self.assertEqual([tier["tier"] for tier in tiers[:5]], [0, 1, 2, 3, 4])
+        self.assertIn("ws2_32.dll", tiers[4]["functions"])  # the network has a tier of its own
+        tiers[3]["functions"]["ws2_32.dll"] = ["connect"]
+        self.assertIn("tier 3 of the SDK has ws2_32.dll now", " ".join(Guide(ROOT, tiers).check()))
+
     def test_each_fault_is_named(self):
         """One fault at a time in a copy. What it is told by has to name it."""
         cases = [
@@ -664,9 +687,10 @@ class GuideTest(unittest.TestCase):
             (".github/workflows/build.yml", "    name: Build on Linux\n    runs-on: ubuntu-24.04", "    name: Build on Linux\n    runs-on: windows-2025",
              "has no row Build on Linux | Windows"),
             ("docs/building.md", "- `test_input_is_seen_at_once`:", "- `test_input`:", "does not say of test_input_is_seen_at_once"),
+            ("docs/building.md", "tests.test_sounds.Played.test_real_program", "tests.test_sounds", "does not say of test_real_program"),
             ("docs/building.md", "a hosted machine is not at 150 percent", "a hosted machine is small", "does not say of test_input_is_seen_at_once"),
-            ("docs/building.md", "Run `python3 tools/measure_input.py --busy 4`.", "Run it somehow.", "with the command that it runs"),
-            ("docs/building.md", "python3 tools/measure_input.py --busy 4", "python3 tools/ci_tests.py sdk", "with the command that it runs"),
+            ("docs/building.md", "Run `python3 tools/measure_input.py --busy 4 --sounds`.", "Run it somehow.", "with the command that it runs"),
+            ("docs/building.md", "python3 tools/measure_input.py --busy 4 --sounds", "python3 tools/ci_tests.py sdk", "with the command that it runs"),
             ("tools/ci_tests.py", "NOT_THERE = {\n", "NOT_THERE = {\n    \"test_play.Play.test_more\": \"why\",\n", "does not say of test_more: why"),
             ("docs/guide/files.md", "`game.bin.lock`", "`bad.lock`", "files.md does not say: `game.bin.lock`"),
             ("docs/guide/README.md", "(files.md)", "(file.md)", "file.md leads nowhere"),

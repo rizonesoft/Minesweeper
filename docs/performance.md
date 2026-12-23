@@ -3,7 +3,7 @@
 A hover, a press, a flag, an opening and a key are seen within 50 ms in 95 of 100 cases, at 150 percent on every board, also beside four busy cores. `tests/test_window.py` holds that with `tools/measure_input.py`, which plays the real program on a private desktop in a profile of its own:
 
 ```text
-python3 tools/measure_input.py --busy 4
+python3 tools/measure_input.py --busy 4 --sounds
 ```
 
 It reads from the pixels of the very square whether an input shows. A flag and an opening count from the first picture on the way to what stands there in the end, so neither a square that is only let go nor an input that never shows can pass. A board that is over the limit is timed twice more, and the percentile is that of all its times: no slow one is left out. The display has to be at 150 percent. The first opening of a fresh board also deals it, so that one has the deal's own limit on top: 100 ms on a level, 2 seconds on a Custom board. It is timed 20 times a board, the least of which 95 percent leaves one out.

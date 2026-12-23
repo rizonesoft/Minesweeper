@@ -84,13 +84,13 @@ void hint_act(View *v, Control control) {
     }
     if (control == DO_HINT) {
         int16_t target[LIMIT]; /* the hint forgets them */
-        int targets = v->hint.targets;
+        int targets = v->hint.targets, safe = v->game.board.safe;
         memcpy(target,v->hint.target,(size_t)targets*sizeof *target);
         if (!practice_apply(&v->game,&v->practice,&v->hint,v->now)) {
             hint_full(v);
             return;
         }
-        motion_play(v,target,targets);
+        play_moved(v,target,targets,safe);
     }
     hint_close(v);
 }

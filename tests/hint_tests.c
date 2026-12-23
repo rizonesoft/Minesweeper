@@ -82,7 +82,13 @@ static int64_t slowest;
 static uint32_t dearest;
 static unsigned seen[2]; /* rule by opening or flag by one or more */
 static unsigned clues[2];
+static int heard[SOUND_COUNT+1], calls;
+static void ring(Sound sound) { heard[sound]++; calls++; }
 static int step(int device) {
+    v->sound = ring;
+    g->settings.sounds = 1;
+    memset(heard,0,sizeof heard);
+    calls = 0;
     int64_t begun = im_clock_monotonic_ns();
     ask(device);
     int64_t took = im_clock_monotonic_ns()-begun;
@@ -114,7 +120,11 @@ static int step(int device) {
         target[n++] = (int16_t)i;
     }
     CHECK(!follow() && game_group(&twin,target,n,h->mine ? MARK : OPEN,(uint64_t)ms));
+    bool flags = h->mine;
+    CHECK(!calls);
     go(device,DO_HINT);
+    CHECK(calls == 1 && heard[flags ? FLAG_SOUND : g->board.state == CLEARED ? WIN_SOUND : OPEN_SOUND] == 1);
+    g->settings.sounds = twin.settings.sounds;
     CHECK(!same() && !v->hint_open && !marked(TILE_CLUE) && !marked(TILE_TARGET));
     CHECK(g->board.state == CLEARED ? v->message && named("Practice games are not counted.") : silent());
     return 0;

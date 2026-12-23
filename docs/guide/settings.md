@@ -14,7 +14,7 @@ Open both from the More menu. A setting works at once and is kept with your game
 
 App theme has three choices: **Use system setting**, **Light** and **Dark**. A contrast theme of Windows always comes first.
 
-There are no sounds yet, so this switch does nothing so far.
+With Sounds on you hear one soft tap for an opening, however many squares it opens, two for a flag, three rising notes when a board is cleared and a low falling one after a mine. Undo and a new game are silent.
 
 ## Statistics
 

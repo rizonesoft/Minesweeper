@@ -279,11 +279,15 @@ static bool at_px(int device, bool down, int x, int y) {
     return window.event(&window,&e);
 }
 
+static int rung, hushed;
+static void ring(Sound sound) { rung++; hushed += sound == NO_SOUND; }
+
 static int turned(void) {
     enum { SPACED = KEYS, ENTERED, DEVICES };
     for (int i = 0; i < SWITCHES; i++) for (int device = 0; device < DEVICES; device++) for (int s = 0; s < SITUATIONS; s++) {
         Control id = switches[i];
         CHECK(!easy(s) && !reach(MOUSE) && !follow());
+        v->sound = ring;
         for (int turn = 0; turn < 2; turn++) {
             uint8_t before = *value(id), *copy = &((uint8_t *)&twin.settings)[id-THEME];
             CHECK(*copy == before);
@@ -292,6 +296,8 @@ static int turned(void) {
                 tabbed(id);
                 press(device == SPACED ? SPACE : ENTER);
             }
+            CHECK(rung == (id == SOUNDS && before) && hushed == rung); /* turning sounds off ends the one that plays */
+            rung = hushed = 0;
             *copy = !before;
             CASE(*value(id) == !before && v->focus == id && is_open() && v->keyboard == (device >= KEYS),i,device,s,turn);
             CASE(writes == turn+1 && !settled() && !same(),i,device,s,turn);

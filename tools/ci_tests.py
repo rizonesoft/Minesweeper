@@ -52,6 +52,7 @@ LINUX_ONLY = ["test_appearance.Appearance.test_page_advances"]
 NOT_THERE = {
     "test_window.Window.test_input_is_seen_at_once":
         "the display of a hosted machine is not at 150 percent, where the limit is set",
+    "test_sounds.Played.test_real_program": "a hosted machine has no sound device",
 }
 # The jobs that the last one waits for.
 JOBS = ["build-windows", "build-linux", "test-windows", "test-linux"]

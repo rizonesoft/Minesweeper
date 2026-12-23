@@ -578,6 +578,104 @@ static int result_pixels(void) {
     return 0;
 }
 
+/* What the player would hear, and how often. */
+static int rung[SOUND_COUNT+1], bells;
+static void ring(Sound sound) { rung[sound]++; bells++; }
+static bool rang(Sound sound) {
+    bool only = bells == 1 && rung[sound] == 1;
+    memset(rung,0,sizeof rung);
+    bells = 0;
+    return only;
+}
+static bool still(void) { return !bells; }
+
+/* The practice game Easy in play, or Hard before its first square. */
+static int dealt(Difficulty size, const uint8_t *packed) {
+    Shape shape = v.game.board.shape;
+    CHECK(game_ready(&v.game,board_level(size),size,shape,size == EASY));
+    v.game.settings.sounds = v.game.settings.questions = 1;
+    Level l = board_level(size);
+    int count = l.width*l.height;
+    if (size == EASY) CHECK(board_restore(&v.game.board,shape,v.game.cells,l,PLAYING,0,packed,count) && board_pause(&v.game.board,0,v.now));
+    else CHECK(board_init(&v.game.board,shape,l.width,l.height,v.game.cells,960,packed,count));
+    v.game.needs_layout = 0;
+    view_measure(&v);
+    view_layout(&v); /* nothing here is drawn, and Hard has no room in pixels */
+    return 0;
+}
+
+static int sounded(void) {
+    enum { COVER = 0, SAFE_OPEN = 2 };
+    static uint8_t packed[960];
+    v.sound = ring;
+    v.game.settings.sounds = v.game.settings.questions = 1;
+    press(113);
+    CHECK(still());
+    click(0,0,10);
+    CHECK(v.game.cells[0].open && rang(OPEN_SOUND));
+    click(0,0,10);
+    CHECK(still());
+    press(113);
+    for (int i = 0; i < 3; i++) { /* flag, question mark, empty */
+        click(2,1,470);
+        CHECK(rang(FLAG_SOUND));
+        if (!i) { click(2,1,1); CHECK(still()); } /* a flag keeps its square closed */
+    }
+    press('P'); press('P');
+    CHECK(still());
+
+    memset(packed,SAFE_OPEN,100);
+    packed[0] = 1;
+    for (int i = 87; i < 100; i++) packed[i] = 1;
+    packed[2] = packed[50] = COVER;
+    CHECK(!dealt(EASY,packed));
+    click(2,0,10);
+    CHECK(v.game.board.state == PLAYING && rang(OPEN_SOUND));
+    CHECK(game_undo(&v.game,v.now) && !v.game.cells[2].open);
+    window.event(&window,&(im_event){.kind=IM_KEY_DOWN,.key='Z',.mods=IM_MOD_CTRL});
+    key('Z',false);
+    CHECK(still());
+    click(0,1,470);
+    CHECK(v.game.cells[0].mark == FLAG && rang(FLAG_SOUND));
+    im_rect one = tile_box(&v,1,v.scale,32); /* around the number */
+    im_event e = {.kind=IM_POINTER_DOWN,.is_double_click=true,.x=(one.left+one.right)/(2*IM_ONE),.y=(one.top+one.bottom)/(2*IM_ONE)};
+    v.tile_focus = 1;
+    v.focus = GRID;
+    window.event(&window,&e);
+    e.kind = IM_POINTER_UP;
+    window.event(&window,&e);
+    CHECK(v.game.cells[2].open && v.game.board.state == PLAYING && rang(OPEN_SOUND));
+    click(50,0,10);
+    CHECK(v.game.board.state == CLEARED && rang(WIN_SOUND));
+    CHECK(!dealt(EASY,packed));
+    click(0,0,10);
+    CHECK(v.game.board.state == LOST && rang(LOSS_SOUND));
+    CHECK(!dealt(EASY,packed));
+    v.game.settings.sounds = 0;
+    click(2,0,10);
+    CHECK(v.game.cells[2].open && still());
+    v.game.settings.sounds = 1;
+    click(50,0,10);
+    CHECK(rang(WIN_SOUND));
+
+    /* The last square is walled in, so more than 200 open at once and the game goes on. */
+    Level hard = board_level(HARD);
+    int count = hard.width*hard.height, mines = hard.mines, near[8];
+    memset(packed,COVER,(size_t)count);
+    int walls = neighbours(v.game.board.shape,hard.width,count,count-1,near);
+    for (int i = 0; i < walls; i++) packed[near[i]] = 1;
+    for (int i = count-2; mines > walls; i--) if (!packed[i]) { packed[i] = 1; walls++; }
+    CHECK(!dealt(HARD,packed));
+    int before = v.game.board.safe;
+    click(0,0,10);
+    CHECK(before-v.game.board.safe > 200 && v.game.board.state == PLAYING && rang(OPEN_SOUND));
+    v.sound = NULL;
+    v.game.settings.sounds = v.game.settings.questions = 0;
+    CHECK(game_ready(&v.game,board_level(EASY),EASY,v.game.board.shape,0));
+    view_measure(&v);
+    return !draw() ? 0 : 1;
+}
+
 static uint64_t milliseconds;
 static int64_t clock_sample(void) { return milliseconds*1000000; }
 
@@ -848,6 +946,7 @@ int im_main(void) {
             CHECK(!chords(route,1));
             CHECK(!last_chord(route));
         }
+        CHECK(!sounded());
         CHECK(!paused_game());
         CHECK(!results());
         CHECK(!history());

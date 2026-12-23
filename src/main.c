@@ -11,7 +11,9 @@ int im_main(void) {
     static Session session;
     im_window window = {0};
     if (!session_init(&session,&window)) return 1;
+    session.view.sound = sounds_play;
     bool ok = im_window_run(&window,false) && !session.view.failed;
+    sounds_end();
     square_release(&session.view);
     return ok ? 0 : 1;
 }

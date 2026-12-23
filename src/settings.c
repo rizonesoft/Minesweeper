@@ -247,6 +247,7 @@ void settings_choose(View *v, Control id) {
     }
     uint8_t *value = switched(v,id);
     *value = !*value;
+    if (id == SOUNDS && !*value && v->sound) v->sound(NO_SOUND);
     v->asked = true;
 }
 

@@ -72,6 +72,13 @@ void game_replace(View *v, Setup next, const char *question) {
     else dialog_ask(v,question);
 }
 
+void play_moved(View *v, const int16_t *origin, int origins, int safe) {
+    const Board *b = &v->game.board;
+    motion_play(v,origin,origins);
+    if (!v->sound || !v->game.settings.sounds) return;
+    v->sound(b->state == LOST ? LOSS_SOUND : b->state == CLEARED ? WIN_SOUND : b->safe != safe ? OPEN_SOUND : FLAG_SOUND);
+}
+
 static void act(View *v, Control control, int tile, Move move) {
     Game *g = &v->game;
     if (v->notice) {
@@ -108,6 +115,7 @@ static void act(View *v, Control control, int tile, Move move) {
         if (board_allows(&g->board,tile,move)) hint_full(v);
         return;
     }
+    int safe = g->board.safe;
     if (move == OPEN && g->needs_layout) {
         if (g->cells[tile].mark == FLAG) return;
         if (!v->seed) v->seed = (uint32_t)im_clock_monotonic_ns();
@@ -119,7 +127,7 @@ static void act(View *v, Control control, int tile, Move move) {
         v->now = (uint64_t)v->clock_ns()/1000000;
         if (g->board.state == PLAYING) g->board.resumed = v->now;
     } else if (!game_move(g,tile,move,v->now)) return;
-    motion_play(v,&(int16_t){(int16_t)tile},1);
+    play_moved(v,&(int16_t){(int16_t)tile},1,safe);
     game_decline(&v->offer);
     hint_close(v);
 }

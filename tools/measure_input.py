@@ -1,6 +1,6 @@
 """Time the real window from an input to the end of the paint that shows it.
 
-    python3 tools/measure_input.py [--program Minesweeper.exe] [--boards easy,custom] [--busy 4] [--limit 50]
+    python3 tools/measure_input.py [--program Minesweeper.exe] [--boards easy,custom] [--busy 4] [--limit 50] [--sounds]
 
 At 150 percent, on a private desktop and in a profile of its own. What an input
 shows is read from the pixels of the very square, so an input that never shows
@@ -9,6 +9,9 @@ limit. A board that is over it is timed twice more, and the percentile is that o
 all its times: no slow one is left out. An input that never shows fails at once.
 The first opening of a fresh board deals it as well, so it has the time that a
 deal may take on top.
+
+With --sounds the game plays its sounds meanwhile, and a mixer that does not know the
+program after them is a failure.
 
 A flag or an opening shows with the first picture on the way from what a covered
 square looks like (at rest, below the pointer or pressed) to what stands there in
@@ -24,6 +27,9 @@ import tempfile
 import time
 import zlib
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from mixer import peaks
 
 ROOT = Path(__file__).resolve().parents[1]
 LEVELS = {"easy": (0, 10, 10, 14), "medium": (1, 15, 13, 34), "hard": (2, 24, 16, 81), "custom": (3, 40, 24, 180)}
@@ -65,7 +71,7 @@ def spread(shape, width, height, mines):
     return placed, alone
 
 
-def saved(board, shape, mines=None):
+def saved(board, shape, mines=None, sounds=0):
     """A game file: fresh, or one in play whose first square is open."""
     level, width, height, count = LEVELS[board]
     state = READY if mines is None else PLAYING
@@ -76,7 +82,7 @@ def saved(board, shape, mines=None):
     if state == PLAYING:
         cells[0] |= 2
     head[:18] = b"MSWP" + bytes((2 if state else 5, level, shape, 0, width, height)) + count.to_bytes(2, "little") + bytes(
-        (state, 0, 0, 1, 0, 1))
+        (state, 0, 0, 1, sounds, 1))
     # The mines of a fresh one are dealt with its first move.
     body = bytes(head) + (bytes(cells) if state else bytes(2 + 2*width*height))
     return body + zlib.crc32(body).to_bytes(4, "little")
@@ -137,7 +143,7 @@ def sdk_tools(program, environment=os.environ):
     return Path(folder) / "tools"
 
 
-def inside(program, boards, busy, limit):
+def inside(program, boards, busy, limit, sounds):
     """On Windows, on the desktop that this process was started on."""
     import ctypes as ct
     from ctypes import wintypes as w
@@ -266,11 +272,15 @@ def inside(program, boards, busy, limit):
     def stop(folder, app, window):
         try:
             if window:
+                if sounds and app.pid not in (peaks() or {}):  # the last move is less than ten seconds ago
+                    failures.append("the mixer of Windows does not know the program, so it played no sound")
                 user.PostMessageW(window.handle, 0x10, 0, 0)
                 began = time.perf_counter()
                 app.wait(60)
                 if time.perf_counter() - began > 3:
                     failures.append(f"a close took {time.perf_counter() - began:.1f} s")
+                if (folder / "Minesweeper" / "game.bin").read_bytes()[16] != sounds:
+                    failures.append(f"the game did not keep Sounds as {bool(sounds)}")
         finally:
             if app.poll() is None:
                 app.kill()
@@ -323,7 +333,7 @@ def inside(program, boards, busy, limit):
         for _ in range(12):
             if len(times["opening"]) >= SAMPLES:
                 break
-            folder, app = start(saved(board, shape, mines))
+            folder, app = start(saved(board, shape, mines, sounds))
             window = None
             try:
                 window = Window(app)
@@ -398,7 +408,7 @@ def inside(program, boards, busy, limit):
             report(f"{name}, {key}", every[key])
         firsts = []
         for n in range(FIRSTS):
-            folder, app = start(saved(board, shape))
+            folder, app = start(saved(board, shape, sounds=sounds))
             window = None
             try:
                 window = Window(app)
@@ -449,14 +459,14 @@ def main():
     parser.add_argument("--boards", default=",".join(LEVELS))
     parser.add_argument("--busy", type=int, default=0, help="so many cores have other work")
     parser.add_argument("--limit", type=float, default=50, help="milliseconds, 0 for none")
+    parser.add_argument("--sounds", action="store_true", help="with the sounds of the game on")
     parser.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     boards = args.boards.split(",")
     if not set(boards) <= set(LEVELS):
         parser.error(f"--boards takes {', '.join(LEVELS)}")
     if args.inside:
-        return inside(str(args.program), boards, args.busy, args.limit)
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+        return inside(str(args.program), boards, args.busy, args.limit, int(args.sounds))
     sys.path.insert(0, str(sdk_tools(args.program)))
     sys.dont_write_bytecode = True
     import private_desktop
@@ -470,7 +480,7 @@ def main():
         found = os.environ.get("WINDOWS_PYTHON") or shutil.which("python.exe")
         python = [found] if found else [shutil.which("py.exe") or "/mnt/c/Windows/py.exe", "-3"]
     done = private_desktop.run([*python, "-B", windows(__file__), "--inside", "--program", windows(args.program), "--boards", args.boards,
-                                "--busy", str(args.busy), "--limit", str(args.limit)], timeout=3500, capture_output=True, text=True)
+                                "--busy", str(args.busy), "--limit", str(args.limit), *["--sounds"]*args.sounds], timeout=3500, capture_output=True, text=True)
     print(done.stdout, end="")
     print(done.stderr[-3000:], end="", file=sys.stderr)
     return done.returncode

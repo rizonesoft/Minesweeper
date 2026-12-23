@@ -119,13 +119,13 @@ class Window(unittest.TestCase):
         self.native("damage-tests.exe", 900, "apart")
 
     def test_input_is_seen_at_once(self):
-        """95 of 100 inputs show within 50 ms at 150 percent, on every board, beside four busy cores."""
+        """95 of 100 inputs show within 50 ms at 150 percent, on every board, with sounds and beside four busy cores."""
         sys.path.insert(0, str(ROOT / "tools"))
         self.addCleanup(sys.path.remove, str(ROOT / "tools"))
         import measure_input
         if reason := measure_input.why_not(os.environ.get("GITHUB_ACTIONS") == "true", measure_input.main_scale):
             self.skipTest(reason)
-        subprocess.run([sys.executable, ROOT / "tools/measure_input.py", "--busy", "4", "--program",
+        subprocess.run([sys.executable, ROOT / "tools/measure_input.py", "--busy", "4", "--sounds", "--program",
                         Path(os.environ["IMPOSSIBLE_BUILD"]) / "Minesweeper.exe"], check=True, timeout=3600)
 
     def test_play(self):

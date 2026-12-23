@@ -1,5 +1,6 @@
 #pragma once
 #include <impossible/window.h>
+#include "sounds.h"
 #include "appearance.h"
 #include "button.h"
 #include "host.h"
@@ -136,6 +137,7 @@ typedef struct {
     im_pointer_kind pointer_kind;
     bool keyboard, failed, minimized, locked;
     int64_t (*clock_ns)(void);
+    void (*sound)(Sound); /* NULL where nobody listens */
     uint64_t now;
     char flags[8], seconds[8];
     char headline[32], detail[96], lines[3][sizeof ((Hint *)0)->text];
