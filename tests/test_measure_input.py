@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from measure_input import NO_SCALE, Load, after_deal, again, arrives, colours, looks_of, percentile, placements, sdk_tools, why_not
+from measure_input import NO_SCALE, Load, after_deal, again, arrives, colours, looks_of, percentile, picture_at, placements, sdk_tools, why_not
 
 
 def tile(ground, ink):
@@ -63,6 +63,19 @@ def square(face, ring=None, width=1, mark=None, side=63, tile=54):
     return bytes(p[2] for p in pixels) + bytes(p[1] for p in pixels) + bytes(p[0] for p in pixels)
 
 
+def hexagon(face, ring=None, width=1, mark=None, side=63):
+    """The same of a hexagon that stands on its point, 54 wide and 62 high, between its neighbours."""
+    pixels = []
+    for y in range(side):
+        for x in range(side):
+            a, b = abs(x - side//2), abs(y - side//2)
+            deep = min(27 - a, (31.2 - b)*.866 - a/2)  # how far inside of the nearest edge
+            middle = a < 9 and b < 9
+            pixels.append(Looks.covered(y//2) if deep < -2 else (217, 226, 236) if deep < 0 else ring if ring and deep < width else
+                          mark if mark and middle else face(y*54//side))
+    return bytes(p[2] for p in pixels) + bytes(p[1] for p in pixels) + bytes(p[0] for p in pixels)
+
+
 class Looks(unittest.TestCase):
     """The colours stand here a second time on purpose: they are those that a player is promised."""
     CYAN, INK, OPEN, MARK, DIGIT = (0, 106, 134), (27, 27, 27), (251, 253, 255), (168, 63, 0), (0, 98, 163)
@@ -74,10 +87,16 @@ class Looks(unittest.TestCase):
     def lighter(self, y):
         return tuple(min(255, c*112//100) for c in self.covered(y))
 
-    def pictures(self):
+    def pictures(self, square):
         def plain(y):
             return self.OPEN
+
+        def half(picture):  # the ring is there above alone
+            below = square(self.lighter)
+            return b"".join(picture[at:at + 32*63] + below[at + 32*63:at + 63*63] for at in range(0, 3*63*63, 63*63))
         return {
+            "a cyan ring on a face as at rest": square(self.covered, self.CYAN), "cyan in the middle": square(self.covered, mark=self.CYAN),
+            "cyan in the middle of a lighter one": square(self.lighter, mark=self.CYAN), "half a ring": half(square(self.lighter, self.CYAN, 3)),
             "rest": square(self.covered), "hover": square(self.lighter, self.CYAN), "press": square(plain),
             "key": square(self.covered, self.INK, 3), "key on an open one": square(plain, self.INK, 3),
             "flag": square(self.covered, mark=self.MARK), "flag below the pointer": square(self.lighter, self.CYAN, mark=self.MARK),
@@ -86,13 +105,15 @@ class Looks(unittest.TestCase):
         }
 
     def test_each_look_and_no_other(self):
-        right = {"hover": {"hover", "flag below the pointer"}, "press": {"press"}, "key": {"key", "key on an open one"},
+        right = {"hover": {"hover"}, "press": {"press"}, "key": {"key", "key on an open one"},
                  "flag": {"flag", "flag below the pointer"},
                  "opening": {"press", "opening", "key on an open one", "a ring around a pressed one"}}
-        looks, pictures = looks_of(colours()), self.pictures()
+        looks = looks_of(colours())
         self.assertEqual(set(looks), set(right))
-        for name, look in looks.items():
-            self.assertEqual({shown for shown, picture in pictures.items() if look(picture)}, right[name], name)
+        for shape in (square, hexagon):
+            pictures = self.pictures(shape)
+            for name, look in looks.items():
+                self.assertEqual({shown for shown, picture in pictures.items() if look(picture)}, right[name], (shape.__name__, name))
 
     def test_the_colours_are_those_of_the_design(self):
         found = colours()
@@ -111,6 +132,12 @@ class Deal(unittest.TestCase):
 
     def test_a_deal_at_once(self):
         self.assertEqual(after_deal(10, 10.003, 11, 11.0005, 1001)[0], 0)
+
+    def test_a_slow_answer_to_p_is_no_slow_deal(self):
+        """Released at 10 s and handled after 3 ms: the 120 ms that P took are not the deal's."""
+        first, last = after_deal(10, 10.003, 11, 11.120, 999)
+        self.assertEqual(first, 0)
+        self.assertAlmostEqual(last, 3)
 
     def test_an_end_outside_of_the_release_is_a_failure(self):
         for ran in (0, 500, 940, 1100):
@@ -211,6 +238,12 @@ class Again(unittest.TestCase):
             seen, left = [], list(answers)
             self.assertEqual(again(lambda: left.pop(0), lambda: seen.append(1)), answers[-1])
             self.assertEqual(len(seen), renewed)
+
+    def test_a_picture_after_a_failed_read_is_as_late_as_the_read(self):
+        """Painted at 1 and read at 5: a paint of between can be what was read."""
+        for answers, when in (([b"x"], 1), ([None, b"x"], 5)):
+            left = list(answers)
+            self.assertEqual(picture_at(1, lambda: left.pop(0), lambda: None, lambda: 5), (b"x", when))
 
     def test_one_that_never_comes_ends_the_run(self):
         with self.assertRaisesRegex(SystemExit, "cannot be read"):

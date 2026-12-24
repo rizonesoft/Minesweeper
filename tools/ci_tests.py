@@ -436,6 +436,16 @@ def download(run, folder):
         raise NotKnown(f"GitHub did not give the build of run {run}: {done.stderr.strip()[:200]}")
 
 
+def beside(folder):
+    """The files of a folder that its manifest does not name."""
+    try:
+        named = {"manifest.json", *json.loads((folder / "manifest.json").read_text(encoding="utf-8"))["files"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        named = {"manifest.json"}
+    return sorted(name for path in folder.rglob("*") if path.is_symlink() or not path.is_dir()
+                  if (name := path.relative_to(folder).as_posix()) not in named)
+
+
 def handed(commit, out, read=False, folder=ROOT, judge=of, fetch=download):
     """Put what the green build of this commit gave its tests into the folder `out`, whole and compared, and say what it is.
 
@@ -444,14 +454,21 @@ def handed(commit, out, read=False, folder=ROOT, judge=of, fetch=download):
     url, out = judge(commit, read), Path(out)
     if out.exists() and not (out / "manifest.json").is_file():
         raise Refused(f"{out} is there and holds no build, so it is left alone")
+    if out.exists() and (more := beside(out)):
+        raise Refused(f"{out} holds more than a build, so it is left alone: {', '.join(more[:5])}")
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out.parent, prefix=out.name + "-") as made:
         new = Path(made) / "build"
         fetch(url.rsplit("/", 1)[1], new)
         verify(new, commit, json.loads(git("show", f"{commit}:sdk.json", folder=folder))["commit"])
         if out.exists():
-            shutil.rmtree(out)
-        new.rename(out)
+            out.rename(Path(made) / "before")
+        try:
+            new.rename(out)
+        except OSError:
+            if (Path(made) / "before").exists():
+                (Path(made) / "before").rename(out)
+            raise
     return f"{commit}, {url}, SHA-256 {digest(out / 'Minesweeper.exe')}"
 
 

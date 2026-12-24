@@ -359,6 +359,31 @@ class Fetched(Built):
             self.get()
         self.assertEqual((self.out / "mine.txt").read_text(encoding="utf-8"), "mine")
 
+    def test_a_build_with_something_else_beside_it(self):
+        self.get()
+        for name in ("mine.txt", "deep/mine.txt"):
+            (self.out / name).parent.mkdir(exist_ok=True)
+            (self.out / name).write_text("mine", encoding="utf-8")
+            with self.assertRaisesRegex(ci_tests.Refused, f"holds more than a build.*{name}"):
+                self.get()
+            self.assertEqual((self.out / name).read_text(encoding="utf-8"), "mine")
+            (self.out / name).unlink()
+        (self.out / "manifest.json").write_text("{}", encoding="utf-8")
+        with self.assertRaisesRegex(ci_tests.Refused, "holds more than a build"):
+            self.get()
+
+    def test_a_new_build_that_cannot_take_its_place(self):
+        self.get()
+        rename = Path.rename
+
+        def refused(path, to):
+            if path.name == "build":
+                raise PermissionError("held")
+            return rename(path, to)
+        with mock.patch.object(Path, "rename", refused), self.assertRaisesRegex(PermissionError, "held"):
+            self.get()
+        self.assertEqual((self.out / "Minesweeper.exe").read_text(encoding="utf-8"), "Minesweeper.exe")
+
 
 class Reports(unittest.TestCase):
     EXCUSED = "test_window.Window.test_input_is_seen_at_once"

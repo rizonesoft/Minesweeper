@@ -149,18 +149,36 @@ def looks_of(spec):
     ink, mark = (27, 27, 27), (168, 63, 0)  # primary text, 89 percent black on light; a flag on a covered square
     face = 33*33  # the inside of a square
 
-    def ringed(picture):
-        return near(picture, ink) >= FOCUS
+    def inside(picture):
+        return bytes(picture[plane*63*63 + y*63 + x] for plane in range(3) for y in range(15, 48) for x in range(15, 48))
 
-    def flat(picture):  # of the inside alone
-        return near(bytes(picture[plane*63*63 + y*63 + x] for plane in range(3) for y in range(15, 48) for x in range(15, 48)), spec["open"], 2)
+    def around(picture, colour):
+        """Whether this colour goes all the way around the inside: each twelfth of the turn has some of it."""
+        found = [0]*12
+        for i, pixel in enumerate(zip(picture[2*63*63:], picture[63*63:2*63*63], picture[:63*63])):
+            x, y = i % 63 - 31, i//63 - 31
+            if max(abs(x), abs(y)) > 16 and all(abs(value - wanted) <= 24 for value, wanted in zip(pixel, colour)):
+                found[int((math.atan2(y, x)/math.tau) % 1*12)] += 1
+        return min(found) >= 3
+
+    def ringed(picture):
+        return near(picture, ink) >= FOCUS and around(picture, ink)
+
+    def flat(picture):
+        return near(inside(picture), spec["open"], 2)
 
     def accent(picture):
         return near(picture, spec["cyan"]) >= RING
 
+    def lighter(picture):  # than the lightest that a covered square is at rest, which its top is
+        middle = inside(picture)
+        return sum(all(value > rest for value, rest in zip(pixel, spec["t1"]))
+                   for pixel in zip(middle[2*face:], middle[face:2*face], middle[:face])) >= .95*face
+
     return {
-        "hover": lambda picture: accent(picture) and flat(picture) < face//2 and not ringed(picture),
-        "press": lambda picture: flat(picture) > .98*face and not accent(picture) and not ringed(picture),
+        "hover": lambda picture: accent(picture) and around(picture, spec["cyan"]) and lighter(picture) and flat(picture) < face//2
+        and not near(picture, ink) >= FOCUS,
+        "press": lambda picture: flat(picture) > .98*face and not accent(picture) and not near(picture, ink) >= FOCUS,
         "key": ringed,
         "flag": lambda picture: near(picture, mark) >= RING and flat(picture) < face//2,
         "opening": lambda picture: flat(picture) >= face//2 and near(picture, mark) < RING,
@@ -255,11 +273,12 @@ def after_deal(began, handled, asked, answered, ran):
 
     began and handled are the times before and after the release, asked and answered those before and after P, in
     seconds, and ran the milliseconds that the clock of the game says between the deal and P. The program reads its
-    clock in whole milliseconds, some time between asked and answered, so the end of the deal is known to a few."""
+    clock in whole milliseconds, some time between asked and answered, so the end of the deal is known to a few. It ends
+    within the release, however long P takes."""
     first, last = (asked - began)*1000 - ran - 1, (answered - began)*1000 - ran + 1
     if last < 0 or first > (handled - began)*1000:
         raise ValueError(f"the deal ended {first:.1f} to {last:.1f} ms after the release, which took {(handled - began)*1000:.1f}")
-    return max(first, 0), max(last, 0)
+    return max(first, 0), min(max(last, 0), (handled - began)*1000)
 
 
 def again(read, renew):
@@ -270,6 +289,14 @@ def again(read, renew):
             return got
         renew()
     raise SystemExit("measure_input: the window cannot be read")
+
+
+def picture_at(painted, read, renew, clock=time.perf_counter):
+    """What read() gives and when it showed, which is when it was painted. After a read that failed another paint can have come in between, so
+    then it is the time after the read that worked."""
+    failed = []
+    got = again(read, lambda: (failed.append(True), renew()))
+    return got, clock() if failed else painted
 
 
 def press_key(handle, key, held=()):
@@ -357,7 +384,10 @@ def inside(program, boards, busy, limit, sounds):
         def pixels(self, centre, side):
             """A square of the client as it is shown. Windows refused one of thousands of these reads while the machine was busy, with a
             window that was there: what could not be read is no result, so it is read again with new handles."""
-            return again(lambda: self.read(centre, side), self.renew)
+            return self.picture(0, centre, side)[0]
+
+        def picture(self, painted, centre, side):
+            return picture_at(painted, lambda: self.read(centre, side), self.renew)
 
         def renew(self):
             if self.app.poll() is not None:
@@ -393,7 +423,7 @@ def inside(program, boards, busy, limit, sounds):
             while True:
                 self.paint()
                 seen = time.perf_counter()
-                now = self.pixels(centre, side)
+                now, seen = self.picture(seen, centre, side)
                 if now not in looks and right(now):
                     return (seen - start)*1000, now
                 if seen - done > 2:
@@ -410,7 +440,7 @@ def inside(program, boards, busy, limit, sounds):
             while time.perf_counter() - last < .06 or time.perf_counter() - done < .15:
                 self.paint()
                 seen = time.perf_counter()
-                now = self.pixels(centre, side)
+                now, seen = self.picture(seen, centre, side)
                 if not found or now != found[-1][1]:
                     found.append(((seen - start)*1000, now))
                     last = seen
@@ -711,17 +741,24 @@ def main():
         parser.error(f"--boards takes {', '.join(LEVELS)}")
     if args.inside:
         return inside(str(args.program), boards, args.busy, args.limit, int(args.sounds))
-    environment = dict(os.environ)
-    if args.commit:
-        import ci_tests
-        folder = ROOT / "build/timed"
+    if not args.commit:
+        return started(args, dict(os.environ))
+    import ci_tests
+    # A folder of its own: another run that times another commit at the same time leaves this one's program alone.
+    (ROOT / "build").mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=ROOT / "build", prefix="timed-") as folder:
         try:
             ci_tests.newest()
-            print("the program of", ci_tests.handed(args.commit, folder, args.read), flush=True)
-            environment["IMPOSSIBLE_SDK_DIR"] = str(ci_tests.sdk_module("bootstrap").tools_root() / f"sdk-{ci_tests.pinned()}")
+            print("the program of", ci_tests.handed(args.commit, Path(folder) / "build", args.read), flush=True)
+            sdk = ci_tests.sdk_module("bootstrap").tools_root() / f"sdk-{ci_tests.pinned()}"
         except (ci_tests.Refused, ci_tests.NotKnown) as refused:
             raise SystemExit(f"measure_input: {refused}") from None
-        args.program = folder / "Minesweeper.exe"
+        args.program = Path(folder) / "build/Minesweeper.exe"
+        return started(args, {**os.environ, "IMPOSSIBLE_SDK_DIR": str(sdk)})
+
+
+def started(args, environment):
+    """Run the measurement in Windows, on a desktop of its own."""
     sys.path.insert(0, str(sdk_tools(args.program, environment)))
     sys.dont_write_bytecode = True
     import private_desktop
