@@ -261,7 +261,7 @@ int im_main(void) {
     if (!args) return 1;
     int result = 2;
     int percent = 100;
-    if (n == 9 && im_equal(args[5],"--scale")) percent = im_equal(args[6],"100") ? 100 : im_equal(args[6],"200") ? 200 : 0;
+    if (n == 9) percent = !im_equal(args[5],"--scale") ? 0 : im_equal(args[6],"100") ? 100 : im_equal(args[6],"200") ? 200 : 0;
     if ((n == 7 || n == 9) && percent && im_equal(args[1],"--design-state") && im_equal(args[3],"--theme") &&
         (im_equal(args[4],"dark") || im_equal(args[4],"light")) && im_equal(args[n-2],"--out") && *args[n-1]) {
         for (size_t i = 0; i < sizeof scenes/sizeof scenes[0]; i++)
