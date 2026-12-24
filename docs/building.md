@@ -97,15 +97,14 @@ build/linux/Minesweeper-capture.exe --design-state playing --theme dark --out bu
 
 The picture is `build/frames/playing-dark.png`. The other states are in the table `scenes` of `src/capture.c`, and the theme is `dark` or `light`.
 
-With `--scale 200` before `--out` it draws at 200 percent; 100 is the other size that it has.
-
 ## Update the README
 
-Impossible SDK writes the banner, status, features, pictures and licence of the [README](../README.md) from `page` of `app.json`; the other words are written by hand. After a change of `page` or of the look, build the program and run this with Impossible SDK at the commit in `sdk.json`:
+Impossible SDK writes the banner, status, features, pictures and licence of `README.md` from `page` of `app.json`; the other words are written by hand. After a change of `page` or of the look, build the program and make them again. `tools/readme_kit.py` uses the commit of Impossible SDK that `sdk.json` names, however new the one beside this repository is:
 
 ```sh
-python3 ../SDK/tools/program_pages.py screenshots .
-python3 ../SDK/tools/program_pages.py readme .
+python3 tools/readme_kit.py screenshots
+python3 tools/readme_kit.py readme
+python3 tools/readme_kit.py check
 ```
 
 The build refuses a README that says something else than `app.json`, and `tests/test_readme.py` finds a picture that the program would draw differently.

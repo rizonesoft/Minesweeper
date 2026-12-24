@@ -281,6 +281,9 @@ COMMANDS = {
         "python3 tools/ci_tests.py of HEAD",
         "mkdir -p build/frames",
         "build/linux/Minesweeper-capture.exe --design-state playing --theme dark --out build/frames",
+        "python3 tools/readme_kit.py screenshots",
+        "python3 tools/readme_kit.py readme",
+        "python3 tools/readme_kit.py check",
     ],
 }
 NOT_YET = {"playing": "A Custom board cannot be made yet.", "keys": "The board cannot be zoomed yet.",
