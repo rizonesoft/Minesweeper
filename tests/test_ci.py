@@ -187,6 +187,9 @@ class Workflow(unittest.TestCase):
     def test_what_has_to_run_on_linux(self):
         self.assertEqual(set(ci_tests.LINUX), BOTH)
         self.assertEqual(ci_tests.LINUX_ONLY, ["test_appearance.Appearance.test_page_advances"])
+        for name in ci_tests.LINUX:  # a test that skips itself there makes the whole run fail, but only at its end
+            if name != "test_ci":
+                self.assertNotIn("self.skipTest(", (ROOT / f"tests/{name}.py").read_text(encoding="utf-8"), name)
         with mock.patch.dict(os.environ, IMPOSSIBLE_BUILD=os.environ.get("IMPOSSIBLE_BUILD", "build")):
             tests = list(ci_tests.suites())
         self.assertFalse([test for test in tests if test.startswith("unittest.loader.")])
@@ -358,6 +361,31 @@ class Fetched(Built):
         with self.assertRaisesRegex(ci_tests.Refused, "holds no build"):
             self.get()
         self.assertEqual((self.out / "mine.txt").read_text(encoding="utf-8"), "mine")
+
+    def test_a_build_with_something_else_beside_it(self):
+        self.get()
+        for name in ("mine.txt", "deep/mine.txt"):
+            (self.out / name).parent.mkdir(exist_ok=True)
+            (self.out / name).write_text("mine", encoding="utf-8")
+            with self.assertRaisesRegex(ci_tests.Refused, f"holds more than a build.*{name}"):
+                self.get()
+            self.assertEqual((self.out / name).read_text(encoding="utf-8"), "mine")
+            (self.out / name).unlink()
+        (self.out / "manifest.json").write_text("{}", encoding="utf-8")
+        with self.assertRaisesRegex(ci_tests.Refused, "holds more than a build"):
+            self.get()
+
+    def test_a_new_build_that_cannot_take_its_place(self):
+        self.get()
+        rename = Path.rename
+
+        def refused(path, to):
+            if path.name == "build":
+                raise PermissionError("held")
+            return rename(path, to)
+        with mock.patch.object(Path, "rename", refused), self.assertRaisesRegex(PermissionError, "held"):
+            self.get()
+        self.assertEqual((self.out / "Minesweeper.exe").read_text(encoding="utf-8"), "Minesweeper.exe")
 
 
 class Reports(unittest.TestCase):

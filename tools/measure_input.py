@@ -148,19 +148,43 @@ def looks_of(spec):
     A flag and an opening are told by where they lead: `arrives` takes the first picture on the way there."""
     ink, mark = (27, 27, 27), (168, 63, 0)  # primary text, 89 percent black on light; a flag on a covered square
     face = 33*33  # the inside of a square
+    LIGHT = (212, 226, 240)  # what a ring lies between: the gap and a lighter face
+
+    def inside(picture):
+        return bytes(picture[plane*63*63 + y*63 + x] for plane in range(3) for y in range(15, 48) for x in range(15, 48))
+
+    def around(picture, colour):
+        """Whether this colour goes all the way around the inside: each twelfth of the turn has some of it.
+
+        A side that lies between two pixels shows in both, each with a part of the colour over the light around it. Two fifths are enough."""
+        def has(pixel):
+            part = 1 - (pixel[0] - colour[0])/(LIGHT[0] - colour[0])
+            return part >= .4 and all(abs(value - light - (wanted - light)*min(part, 1)) <= 24 for value, wanted, light in zip(pixel, colour, LIGHT))
+        found = [0]*12
+        for i, pixel in enumerate(zip(picture[2*63*63:], picture[63*63:2*63*63], picture[:63*63])):
+            x, y = i % 63 - 31, i//63 - 31
+            if max(abs(x), abs(y)) > 16 and has(pixel):
+                found[int((math.atan2(y, x)/math.tau) % 1*12)] += 1
+        return min(found) >= 3
 
     def ringed(picture):
-        return near(picture, ink) >= FOCUS
+        return near(picture, ink) >= FOCUS and around(picture, ink)
 
-    def flat(picture):  # of the inside alone
-        return near(bytes(picture[plane*63*63 + y*63 + x] for plane in range(3) for y in range(15, 48) for x in range(15, 48)), spec["open"], 2)
+    def flat(picture):
+        return near(inside(picture), spec["open"], 2)
 
     def accent(picture):
         return near(picture, spec["cyan"]) >= RING
 
+    def lighter(picture):  # than the lightest that a covered square is at rest, which its top is
+        middle = inside(picture)
+        return sum(all(value > rest for value, rest in zip(pixel, spec["t1"]))
+                   for pixel in zip(middle[2*face:], middle[face:2*face], middle[:face])) >= .95*face
+
     return {
-        "hover": lambda picture: accent(picture) and flat(picture) < face//2 and not ringed(picture),
-        "press": lambda picture: flat(picture) > .98*face and not accent(picture) and not ringed(picture),
+        "hover": lambda picture: accent(picture) and around(picture, spec["cyan"]) and lighter(picture) and flat(picture) < face//2
+        and not near(picture, ink) >= FOCUS,
+        "press": lambda picture: flat(picture) > .98*face and not accent(picture) and not near(picture, ink) >= FOCUS,
         "key": ringed,
         "flag": lambda picture: near(picture, mark) >= RING and flat(picture) < face//2,
         "opening": lambda picture: flat(picture) >= face//2 and near(picture, mark) < RING,
@@ -255,11 +279,53 @@ def after_deal(began, handled, asked, answered, ran):
 
     began and handled are the times before and after the release, asked and answered those before and after P, in
     seconds, and ran the milliseconds that the clock of the game says between the deal and P. The program reads its
-    clock in whole milliseconds, some time between asked and answered, so the end of the deal is known to a few."""
+    clock in whole milliseconds, some time between asked and answered, so the end of the deal is known to a few. It ends
+    within the release, however long P takes."""
     first, last = (asked - began)*1000 - ran - 1, (answered - began)*1000 - ran + 1
     if last < 0 or first > (handled - began)*1000:
         raise ValueError(f"the deal ended {first:.1f} to {last:.1f} ms after the release, which took {(handled - began)*1000:.1f}")
-    return max(first, 0), max(last, 0)
+    return max(first, 0), min(max(last, 0), (handled - began)*1000)
+
+
+def again(read, renew):
+    """What read() gives, asked up to three times: renew() comes after each None."""
+    for _ in range(3):
+        got = read()
+        if got is not None:
+            return got
+        renew()
+    raise SystemExit("measure_input: the window cannot be read")
+
+
+def picture_at(painted, read, renew, clock=time.perf_counter):
+    """What read() gives and when it showed, which is when it was painted. After a read that failed another paint can have come in between, so
+    then it is the time after the read that worked."""
+    failed = []
+    got = again(read, lambda: (failed.append(True), renew()))
+    return got, clock() if failed else painted
+
+
+def press_key(handle, key, held=()):
+    """Send a key to a window of another thread, for which these keys are down and no others.
+
+    Without this the window has the keyboard of the person at the machine: a Shift that was down for a moment made a
+    Shift+P of its P. The two threads share one keyboard only while they are attached. Windows sets the window's own
+    one anew as they part, so the key has to arrive before that."""
+    import ctypes as ct
+    from ctypes import wintypes as w
+    user = ct.WinDLL("user32")
+    mine, its = ct.WinDLL("kernel32").GetCurrentThreadId(), user.GetWindowThreadProcessId(handle, None)
+    state = (ct.c_ubyte*256)()
+    for one in held:
+        state[one] = 0x80
+    if not user.AttachThreadInput(mine, its, True):
+        raise SystemExit("measure_input: the keyboard of the window cannot be shared")
+    try:
+        if not user.SetKeyboardState(state):
+            raise SystemExit("measure_input: the keyboard of the window cannot be set")
+        user.SendMessageW(handle, 0x100, ct.c_size_t(key), ct.c_ssize_t(0))
+    finally:
+        user.AttachThreadInput(mine, its, False)
 
 
 def inside(program, boards, busy, limit, sounds):
@@ -306,9 +372,8 @@ def inside(program, boards, busy, limit, sounds):
                 time.sleep(.01)
             if not (info[2] and info[4]):
                 raise SystemExit("measure_input: the window did not become active")
-            self.hold()
             self.paint()
-            self.screen, self.memory = user.GetDC(self.handle), gdi.CreateCompatibleDC(None)
+            self.app, self.screen, self.memory = app, user.GetDC(self.handle), gdi.CreateCompatibleDC(None)
             r = w.RECT()
             user.GetClientRect(self.handle, ct.byref(r))
             self.width, self.height = r.right, r.bottom
@@ -316,29 +381,39 @@ def inside(program, boards, busy, limit, sounds):
         def paint(self):
             user.SendMessageW(self.handle, 0xF, 0, 0)
 
-        def hold(self, *keys):
-            """These keys are down for the window, and no others. Windows gives a new program the keyboard as it is then,
-            and here nothing ever tells it that a Shift was let go: in 6 of 1600 starts its P was no P."""
-            state, mine, its = (ct.c_ubyte*256)(), kernel.GetCurrentThreadId(), user.GetWindowThreadProcessId(self.handle, None)
-            for key in keys:
-                state[key] = 0x80
-            if not (user.AttachThreadInput(mine, its, True) and user.SetKeyboardState(state) and user.AttachThreadInput(mine, its, False)):
-                raise SystemExit("measure_input: the keyboard of the window cannot be set")
-
         def send(self, message, wide=0, point=(0, 0)):
             if message == 0x100:
-                self.hold()
-            user.SendMessageW(self.handle, message, wide, (point[0] & 0xFFFF) | (point[1] & 0xFFFF) << 16)
+                press_key(self.handle, wide)
+            else:
+                user.SendMessageW(self.handle, message, wide, (point[0] & 0xFFFF) | (point[1] & 0xFFFF) << 16)
 
         def pixels(self, centre, side):
-            """A square of the client as it is shown."""
+            """A square of the client as it is shown. Windows refused one of thousands of these reads while the machine was busy, with a
+            window that was there: what could not be read is no result, so it is read again with new handles."""
+            return self.picture(0, centre, side)[0]
+
+        def picture(self, painted, centre, side):
+            return picture_at(painted, lambda: self.read(centre, side), self.renew)
+
+        def renew(self):
+            if self.app.poll() is not None:
+                raise SystemExit(f"measure_input: the game ended by itself with {self.app.returncode}")
+            user.ReleaseDC(self.handle, w.HANDLE(self.screen))
+            gdi.DeleteDC(w.HANDLE(self.memory))
+            self.screen, self.memory = user.GetDC(self.handle), gdi.CreateCompatibleDC(None)
+
+        def read(self, centre, side):
             head = (w.DWORD*10)(40, side, side, 1 | 32 << 16)
             bits = ct.c_void_p()
             sheet = gdi.CreateDIBSection(w.HANDLE(self.memory), head, 0, ct.byref(bits), None, 0)
+            if not sheet:
+                return None
             old = gdi.SelectObject(w.HANDLE(self.memory), w.HANDLE(sheet))
             if not gdi.BitBlt(w.HANDLE(self.memory), 0, 0, side, side, w.HANDLE(self.screen),
                               centre[0]-side//2, centre[1]-side//2, 0xCC0020):
-                raise ct.WinError()
+                gdi.SelectObject(w.HANDLE(self.memory), w.HANDLE(old))
+                gdi.DeleteObject(w.HANDLE(sheet))
+                return None
             gdi.GdiFlush()
             data = ct.string_at(bits, side*side*4)
             data = data[::4] + data[1::4] + data[2::4]
@@ -354,7 +429,7 @@ def inside(program, boards, busy, limit, sounds):
             while True:
                 self.paint()
                 seen = time.perf_counter()
-                now = self.pixels(centre, side)
+                now, seen = self.picture(seen, centre, side)
                 if now not in looks and right(now):
                     return (seen - start)*1000, now
                 if seen - done > 2:
@@ -371,7 +446,7 @@ def inside(program, boards, busy, limit, sounds):
             while time.perf_counter() - last < .06 or time.perf_counter() - done < .15:
                 self.paint()
                 seen = time.perf_counter()
-                now = self.pixels(centre, side)
+                now, seen = self.picture(seen, centre, side)
                 if not found or now != found[-1][1]:
                     found.append(((seen - start)*1000, now))
                     last = seen
@@ -575,7 +650,6 @@ def inside(program, boards, busy, limit, sounds):
                 time.sleep(.5)
                 waiting[point] = shown, wide, looks, pictures, "opening"
                 prove(window)
-                window.hold(0x10)  # Shift, so that each run proves that a key held at the start changes nothing
                 asked = time.perf_counter()
                 window.send(0x100, 0x50)  # P
                 answered = time.perf_counter()
@@ -673,17 +747,24 @@ def main():
         parser.error(f"--boards takes {', '.join(LEVELS)}")
     if args.inside:
         return inside(str(args.program), boards, args.busy, args.limit, int(args.sounds))
-    environment = dict(os.environ)
-    if args.commit:
-        import ci_tests
-        folder = ROOT / "build/timed"
+    if not args.commit:
+        return started(args, dict(os.environ))
+    import ci_tests
+    # A folder of its own: another run that times another commit at the same time leaves this one's program alone.
+    (ROOT / "build").mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=ROOT / "build", prefix="timed-") as folder:
         try:
             ci_tests.newest()
-            print("the program of", ci_tests.handed(args.commit, folder, args.read), flush=True)
-            environment["IMPOSSIBLE_SDK_DIR"] = str(ci_tests.sdk_module("bootstrap").tools_root() / f"sdk-{ci_tests.pinned()}")
+            print("the program of", ci_tests.handed(args.commit, Path(folder) / "build", args.read), flush=True)
+            sdk = ci_tests.sdk_module("bootstrap").tools_root() / f"sdk-{ci_tests.pinned()}"
         except (ci_tests.Refused, ci_tests.NotKnown) as refused:
             raise SystemExit(f"measure_input: {refused}") from None
-        args.program = folder / "Minesweeper.exe"
+        args.program = Path(folder) / "build/Minesweeper.exe"
+        return started(args, {**os.environ, "IMPOSSIBLE_SDK_DIR": str(sdk)})
+
+
+def started(args, environment):
+    """Run the measurement in Windows, on a desktop of its own."""
     sys.path.insert(0, str(sdk_tools(args.program, environment)))
     sys.dont_write_bytecode = True
     import private_desktop
