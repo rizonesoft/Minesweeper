@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from measure_input import NO_SCALE, Load, after_deal, arrives, colours, looks_of, percentile, placements, sdk_tools, why_not
+from measure_input import NO_SCALE, Load, after_deal, again, arrives, colours, looks_of, percentile, placements, sdk_tools, why_not
 
 
 def tile(ground, ink):
@@ -203,6 +203,18 @@ class Sdk(unittest.TestCase):
             self.assertEqual(sdk_tools(program, {"IMPOSSIBLE_SDK_DIR": str(sdk)}), sdk / "tools")
             (build / "CMakeCache.txt").write_text(f"X:STRING=1\nIMPOSSIBLE_SDK_DIR:UNINITIALIZED={sdk}\n", encoding="utf-8")
             self.assertEqual(sdk_tools(program, {}), sdk / "tools")
+
+
+class Again(unittest.TestCase):
+    def test_a_read_that_fails_is_done_again_with_new_handles(self):
+        for answers, renewed in (([b""], 0), ([None, b"x"], 1), ([None, None, b"x"], 2)):
+            seen, left = [], list(answers)
+            self.assertEqual(again(lambda: left.pop(0), lambda: seen.append(1)), answers[-1])
+            self.assertEqual(len(seen), renewed)
+
+    def test_one_that_never_comes_ends_the_run(self):
+        with self.assertRaisesRegex(SystemExit, "cannot be read"):
+            again(lambda: None, lambda: None)
 
 
 # A window of another thread that nobody sees. It says of each key whether Shift is down for it.

@@ -262,6 +262,16 @@ def after_deal(began, handled, asked, answered, ran):
     return max(first, 0), max(last, 0)
 
 
+def again(read, renew):
+    """What read() gives, asked up to three times: renew() comes after each None."""
+    for _ in range(3):
+        got = read()
+        if got is not None:
+            return got
+        renew()
+    raise SystemExit("measure_input: the window cannot be read")
+
+
 def press_key(handle, key, held=()):
     """Send a key to a window of another thread, for which these keys are down and no others.
 
@@ -330,7 +340,7 @@ def inside(program, boards, busy, limit, sounds):
             if not (info[2] and info[4]):
                 raise SystemExit("measure_input: the window did not become active")
             self.paint()
-            self.screen, self.memory = user.GetDC(self.handle), gdi.CreateCompatibleDC(None)
+            self.app, self.screen, self.memory = app, user.GetDC(self.handle), gdi.CreateCompatibleDC(None)
             r = w.RECT()
             user.GetClientRect(self.handle, ct.byref(r))
             self.width, self.height = r.right, r.bottom
@@ -345,14 +355,29 @@ def inside(program, boards, busy, limit, sounds):
                 user.SendMessageW(self.handle, message, wide, (point[0] & 0xFFFF) | (point[1] & 0xFFFF) << 16)
 
         def pixels(self, centre, side):
-            """A square of the client as it is shown."""
+            """A square of the client as it is shown. Windows refused one of thousands of these reads while the machine was busy, with a
+            window that was there: what could not be read is no result, so it is read again with new handles."""
+            return again(lambda: self.read(centre, side), self.renew)
+
+        def renew(self):
+            if self.app.poll() is not None:
+                raise SystemExit(f"measure_input: the game ended by itself with {self.app.returncode}")
+            user.ReleaseDC(self.handle, w.HANDLE(self.screen))
+            gdi.DeleteDC(w.HANDLE(self.memory))
+            self.screen, self.memory = user.GetDC(self.handle), gdi.CreateCompatibleDC(None)
+
+        def read(self, centre, side):
             head = (w.DWORD*10)(40, side, side, 1 | 32 << 16)
             bits = ct.c_void_p()
             sheet = gdi.CreateDIBSection(w.HANDLE(self.memory), head, 0, ct.byref(bits), None, 0)
+            if not sheet:
+                return None
             old = gdi.SelectObject(w.HANDLE(self.memory), w.HANDLE(sheet))
             if not gdi.BitBlt(w.HANDLE(self.memory), 0, 0, side, side, w.HANDLE(self.screen),
                               centre[0]-side//2, centre[1]-side//2, 0xCC0020):
-                raise ct.WinError()
+                gdi.SelectObject(w.HANDLE(self.memory), w.HANDLE(old))
+                gdi.DeleteObject(w.HANDLE(sheet))
+                return None
             gdi.GdiFlush()
             data = ct.string_at(bits, side*side*4)
             data = data[::4] + data[1::4] + data[2::4]
