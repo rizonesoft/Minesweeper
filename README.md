@@ -62,9 +62,21 @@ A mine-finding puzzle whose boards never need a guess, on squares or hexagons.
 </picture>
 
 <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/cleared-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/cleared-light.png">
+  <img alt="A finished Easy game: every safe square is open, all 14 mines are flagged, and a card gives the time and the best Easy time, with a New game button." src="docs/screenshots/cleared-light.png" width="100%">
+</picture>
+
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/statistics-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/statistics-light.png">
   <img alt="The statistics: best time for each level, games played, games cleared, current and longest streak, and the average Easy time." src="docs/screenshots/statistics-light.png" width="100%">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/settings-light.png">
+  <img alt="The settings: the theme, question marks, the timer, sounds and animations, each with its switch or list." src="docs/screenshots/settings-light.png" width="100%">
 </picture>
 
 <!-- /page:screenshots -->
@@ -103,6 +115,8 @@ The [plan](todo/01-minesweeper/TODO-01-minesweeper.md) names what comes next and
 [The guide](docs/guide/README.md) has a page each for [playing](docs/guide/playing.md), [keys, mouse and touch](docs/guide/keys.md), [settings and statistics](docs/guide/settings.md), [where your game is kept](docs/guide/files.md) and [accessibility](docs/guide/accessibility.md).
 
 ## How is it built and tested?
+
+[![C23](https://img.shields.io/badge/C23-freestanding-262D3A)](https://github.com/rizonesoft/ImpossibleSDK/blob/main/include/impossible/base.h)
 
 It is written in C23 on [Impossible SDK](https://github.com/rizonesoft/ImpossibleSDK), without a C runtime, and it is one file with nothing to install beside it. `engine/` holds the rules and the solver and knows no window. `src/` is the program around it.
 
