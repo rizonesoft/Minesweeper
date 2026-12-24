@@ -1533,6 +1533,8 @@ GitHub checks the form of each commit and nothing else: no build and no test run
 
 ## 34. Website
 
+> **Started:** 2026-12-24T02:47Z
+
 The operator asked for a site of its own at `minesweeper.impossibleos.co`. GitHub Pages, the address and the DNS are set since 2026-12-22. Impossible SDK makes one kit for the sites of all programs; this section fills it for this one. If no commit of the SDK has the kit, ask `impossible/apps` and go on with the next row.
 
 **Corrected 2026-12-24 after the plan review:** what each page looks like and does is the kit's, with its tests in Impossible SDK; this section fills it and proves the live result. Building stays on GitHub, beside the source that it needs, and the site links to it. GitHub publishes only what was built whole: a build or an audit that fails ends the run before the site is touched, and a comparison that fails after it is answered by running the last good commit again. What the kit's own checks do not hold is seen by a visit to the live site with Chromium, Firefox and WebKit, written down in the review of this section.
