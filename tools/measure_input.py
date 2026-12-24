@@ -262,6 +262,29 @@ def after_deal(began, handled, asked, answered, ran):
     return max(first, 0), max(last, 0)
 
 
+def press_key(handle, key, held=()):
+    """Send a key to a window of another thread, for which these keys are down and no others.
+
+    Without this the window has the keyboard of the person at the machine: a Shift that was down for a moment made a
+    Shift+P of its P. The two threads share one keyboard only while they are attached. Windows sets the window's own
+    one anew as they part, so the key has to arrive before that."""
+    import ctypes as ct
+    from ctypes import wintypes as w
+    user = ct.WinDLL("user32")
+    mine, its = ct.WinDLL("kernel32").GetCurrentThreadId(), user.GetWindowThreadProcessId(handle, None)
+    state = (ct.c_ubyte*256)()
+    for one in held:
+        state[one] = 0x80
+    if not user.AttachThreadInput(mine, its, True):
+        raise SystemExit("measure_input: the keyboard of the window cannot be shared")
+    try:
+        if not user.SetKeyboardState(state):
+            raise SystemExit("measure_input: the keyboard of the window cannot be set")
+        user.SendMessageW(handle, 0x100, ct.c_size_t(key), ct.c_ssize_t(0))
+    finally:
+        user.AttachThreadInput(mine, its, False)
+
+
 def inside(program, boards, busy, limit, sounds):
     """On Windows, on the desktop that this process was started on."""
     import ctypes as ct
@@ -306,7 +329,6 @@ def inside(program, boards, busy, limit, sounds):
                 time.sleep(.01)
             if not (info[2] and info[4]):
                 raise SystemExit("measure_input: the window did not become active")
-            self.hold()
             self.paint()
             self.screen, self.memory = user.GetDC(self.handle), gdi.CreateCompatibleDC(None)
             r = w.RECT()
@@ -316,19 +338,11 @@ def inside(program, boards, busy, limit, sounds):
         def paint(self):
             user.SendMessageW(self.handle, 0xF, 0, 0)
 
-        def hold(self, *keys):
-            """These keys are down for the window, and no others. Windows gives a new program the keyboard as it is then,
-            and here nothing ever tells it that a Shift was let go: in 6 of 1600 starts its P was no P."""
-            state, mine, its = (ct.c_ubyte*256)(), kernel.GetCurrentThreadId(), user.GetWindowThreadProcessId(self.handle, None)
-            for key in keys:
-                state[key] = 0x80
-            if not (user.AttachThreadInput(mine, its, True) and user.SetKeyboardState(state) and user.AttachThreadInput(mine, its, False)):
-                raise SystemExit("measure_input: the keyboard of the window cannot be set")
-
         def send(self, message, wide=0, point=(0, 0)):
             if message == 0x100:
-                self.hold()
-            user.SendMessageW(self.handle, message, wide, (point[0] & 0xFFFF) | (point[1] & 0xFFFF) << 16)
+                press_key(self.handle, wide)
+            else:
+                user.SendMessageW(self.handle, message, wide, (point[0] & 0xFFFF) | (point[1] & 0xFFFF) << 16)
 
         def pixels(self, centre, side):
             """A square of the client as it is shown."""
@@ -575,7 +589,6 @@ def inside(program, boards, busy, limit, sounds):
                 time.sleep(.5)
                 waiting[point] = shown, wide, looks, pictures, "opening"
                 prove(window)
-                window.hold(0x10)  # Shift, so that each run proves that a key held at the start changes nothing
                 asked = time.perf_counter()
                 window.send(0x100, 0x50)  # P
                 answered = time.perf_counter()
