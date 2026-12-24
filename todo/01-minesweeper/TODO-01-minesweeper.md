@@ -1533,7 +1533,9 @@ GitHub checks the form of each commit and nothing else: no build and no test run
 
 ## 34. Website
 
-> **Started:** 2026-12-24T02:47Z
+> **Started:** 2026-12-24T14:32Z
+
+**Corrected 2026-12-24:** re-planned with `todo-graph.py replan`; the build first began at 2026-12-24T02:47Z; its review chain is kept as `docs/reviews/01-minesweeper/D01-T01-s34-chain1.md`.
 
 The operator asked for a site of its own at `minesweeper.impossibleos.co`. GitHub Pages, the address and the DNS are set since 2026-12-22. Impossible SDK makes one kit for the sites of all programs; this section fills it for this one. If no commit of the SDK has the kit, ask `impossible/apps` and go on with the next row.
 
