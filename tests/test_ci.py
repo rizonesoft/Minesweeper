@@ -190,6 +190,12 @@ class Workflow(unittest.TestCase):
         with mock.patch.dict(os.environ, IMPOSSIBLE_BUILD=os.environ.get("IMPOSSIBLE_BUILD", "build")):
             tests = list(ci_tests.suites())
         self.assertFalse([test for test in tests if test.startswith("unittest.loader.")])
+        # The job that adds up the reports has neither the SDK nor a program, and reads the same list.
+        with tempfile.TemporaryDirectory() as empty:
+            bare = {**{name: value for name, value in os.environ.items() if name != "IMPOSSIBLE_SDK_DIR"}, "IMPOSSIBLE_BUILD": empty}
+            done = subprocess.run([sys.executable, "-B", "-c", "import sys; sys.path.insert(0, 'tools'); import ci_tests; print(*ci_tests.suites(), sep='\\n')"],
+                                  cwd=ROOT, env=bare, capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.stdout.split(), tests, done.stderr[-2000:])
         for name in [*ci_tests.LINUX, *ci_tests.LINUX_ONLY, *ci_tests.NOT_THERE, *sum(ci_tests.PARTS.values(), [])]:
             self.assertTrue(any(ci_tests.within(test, [name]) for test in tests), f"{name} is no test")
         there = [test for part in ci_tests.PARTS for test in ci_tests.part_of(tests, part, "windows")]

@@ -1,5 +1,6 @@
 """README.md says what the program is. The kit of the SDK checks the parts that it writes, the files that are linked and the version
 (tools/program_pages.py); this adds the headings, the texts of the pictures, the family, releases and the proof of each feature."""
+import ast
 import html
 import json
 import os
@@ -15,12 +16,11 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
+import readme_kit  # noqa: E402
 from measure_input import sdk_tools  # noqa: E402
 
 BUILD = Path(os.environ.get("IMPOSSIBLE_BUILD") or ROOT / "build" / ("windows" if os.name == "nt" else "linux"))
-sys.path.insert(0, str(sdk_tools(BUILD / "Minesweeper.exe")))
-import program_pages  # noqa: E402
-import readme_kit  # noqa: E402
+program_pages = None  # of the SDK, which is not there when the tests are only listed
 
 REPOSITORY = "https://github.com/rizonesoft/Minesweeper"
 C23 = "[![C23](https://img.shields.io/badge/C23-freestanding-262D3A)](https://github.com/rizonesoft/ImpossibleSDK/blob/main/include/impossible/base.h)"
@@ -35,10 +35,10 @@ PROOF = {
          ("for (int shape = 0; shape < 2; shape++) for (int level = EASY; level <= HARD; level++) {",))],
     "Practice mode shows a square that can be decided now, says why, and takes moves back, even the one that hit a mine.": [
         ("test_window.Window.test_hints", "hint-tests", "tests/hint_tests.c",
-         ('{L"rules",rules}', '{L"undone",undone}', "CHECK(!draw() && g->board.state == (won ? CLEARED : LOST) && v->message && control(REVERSE));"))],
+         ('{L"walk",walk}, {L"rules",rules}, {L"refusals",refusals}, {L"full",full}, {L"undone",undone}, {L"keys",keys},', "CHECK(!draw() && g->board.state == (won ? CLEARED : LOST) && v->message && control(REVERSE));"))],
     "Close it whenever you like: the game waits as you left it.": [
         ("test_window.Window.test_chosen_sizes", None, "tests/test_window.py", ("self.assertEqual(practice(), (1, 1, 1))",)),
-        ("test_window.Window.test_session", "session-tests", "tests/session_tests.c", ("CHECK(",))],
+        ("test_window.Window.test_session", "session-tests", "tests/session_tests.c", ("CHECK(g->board.paused && g->board.state == PLAYING);",))],
     "Mouse, touch, pen or keyboard alone, with light, dark and contrast themes.": [
         ("test_window.Window.test_play", "play-tests", "tests/play_tests.c",
          ("CHECK(v.game.cells[2].mark == (held ? FLAG : NONE) && v.game.cells[2].open == !held);",
@@ -49,7 +49,7 @@ PROOF = {
          ("static const im_window_theme_mode modes[] = {IM_WINDOW_THEME_AUTO,IM_WINDOW_THEME_LIGHT,IM_WINDOW_THEME_DARK};",))],
     "Everything stays on your computer: the program has no function for a network.": [
         ("test_guide.GuideTest.test_guide_says_what_the_program_does", None, "tests/test_guide.py",
-         ("Minesweeper is no longer built at tier 3",))],
+         ("""if not re.search(r"^impossible_add_program\\(Minesweeper WINDOW TIER 3 ", self.read("CMakeLists.txt"), re.M):""",))],
 }
 # What the README says is missing, and the section that brings it. The words go when that one is finished.
 MISSING = {
@@ -81,11 +81,14 @@ def faults(root):
     found = list(program_pages.check(root, pictures=False)[0])
     text = (root / "README.md").read_text(encoding="utf-8")
     page = json.loads((root / "app.json").read_text(encoding="utf-8"))
-    for link in re.findall(r"\]\(([^)\s]+)\)", text):
+    # [words](link), [words](<link>) and [words](link "title"), and [words]: link on a line of its own
+    for link in re.findall(r"\]\(\s*<?([^)\s>]+)", text) + re.findall(r"^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)", text, re.M):
         path, _, heading = link.partition("#")
-        if heading and "://" not in link:
+        if "://" not in link:
             target = root / path if path else root / "README.md"
-            if target.is_file() and heading not in {anchor(h) for h in re.findall(r"^#+ (.+)$", target.read_text(encoding="utf-8"), re.M)}:
+            if not target.exists():
+                found.append(f"README.md: a link leads nowhere: {link}")
+            elif heading and heading not in {anchor(h) for h in re.findall(r"^#+ (.+)$", target.read_text(encoding="utf-8"), re.M)}:
                 found.append(f"README.md: {link} has no such heading")
     for picture in re.findall(r"<img\b[^>]*>", text):
         said = re.search(r'\balt="([^"]*)"', picture)
@@ -127,20 +130,31 @@ def unproven(proof, root=ROOT):
         if not holders:
             found.append(f"{promise!r}: nothing proves it")
         for test, program, source, lines in holders:
-            module, _, name = test.split(".")
-            body = re.search(rf"^    def {name}\(.*?(?=^    def |^class |^if |\Z)", (root / f"tests/{module}.py").read_text(encoding="utf-8"), re.S | re.M)
+            module, group, name = test.split(".")
+            script = (root / f"tests/{module}.py").read_text(encoding="utf-8")
+            body = [ast.get_source_segment(script, function) for one in ast.parse(script).body if isinstance(one, ast.ClassDef) and one.name == group
+                    for function in one.body if isinstance(function, ast.FunctionDef) and function.name == name]
             if not body:
                 found.append(f"{promise!r}: {test} is no test")
                 continue
             if program and (f"{program}.exe" not in body[0] or not re.search(rf"^impossible_add_program\({program} [^\n]*{re.escape(source)}", targets, re.M)):
                 found.append(f"{promise!r}: {test} does not run {source}")
             there = (root / source).read_text(encoding="utf-8")
+            if source.endswith(".c"):
+                there = re.sub(r"/\*.*?\*/|//[^\n]*", "", there, flags=re.S)
+            there = {line.strip() for line in there.splitlines()}  # whole lines, so none that is part of another or in a comment
             found += [f"{promise!r}: {source} does not check it any more: {line}" for line in lines if line not in there]
     return found
 
 
 class Readme(unittest.TestCase):
     maxDiff = None
+
+    @classmethod
+    def setUpClass(cls):
+        global program_pages
+        sys.path.insert(0, str(sdk_tools(BUILD / "Minesweeper.exe")))
+        import program_pages
 
     def test_readme_says_what_is_so(self):
         self.assertEqual(faults(ROOT), [])
@@ -150,6 +164,8 @@ class Readme(unittest.TestCase):
         promise, holders = next(iter(PROOF.items()))
         test, program, source, lines = holders[0]
         for holder, said in ((("test_engine.Engine.test_gone", program, source, lines), "is no test"),
+                             (("test_engine.Gone.test_engine", program, source, lines), "is no test"),
+                             ((test, program, source, ("CHECK(solve(&b,first))",)), "does not check it any more"),
                              (("test_window.Window.test_hints", program, source, lines), "does not run"),
                              ((test, program, "tests/hint_tests.c", lines), "does not run"),
                              ((test, program, source, ("CHECK(gone);",)), "does not check it any more")):
@@ -229,6 +245,29 @@ class Readme(unittest.TestCase):
                 made(write=True)
                 self.assertEqual((made(), record.read_bytes()), ([], before))
                 self.assertEqual({path.name: path.read_bytes() for path in record.parent.glob("*.png")}, right)
+                # The look changed and the disk is full after five of the twelve pictures: the four scenes that are still old are told.
+                redrawn = lambda *of: take(*of) + b"another look"
+                left = 5
+
+                def full(old, new):
+                    nonlocal left
+                    if not left:
+                        raise OSError("no space left")
+                    left -= 1
+                    whole(old, new)
+
+                (copy / "built/Minesweeper-capture.exe").write_bytes(b"a build with another look")
+                with mock.patch.object(program_pages, "_take", redrawn):
+                    with mock.patch.object(program_pages.os, "replace", full), self.assertRaises(OSError):
+                        made(write=True)
+                    changed = {path.name for path in record.parent.glob("*.png") if path.read_bytes() != right[path.name]}
+                    self.assertEqual((len(changed), record.read_bytes()), (5, before))
+                    self.assertEqual(set(made(look=True)), {name for name in SCENES if not {f"{name}-dark.png", f"{name}-light.png"} <= changed})
+                    self.assertEqual(len(made(look=True)), 4)
+                    made(write=True)
+                    self.assertEqual(made(), [])
+                    self.assertEqual({path.name: path.read_bytes() for path in record.parent.glob("*.png")},
+                                     {name: picture + b"another look" for name, picture in right.items()})
             self.assertEqual((copy / "README.md").read_bytes(), words)
 
     @unittest.skipUnless(os.name == "nt" or "microsoft" in platform.release().lower(), "needs Windows, directly or through WSL")
@@ -237,7 +276,7 @@ class Readme(unittest.TestCase):
             folder = Path(folder)
 
             def draw(name, *scale):
-                out = folder / "-".join([name, *scale[1:]])
+                out = folder / "".join([name, *scale])
                 out.mkdir()
                 ran = program_pages.private_desktop.run([str(BUILD / "Minesweeper-capture.exe"), "--design-state", name, "--theme", "light", *scale,
                                                          "--out", program_pages.private_desktop._wsl_to_win(out)], capture_output=True, timeout=60)
@@ -250,23 +289,26 @@ class Readme(unittest.TestCase):
                     items = json.loads((out / "layout.json").read_text(encoding="utf-8"))[name]["items"]
                     self.assertLessEqual(words, {item.get("text") or item["name"] for item in items})
                     self.assertEqual(sum(item["name"].startswith("Row ") for item in items), squares)
-            plain, once, twice = (folder / "medium/medium-light.png", draw("medium", "--scale", "100")[1] / "medium-light.png",
+            plain, once, twice = (folder / "medium" / "medium-light.png", draw("medium", "--scale", "100")[1] / "medium-light.png",
                                   draw("medium", "--scale", "200")[1] / "medium-light.png")
             self.assertEqual(plain.read_bytes(), once.read_bytes())
             size = [struct.unpack(">II", path.read_bytes()[16:24]) for path in (once, twice)]
             self.assertEqual(size[1], (2*size[0][0], 2*size[0][1]))
             self.assertEqual(draw("medium", "--scale", "150")[0], 2)
+            self.assertEqual(draw("medium", "--scal", "200")[0], 2)
 
     @unittest.skipUnless(os.name == "nt" or "microsoft" in platform.release().lower(), "needs Windows, directly or through WSL")
     def test_pictures_are_what_the_program_draws(self):
-        """A change of the look makes these old: python3 tools/readme_kit.py screenshots takes them again."""
-        self.assertEqual(program_pages.screenshots(ROOT, BUILD, look=True), [])
+        self.assertEqual(program_pages.screenshots(ROOT, BUILD, look=True), [], "these are old: python3 tools/readme_kit.py screenshots takes them again")
 
     def test_each_fault_is_named(self):
         cases = [
             ("README.md", "](docs/building.md)", "](docs/build.md)", "leads nowhere: docs/build.md"),
             ("README.md", "](docs/guide/files.md)", "](docs/guide/files.md#gone)", "docs/guide/files.md#gone has no such heading"),
             ("README.md", "](docs/guide/keys.md)", "](#gone)", "#gone has no such heading"),
+            ("README.md", "](docs/guide/files.md)", '](docs/guide/files.md#gone "Guide")', "docs/guide/files.md#gone has no such heading"),
+            ("README.md", "## Where is the guide?\n", "## Where is the guide?\n\n[Bad][bad]\n\n[bad]: docs/guide/files.md#gone\n", "docs/guide/files.md#gone has no such heading"),
+            ("README.md", "## Where is the guide?\n", "## Where is the guide?\n\n[Bad][bad]\n\n[bad]: docs/gone.md\n", "leads nowhere: docs/gone.md"),
             ("README.md", "## Where is the guide?\n", '## Where is the guide?\n\n<img src="identity/icon-64.png">\n', "says nothing to those who cannot see it"),
             ("README.md", "## Where is the guide?\n", "## Where is the guide?\n\n![](identity/icon-64.png)\n", "has no text"),
             ("README.md", "## Where is the guide?\n", "## Where is the guide?\n\nMinesweeper 1.2.3 has one.\n", "says Minesweeper 1.2.3, and app.json says 0.0.0"),

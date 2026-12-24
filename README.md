@@ -98,6 +98,8 @@ The two folders stand beside each other. The build uses the commit of Impossible
 
 <!-- /page:get -->
 
+The last command also runs all tests. That takes about an hour and needs Node, a display at 150 percent and a few Python packages. Put `--no-test` behind it to get the program alone. [Building](docs/building.md#run-the-tests) says more.
+
 ## Why do you never have to guess?
 
 A board is dealt when you open your first square, and it is kept only if the program can solve it from there without a guess. It thinks as you would: this number has all its mines, these two numbers share a square, only so many mines are left. When you are stuck, there is always a square that you can decide. Practice mode shows it and tells you why.
@@ -120,7 +122,7 @@ The [plan](todo/01-minesweeper/TODO-01-minesweeper.md) names what comes next and
 
 It is written in C23 on [Impossible SDK](https://github.com/rizonesoft/ImpossibleSDK), without a C runtime, and it is one file with nothing to install beside it. `engine/` holds the rules and the solver and knows no window. `src/` is the program around it.
 
-[Building](docs/building.md) has the commands for the build, the tests and the pictures, on Windows and in WSL. Every push runs all tests on GitHub.
+[Building](docs/building.md) has the commands for the build, the tests and the pictures, on Windows and in WSL. Every push to `main` and every pull request is tested on GitHub. Two tests need a display or a sound device that is not there, so they run on a computer of our own.
 
 How it looks was drawn first. [design/SPEC.md](design/SPEC.md) is the contract and `design/minesweeper.html` the working design; its pictures in `design/frames` are what the tests compare the program with.
 
