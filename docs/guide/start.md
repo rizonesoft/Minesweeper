@@ -1,4 +1,4 @@
-# Minesweeper guide
+# Start here
 
 What the program does today, page by page. There is no release yet: to play, build it as [Building](../building.md) says.
 

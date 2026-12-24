@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-GUIDE = ("README", "playing", "keys", "settings", "files", "accessibility")
+GUIDE = ("start", "playing", "keys", "settings", "files", "accessibility")
 KEY_SOURCES = ("play", "menus", "window", "dialog", "session", "settings")
 NAMES = {"ENTER": "Enter", "ALT": "Alt", "ESCAPE": "Escape", "SPACE": "Space", "PAGE_UP": "Page Up", "PAGE_DOWN": "Page Down", "END": "End",
          "HOME": "Home", "LEFT": "Left", "UP": "Up", "RIGHT": "Right", "DOWN": "Down", "F2": "F2", "F10": "F10", "TAB": "Tab",
@@ -658,7 +658,7 @@ class Guide:
                 if page == pages[0]:
                     wanted.discard(name)
         for name in sorted(wanted):
-            self.fault(f"docs/guide/README.md has no link to {name}")
+            self.fault(f"docs/guide/start.md has no link to {name}")
 
     def private(self):
         """Says where, and never what: the report of a test is public."""
@@ -750,8 +750,8 @@ class GuideTest(unittest.TestCase):
             ("docs/guide/files.md", "`game.bin.lock`", "`bad.lock`", "files.md does not say: `game.bin.lock`"),
             ("tests/sdk_tiers.json", '"winmm.dll"', '"winmm.dll", "ws2_32.dll"', "tier 3 of the SDK has ws2_32.dll now"),
             ("sdk.json", '"commit": "', '"commit": "0', "tests/sdk_tiers.json is of another SDK than sdk.json"),
-            ("docs/guide/README.md", "(files.md)", "(file.md)", "file.md leads nowhere"),
-            ("docs/guide/README.md", "(settings.md)", "(files.md)", "docs/guide/README.md has no link to docs/guide/settings.md"),
+            ("docs/guide/start.md", "(files.md)", "(file.md)", "file.md leads nowhere"),
+            ("docs/guide/start.md", "(settings.md)", "(files.md)", "docs/guide/start.md has no link to docs/guide/settings.md"),
             ("docs/building.md", "tests.test_guide", "tests.test_guides", "tests.test_guides is not there"),
             ("docs/guide/files.md", "# Files", "# Files\n\nSee /home/someone/notes.", "docs/guide/files.md:3 holds a private path"),
             ("docs/guide/files.md", "# Files", "# Files\n\nSee C:/users/someone/notes.", "docs/guide/files.md:3 holds a private path"),
