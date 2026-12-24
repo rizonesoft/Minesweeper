@@ -79,20 +79,20 @@ python3 tools/ci_tests.py of HEAD
 
 ## Capture a frame
 
-`window-capture.exe` draws one state of the program without opening a window. It writes the picture and the place of every control, `layout.json`, into a folder that is there already.
+`Minesweeper-capture.exe` draws one state of the program without opening a window. It writes the picture and the place of every control, `layout.json`, into a folder that is there already.
 
 In Windows:
 
 ```powershell
 mkdir build/frames
-build/windows/window-capture.exe --design-state playing --theme dark --out build/frames
+build/windows/Minesweeper-capture.exe --design-state playing --theme dark --out build/frames
 ```
 
 In WSL:
 
 ```sh
 mkdir -p build/frames
-build/linux/window-capture.exe --design-state playing --theme dark --out build/frames
+build/linux/Minesweeper-capture.exe --design-state playing --theme dark --out build/frames
 ```
 
 The picture is `build/frames/playing-dark.png`. The other states are in the table `scenes` of `src/capture.c`, and the theme is `dark` or `light`.

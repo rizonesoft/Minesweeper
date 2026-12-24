@@ -138,7 +138,7 @@ class Window(unittest.TestCase):
         self.native("board-view-tests.exe", 900)
 
     def test_square_frames(self):
-        exe = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve() / "window-capture.exe"
+        exe = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve() / "Minesweeper-capture.exe"
         for args in (["Ready", "Playing", "Medium", "Hexagon tiles"],
                      ["Lost", "Cleared", "Paused"],
                      ["Difficulty menu", "More menu", "Practice hint", "--below-title"],
@@ -678,7 +678,7 @@ class Window(unittest.TestCase):
         import zlib
 
         exe = build / "Minesweeper.exe"
-        capture = build / "window-capture.exe"
+        capture = build / "Minesweeper-capture.exe"
         user = ct.WinDLL("user32")
         windows = []
 
@@ -1209,7 +1209,7 @@ time.sleep(15)
         import numpy as np
         from tools.check_native import capture, design, join
 
-        exe = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve() / "window-capture.exe"
+        exe = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve() / "Minesweeper-capture.exe"
         layouts = json.loads(design.LAYOUT.read_text(encoding="utf8"))
         for state in ("ready", "playing", "medium", "hexagon-tiles", "lost", "cleared", "practice-hint"):
             with self.subTest(state=state), tempfile.TemporaryDirectory() as tmp:
@@ -1262,7 +1262,7 @@ time.sleep(15)
                         self.assertLess(np.ptp(alpha, axis=2).max(), .01)
 
     def test_native_regions(self):
-        exe = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve() / "window-capture.exe"
+        exe = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve() / "Minesweeper-capture.exe"
         for name, states in [("Difficulty", ["ready", "medium", "hexagon-tiles"]),
                              ("Pause (P)", ["ready", "playing"]),
                              ("Flag with a tap (F)", ["ready", "playing"]),

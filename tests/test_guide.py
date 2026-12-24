@@ -266,7 +266,7 @@ COMMANDS = {
         '$env:IMPOSSIBLE_BUILD = "build/windows"',
         "python -m unittest tests.test_guide tests.test_engine tests.test_store",
         "mkdir build/frames",
-        "build/windows/window-capture.exe --design-state playing --theme dark --out build/frames",
+        "build/windows/Minesweeper-capture.exe --design-state playing --theme dark --out build/frames",
     ],
     "sh": [
         "git clone https://github.com/rizonesoft/ImpossibleSDK.git SDK",
@@ -280,7 +280,7 @@ COMMANDS = {
         "python3 -m playwright install chromium",
         "python3 tools/ci_tests.py of HEAD",
         "mkdir -p build/frames",
-        "build/linux/window-capture.exe --design-state playing --theme dark --out build/frames",
+        "build/linux/Minesweeper-capture.exe --design-state playing --theme dark --out build/frames",
     ],
 }
 NOT_YET = {"playing": "A Custom board cannot be made yet.", "keys": "The board cannot be zoomed yet.",
@@ -568,8 +568,8 @@ class Guide:
         commands = [line for _, body in blocks for line in body.splitlines() if line.strip()]
         capture = self.read("src/capture.c")
         scenes = re.findall(r'\{"([^"]+)",', capture)
-        known = {"app_build.py": {"--no-test": ()}, "window-capture.exe": {"--design-state": scenes, "--theme": ("dark", "light"), "--out": ("build/frames",)}, "requirements": {"-r": ("tools/ci-requirements.txt",)}, "mkdir": {"-p": ()}, "python3 -m": {"-m": ()}, "python -m": {"-m": ()}}
-        for option in known["window-capture.exe"]:
+        known = {"app_build.py": {"--no-test": ()}, "Minesweeper-capture.exe": {"--design-state": scenes, "--theme": ("dark", "light"), "--out": ("build/frames",)}, "requirements": {"-r": ("tools/ci-requirements.txt",)}, "mkdir": {"-p": ()}, "python3 -m": {"-m": ()}, "python -m": {"-m": ()}}
+        for option in known["Minesweeper-capture.exe"]:
             if f'"{option}"' not in capture:
                 self.fault(f"src/capture.c no longer takes {option}")
         if len(commands) < 6:
