@@ -1550,7 +1550,7 @@ The operator asked for a site of its own at `minesweeper.impossibleos.co`. GitHu
 - [ ] Open the home page with a real board of the program, as `app.json` names it. Done when: the first picture is this program's own in light and dark, follows the visitor's theme and is told in words. Cheaper substitute: the banner again. **Corrected 2026-12-24:** the kit shows still pictures and has no moving hero, so nothing moves for anyone.
 - [ ] Publish home page, guide of §32 and building in `.github/workflows/site.yml`. Done when: `https://minesweeper.impossibleos.co/` answers with a valid certificate, each page equals the built one byte for byte and an unknown address shows the kit's page for it. Cheaper substitute: the README as a page.
 - [ ] Check it as a visitor. Done when: the kit's checks of contrast, keyboard, screen reader, phone width, dead links, social card and sitemap pass on the live site. Cheaper substitute: a look at the desktop.
-- [ ] Link it. Done when: the README, the About box and the family list name the address and each link answers. Cheaper substitute: the README alone.
+- [ ] Link it. Done when: the README, the About box and the family list name the address and each link answers. Cheaper substitute: the README alone. **Corrected 2026-12-24:** the About box is the one that GitHub shows beside the repository, as in the kit; the family list is `site/family.json` of the SDK.
 - [ ] Commit: `site: minesweeper.impossibleos.co`
 
 **Test checkpoint:** the kit's check of the live site exits 0 for `https://minesweeper.impossibleos.co/` and exits 1 against a copy with one changed byte.
