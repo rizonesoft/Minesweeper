@@ -187,6 +187,9 @@ class Workflow(unittest.TestCase):
     def test_what_has_to_run_on_linux(self):
         self.assertEqual(set(ci_tests.LINUX), BOTH)
         self.assertEqual(ci_tests.LINUX_ONLY, ["test_appearance.Appearance.test_page_advances"])
+        for name in ci_tests.LINUX:  # a test that skips itself there makes the whole run fail, but only at its end
+            if name != "test_ci":
+                self.assertNotIn("self.skipTest(", (ROOT / f"tests/{name}.py").read_text(encoding="utf-8"), name)
         with mock.patch.dict(os.environ, IMPOSSIBLE_BUILD=os.environ.get("IMPOSSIBLE_BUILD", "build")):
             tests = list(ci_tests.suites())
         self.assertFalse([test for test in tests if test.startswith("unittest.loader.")])
