@@ -284,6 +284,7 @@ COMMANDS = {
         "python3 tools/readme_kit.py screenshots",
         "python3 tools/readme_kit.py readme",
         "python3 tools/readme_kit.py check",
+        "python3 tools/readme_kit.py site --out build/site",
     ],
 }
 NOT_YET = {"playing": "A Custom board cannot be made yet.", "keys": "The board cannot be zoomed yet.",
@@ -571,7 +572,7 @@ class Guide:
         commands = [line for _, body in blocks for line in body.splitlines() if line.strip()]
         capture = self.read("src/capture.c")
         scenes = re.findall(r'\{"([^"]+)",', capture)
-        known = {"app_build.py": {"--no-test": ()}, "Minesweeper-capture.exe": {"--design-state": scenes, "--theme": ("dark", "light"), "--out": ("build/frames",)}, "requirements": {"-r": ("tools/ci-requirements.txt",)}, "mkdir": {"-p": ()}, "python3 -m": {"-m": ()}, "python -m": {"-m": ()}}
+        known = {"app_build.py": {"--no-test": ()}, "Minesweeper-capture.exe": {"--design-state": scenes, "--theme": ("dark", "light"), "--out": ("build/frames",)}, "readme_kit.py site": {"--out": ("build/site",)}, "requirements": {"-r": ("tools/ci-requirements.txt",)}, "mkdir": {"-p": ()}, "python3 -m": {"-m": ()}, "python -m": {"-m": ()}}
         for option in known["Minesweeper-capture.exe"]:
             if f'"{option}"' not in capture:
                 self.fault(f"src/capture.c no longer takes {option}")

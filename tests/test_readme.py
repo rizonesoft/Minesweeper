@@ -196,6 +196,21 @@ class Readme(unittest.TestCase):
         old, unknown = program_pages.about(fact, lambda *_, **__: (0, b""))
         self.assertTrue(not old and "no answer" in unknown[0])
 
+    def test_the_website(self):
+        """The kit builds it from the same words and pictures; here is that it shows this program and every page of the guide."""
+        site = program_pages.site(ROOT)
+        shots = json.loads((ROOT / "app.json").read_text(encoding="utf-8"))["page"]["screenshots"]
+        hero = re.search(r'<figure class="shot">(.*?)</figure>', site["index.html"], re.S)[1]
+        self.assertEqual(re.findall(r'src="([^"]+)" alt="([^"]+)"', hero), [(f"img/medium-{theme}.png", html.escape(shots[0]["alt"])) for theme in ("light", "dark")])
+        for theme in ("light", "dark"):
+            self.assertEqual(site[f"img/medium-{theme}.png"], (ROOT / f"docs/screenshots/medium-{theme}.png").read_bytes())
+        self.assertFalse(re.search(r"<(video|canvas|marquee|animate)\b|\.gif", site["index.html"]))  # nothing moves by itself
+        guide = {f"docs/{path.stem}.html" for path in (ROOT / "docs/guide").glob("*.md")}
+        self.assertEqual({name for name in site if name.startswith("docs/") and name.endswith(".html")}, guide | {"docs/index.html"})
+        self.assertIn("https://github.com/rizonesoft/Minesweeper/blob/main/docs/building.md", site["docs/start.html"])
+        self.assertEqual(site["CNAME"], "minesweeper.impossibleos.co\n")
+        self.assertEqual(site["social.png"], (ROOT / "identity/social-preview.png").read_bytes())
+
     def test_pictures_that_are_made_again(self):
         """With a drawing that never changes: what a stop, a full disk or a held file leaves is told, and making them again repairs it."""
         def take(_capture, name, theme, scale=program_pages.SCALE):
