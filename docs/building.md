@@ -79,20 +79,32 @@ python3 tools/ci_tests.py of HEAD
 
 ## Capture a frame
 
-`window-capture.exe` draws one state of the program without opening a window. It writes the picture and the place of every control, `layout.json`, into a folder that is there already.
+`Minesweeper-capture.exe` draws one state of the program without opening a window. It writes the picture and the place of every control, `layout.json`, into a folder that is there already.
 
 In Windows:
 
 ```powershell
 mkdir build/frames
-build/windows/window-capture.exe --design-state playing --theme dark --out build/frames
+build/windows/Minesweeper-capture.exe --design-state playing --theme dark --out build/frames
 ```
 
 In WSL:
 
 ```sh
 mkdir -p build/frames
-build/linux/window-capture.exe --design-state playing --theme dark --out build/frames
+build/linux/Minesweeper-capture.exe --design-state playing --theme dark --out build/frames
 ```
 
 The picture is `build/frames/playing-dark.png`. The other states are in the table `scenes` of `src/capture.c`, and the theme is `dark` or `light`.
+
+## Update the README
+
+Impossible SDK writes the banner, status, features, pictures and licence of `README.md` from `page` of `app.json`; the other words are written by hand. After a change of `page` or of the look, build the program and make them again. `tools/readme_kit.py` uses the commit of Impossible SDK that `sdk.json` names, however new the one beside this repository is:
+
+```sh
+python3 tools/readme_kit.py screenshots
+python3 tools/readme_kit.py readme
+python3 tools/readme_kit.py check
+```
+
+The build refuses a README that says something else than `app.json`, and `tests/test_readme.py` finds a picture that the program would draw differently.

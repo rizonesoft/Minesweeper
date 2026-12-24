@@ -7,7 +7,7 @@ set(ENGINE engine/engine.c engine/board.c engine/hex.c engine/make.c engine/prac
 
 set(WINDOW_SOURCES src/window.c src/damage.c src/caption.c src/play.c src/motion.c src/menus.c src/dialog.c src/reading.c src/settings.c src/pause.c src/practice_view.c src/result.c src/counters.c src/board_view.c ${APPEARANCE} ${ENGINE})
 impossible_add_program(Minesweeper WINDOW TIER 3 SOURCES src/main.c src/sounds.c src/sound_data.c src/session.c src/store_file.c ${WINDOW_SOURCES})
-impossible_add_program(window-capture CONSOLE TIER 1 SOURCES src/capture.c ${WINDOW_SOURCES})
+impossible_add_program(Minesweeper-capture CONSOLE TIER 1 SOURCES src/capture.c ${WINDOW_SOURCES})
 impossible_add_program(capture-fault CONSOLE TIER 1 SOURCES tests/capture_fault.c src/capture.c ${WINDOW_SOURCES})
 target_compile_definitions(capture-fault PRIVATE im_write=capture_write_failed)
 impossible_add_program(session-tests CONSOLE TIER 1 SOURCES tests/session_tests.c src/session.c ${WINDOW_SOURCES})

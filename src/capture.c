@@ -140,7 +140,7 @@ static void layout(im_text *s, View *v, const Scene *scene) {
 static bool save(View *v, const Scene *scene, const char *theme, const char *folder, im_canvas *canvas) {
     im_allocator memory = im_host_allocator(&v->host);
     im_png_alloc alloc = {memory.alloc,memory.free,memory.ctx};
-    uint32_t w = v->width, h = v->height;
+    uint32_t w = (uint32_t)canvas->width, h = (uint32_t)canvas->height;
     for (uint32_t i = 0; i < w*h; i++) canvas->pixels[i] |= 255u << 24;
     im_image image = {w,h,w*4,IM_PIXEL_BGRA8,(uint8_t *)canvas->pixels,w*h*4};
     uint8_t *png;
@@ -197,7 +197,7 @@ static bool deal(View *v, const Scene *scene) {
     return b->state == scene->state && b->left == board_level(v->game.level).mines-scene->marked;
 }
 
-static bool capture(const Scene *scene, const char *theme, const char *folder) {
+static bool capture(const Scene *scene, const char *theme, int percent, const char *folder) {
     static View v;
     im_window window;
     const char *name = scene->name;
@@ -247,8 +247,9 @@ static bool capture(const Scene *scene, const char *theme, const char *folder) {
     im_appearance_defaults(&system);
     system.transparency_enabled = false;
     style_update(&v.style,&system,im_equal(theme,"dark") ? FORCE_DARK : FORCE_LIGHT);
-    im_canvas canvas = {.width=v.width,.height=v.height,.scale=1};
-    canvas.pixels = im_alloc(v.width*v.height*sizeof(uint32_t));
+    im_canvas canvas = {.width=(int)(v.width*percent/100),.height=(int)(v.height*percent/100),.scale=(float)percent/100};
+    canvas.pixels = im_alloc((size_t)canvas.width*(size_t)canvas.height*sizeof(uint32_t));
+    if (!canvas.pixels) return false;
     bool ok = view_draw(&v,&canvas,true,false,0) && save(&v,scene,theme,folder,&canvas);
     im_free(canvas.pixels);
     return ok;
@@ -259,10 +260,12 @@ int im_main(void) {
     char **args = im_args(&n);
     if (!args) return 1;
     int result = 2;
-    if (n == 7 && im_equal(args[1],"--design-state") && im_equal(args[3],"--theme") &&
-        (im_equal(args[4],"dark") || im_equal(args[4],"light")) && im_equal(args[5],"--out") && *args[6]) {
+    int percent = 100;
+    if (n == 9 && im_equal(args[5],"--scale")) percent = im_equal(args[6],"100") ? 100 : im_equal(args[6],"200") ? 200 : 0;
+    if ((n == 7 || n == 9) && percent && im_equal(args[1],"--design-state") && im_equal(args[3],"--theme") &&
+        (im_equal(args[4],"dark") || im_equal(args[4],"light")) && im_equal(args[n-2],"--out") && *args[n-1]) {
         for (size_t i = 0; i < sizeof scenes/sizeof scenes[0]; i++)
-            if (im_equal(args[2],scenes[i].name)) result = capture(&scenes[i],args[4],args[6]) ? 0 : 1;
+            if (im_equal(args[2],scenes[i].name)) result = capture(&scenes[i],args[4],percent,args[n-1]) ? 0 : 1;
     }
     im_args_free(args);
     return result;

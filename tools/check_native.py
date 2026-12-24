@@ -81,7 +81,7 @@ def join(dark, light):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("states", nargs="*", type=design.slug)
-    parser.add_argument("--program", type=Path, default=ROOT / "build/linux/window-capture.exe")
+    parser.add_argument("--program", type=Path, default=ROOT / "build/linux/Minesweeper-capture.exe")
     parser.add_argument("--below-title", action="store_true")
     parser.add_argument("--within")
     args = parser.parse_args()

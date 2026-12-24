@@ -1,0 +1,306 @@
+"""README.md says what the program is. The kit of the SDK checks the parts that it writes, the files that are linked and the version
+(tools/program_pages.py); this adds the headings, the texts of the pictures, the family, releases and the proof of each feature."""
+import html
+import json
+import os
+import platform
+import re
+import shutil
+import struct
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
+from measure_input import sdk_tools  # noqa: E402
+
+BUILD = Path(os.environ.get("IMPOSSIBLE_BUILD") or ROOT / "build" / ("windows" if os.name == "nt" else "linux"))
+sys.path.insert(0, str(sdk_tools(BUILD / "Minesweeper.exe")))
+import program_pages  # noqa: E402
+import readme_kit  # noqa: E402
+
+REPOSITORY = "https://github.com/rizonesoft/Minesweeper"
+C23 = "[![C23](https://img.shields.io/badge/C23-freestanding-262D3A)](https://github.com/rizonesoft/ImpossibleSDK/blob/main/include/impossible/base.h)"
+# Each promise of the README, word for word, with what holds it: a test, the program that it runs, and lines of the source of its checks.
+# A promise with other words has to be looked at again.
+PROOF = {
+    "No guessing: every board can be solved by reasoning alone, and the first square you open is never a mine.": [
+        ("test_engine.Engine.test_engine", "engine-tests", "tests/make_tests.c",
+         ("CHECK(solve(&b,first));", "CHECK(!cells[first].mine && !cells[first].number);"))],
+    "Easy, Medium and Hard, each with square or hexagon tiles.": [
+        ("test_engine.Engine.test_engine", "engine-tests", "tests/make_tests.c",
+         ("for (int shape = 0; shape < 2; shape++) for (int level = EASY; level <= HARD; level++) {",))],
+    "Practice mode shows a square that can be decided now, says why, and takes moves back, even the one that hit a mine.": [
+        ("test_window.Window.test_hints", "hint-tests", "tests/hint_tests.c",
+         ('{L"rules",rules}', '{L"undone",undone}', "CHECK(!draw() && g->board.state == (won ? CLEARED : LOST) && v->message && control(REVERSE));"))],
+    "Close it whenever you like: the game waits as you left it.": [
+        ("test_window.Window.test_chosen_sizes", None, "tests/test_window.py", ("self.assertEqual(practice(), (1, 1, 1))",)),
+        ("test_window.Window.test_session", "session-tests", "tests/session_tests.c", ("CHECK(",))],
+    "Mouse, touch, pen or keyboard alone, with light, dark and contrast themes.": [
+        ("test_window.Window.test_play", "play-tests", "tests/play_tests.c",
+         ("CHECK(v.game.cells[2].mark == (held ? FLAG : NONE) && v.game.cells[2].open == !held);",
+          "im_event down = point(0,d ? IM_TOUCH_DOWN : IM_POINTER_DOWN,d,100);",
+          "window.event(&window,&(im_event){.kind=IM_KEY_DOWN,.key=40,.mods=IM_MOD_SHIFT});")),
+        ("test_window.Window.test_square_board", "board-view-tests", "tests/board_view_tests.c", ("CHECK(!contrast());",)),
+        ("test_window.Window.test_settings", "settings-tests", "tests/settings_tests.c",
+         ("static const im_window_theme_mode modes[] = {IM_WINDOW_THEME_AUTO,IM_WINDOW_THEME_LIGHT,IM_WINDOW_THEME_DARK};",))],
+    "Everything stays on your computer: the program has no function for a network.": [
+        ("test_guide.GuideTest.test_guide_says_what_the_program_does", None, "tests/test_guide.py",
+         ("Minesweeper is no longer built at tier 3",))],
+}
+# What the README says is missing, and the section that brings it. The words go when that one is finished.
+MISSING = {
+    17: "- Boards of your own size. The menu has the entry, and it does nothing so far.",
+    24: "- A larger view of the board. Until then, raise the scale of the display in Windows.",
+    25: "- A screen reader is not told what is on the board.",
+}
+# Each picture: words of the scene, how many squares it has, and words of its text for those who cannot see it.
+SCENES = {
+    "medium": ({"Medium", "034", "064", "Playing"}, 195, ("Medium", "15 by 13", "34 mines", "64 seconds")),
+    "hexagon-tiles": ({"Easy", "014", "027", "Playing"}, 100, ("Easy", "hexagon tiles", "six neighbours")),
+    "practice-hint": ({"Hint (H)", "Open them", "This 2 already has all its mines, so its other neighbours are safe."}, 100,
+                      ("Practice mode", "the 2 beside them already has all its mines")),
+    "cleared": ({"Cleared", "000", "Cleared in 00:42.", "Your best Easy time is 00:38.", "New game"}, 100, ("finished Easy game", "all 14 mines are flagged")),
+    "statistics": ({"Statistics", "Games played", "Current streak", "Longest streak", "Average Easy time"}, 100,
+                   ("statistics", "games played", "longest streak", "average Easy time")),
+    "settings": ({"Settings", "App theme", "Question marks", "Show the timer", "Sounds", "Animations"}, 100,
+                 ("settings", "theme", "question marks", "timer", "sounds", "animations")),
+}
+RELEASE = re.compile(r"\breleased?s?\b|\bdownload|\binstaller\b|\bversion\s+\d|\bv\d+\.\d", re.I)
+
+
+def anchor(heading):
+    return re.sub(r"[^\w\- ]", "", heading.lower()).strip().replace(" ", "-")
+
+
+def faults(root):
+    root = Path(root)
+    found = list(program_pages.check(root, pictures=False)[0])
+    text = (root / "README.md").read_text(encoding="utf-8")
+    page = json.loads((root / "app.json").read_text(encoding="utf-8"))
+    for link in re.findall(r"\]\(([^)\s]+)\)", text):
+        path, _, heading = link.partition("#")
+        if heading and "://" not in link:
+            target = root / path if path else root / "README.md"
+            if target.is_file() and heading not in {anchor(h) for h in re.findall(r"^#+ (.+)$", target.read_text(encoding="utf-8"), re.M)}:
+                found.append(f"README.md: {link} has no such heading")
+    for picture in re.findall(r"<img\b[^>]*>", text):
+        said = re.search(r'\balt="([^"]*)"', picture)
+        if not said or len(html.unescape(said[1]).strip()) < 10:
+            found.append(f"README.md: a picture says nothing to those who cannot see it: {picture[:60]}")
+    if re.search(r"!\[\s*\]\(", text):
+        found.append("README.md: a badge or picture has no text")
+    public = {m["repository"] for m in program_pages.family() if m["repository"]}
+    for name in sorted(set(re.findall(r"https://github\.com/rizonesoft/[\w-]+", text))):
+        if name not in public:
+            found.append(f"README.md: {name} is not a public program of the family")
+    if page["version"] == "0.0.0":
+        own = re.sub(r"<!-- page:(\w+) -->.*?<!-- /page:\1 -->", "", text, flags=re.S)
+        for number, line in enumerate(own.splitlines(), 1):
+            if claim := RELEASE.search(line):
+                found.append(f"README.md: speaks of a release and there is none: {claim[0]!r} in line {number} of the words that are not the kit's")
+    if page["page"].get("repository") != REPOSITORY:
+        found.append(f"app.json: repository is not {REPOSITORY}")
+    if C23 not in re.sub(r"<!-- page:(\w+) -->.*?<!-- /page:\1 -->", "", text, flags=re.S):
+        found.append("README.md: the badge of C23 is missing or leads elsewhere")
+    shots = {shot["name"]: shot["alt"] for shot in page["page"]["screenshots"]}
+    if set(shots) != set(SCENES):
+        found.append(f"app.json: the pictures are not {', '.join(SCENES)}")
+    for name in sorted(set(shots) & set(SCENES)):
+        found += [f"app.json: the text of {name} does not say {words!r}" for words in SCENES[name][2] if words not in shots[name]]
+    if set(page["page"]["highlights"]) != set(PROOF):
+        found.append("app.json: the highlights and what is proven of them differ")
+    rows = dict(re.findall(r"^\| (\d+) \| §\d+ \|.*\| \[(.)\] \|$", (root / "todo/01-minesweeper/TODO-01-minesweeper.md").read_text(encoding="utf-8"), re.M))
+    for number, words in MISSING.items():
+        if (words in text.splitlines()) != (rows.get(str(number)) == " "):
+            found.append(f"README.md: {words!r} has to stand there as long as §{number} is open, and no longer")
+    return found
+
+
+def unproven(proof, root=ROOT):
+    """What is wrong with the tests that are named for the promises."""
+    found, targets = [], (root / "CMakeLists.txt").read_text(encoding="utf-8")
+    for promise, holders in proof.items():
+        if not holders:
+            found.append(f"{promise!r}: nothing proves it")
+        for test, program, source, lines in holders:
+            module, _, name = test.split(".")
+            body = re.search(rf"^    def {name}\(.*?(?=^    def |^class |^if |\Z)", (root / f"tests/{module}.py").read_text(encoding="utf-8"), re.S | re.M)
+            if not body:
+                found.append(f"{promise!r}: {test} is no test")
+                continue
+            if program and (f"{program}.exe" not in body[0] or not re.search(rf"^impossible_add_program\({program} [^\n]*{re.escape(source)}", targets, re.M)):
+                found.append(f"{promise!r}: {test} does not run {source}")
+            there = (root / source).read_text(encoding="utf-8")
+            found += [f"{promise!r}: {source} does not check it any more: {line}" for line in lines if line not in there]
+    return found
+
+
+class Readme(unittest.TestCase):
+    maxDiff = None
+
+    def test_readme_says_what_is_so(self):
+        self.assertEqual(faults(ROOT), [])
+
+    def test_each_promise_has_its_test(self):
+        self.assertEqual(unproven(PROOF), [])
+        promise, holders = next(iter(PROOF.items()))
+        test, program, source, lines = holders[0]
+        for holder, said in ((("test_engine.Engine.test_gone", program, source, lines), "is no test"),
+                             (("test_window.Window.test_hints", program, source, lines), "does not run"),
+                             ((test, program, "tests/hint_tests.c", lines), "does not run"),
+                             ((test, program, source, ("CHECK(gone);",)), "does not check it any more")):
+            with self.subTest(said=said):
+                self.assertTrue([fault for fault in unproven({promise: [holder]}) if said in fault])
+        self.assertTrue(unproven({promise: []}))
+
+    def test_the_kit_is_the_one_of_the_pin(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root, sdk = Path(folder, "program"), Path(folder, "SDK")
+            root.mkdir()
+            with self.assertRaisesRegex(SystemExit, "Impossible SDK is not in"):
+                readme_kit.kit(root, sdk)
+            (sdk / "tools").mkdir(parents=True)
+            (sdk / "tools/app_build.py").write_text("")
+            build = mock.Mock(pinned=lambda program: f"pin of {program.name}", sdk_at=lambda commit, beside: Path(beside, commit))
+            with mock.patch.dict(sys.modules, app_build=build), mock.patch.object(sys, "path", sys.path[:]):
+                self.assertEqual(readme_kit.kit(root, sdk), sdk / "pin of program/tools/program_pages.py")
+
+    def test_what_github_says(self):
+        """The words of the About box: right, other ones, and no answer."""
+        fact = program_pages.facts(ROOT)
+        said = {"description": fact["line"], "homepage": fact["address"] or "", "topics": fact["topics"]}
+        self.assertEqual(program_pages.about(fact, lambda *_, **__: (200, json.dumps(said).encode())), ([], []))
+        for name, other in (("description", "Another"), ("topics", ["another"]), ("homepage", "https://example.com")):
+            old, unknown = program_pages.about(fact, lambda *_, **__: (200, json.dumps({**said, name: other}).encode()))
+            self.assertTrue(len(old) == 1 and name in old[0] and not unknown, old)
+        old, unknown = program_pages.about(fact, lambda *_, **__: (0, b""))
+        self.assertTrue(not old and "no answer" in unknown[0])
+
+    def test_pictures_that_are_made_again(self):
+        """With a drawing that never changes: what a stop, a full disk or a held file leaves is told, and making them again repairs it."""
+        def take(_capture, name, theme, scale=program_pages.SCALE):
+            return (ROOT / program_pages.SHOTS / f"{name}-{theme}.png").read_bytes()
+
+        with tempfile.TemporaryDirectory() as folder:
+            copy = Path(folder)
+            shutil.copy2(ROOT / "app.json", copy)
+            shutil.copy2(ROOT / "README.md", copy)
+            shutil.copytree(ROOT / program_pages.SHOTS, copy / program_pages.SHOTS)
+            (copy / "built").mkdir()
+            (copy / "built/Minesweeper-capture.exe").write_bytes(b"another build")
+            words, record = (copy / "README.md").read_bytes(), copy / program_pages.SHOTS / "made-from.json"
+            right = {path.name: path.read_bytes() for path in record.parent.glob("*.png")}
+            self.assertEqual(len(right), 12)
+
+            def made(**how):
+                return program_pages.screenshots(copy, copy / "built", **how)
+
+            with mock.patch.object(program_pages, "_take", take), mock.patch.object(program_pages, "_obeyed", lambda *_: []), \
+                    mock.patch.object(program_pages.png_look, "fault", lambda _: None):  # test_pictures_are_what_the_program_draws looks at them
+                self.assertEqual(set(made()), set(SCENES))  # every picture is right and the record is of another build
+                self.assertEqual(made(look=True), [])
+                with mock.patch.object(program_pages.os, "replace", side_effect=PermissionError("held")), self.assertRaises(PermissionError):
+                    made(write=True)
+                self.assertEqual({path.name: path.read_bytes() for path in record.parent.iterdir() if path.suffix == ".png"}, right)
+                self.assertEqual(len(list(record.parent.iterdir())), 13)  # nothing half written stays
+                made(write=True)
+                self.assertEqual(made(), [])
+                short = record.parent / "medium-dark.png"
+                short.write_bytes(right[short.name][:1000])
+                self.assertEqual((made(), made(look=True)), (["medium"], ["medium"]))
+                short.unlink()
+                self.assertEqual(made(look=True), ["medium"])
+                before, whole = record.read_bytes(), os.replace
+
+                def stopped(old, new):
+                    if Path(new) == record:
+                        raise OSError("no space left")
+                    whole(old, new)
+
+                with mock.patch.object(program_pages.os, "replace", stopped), self.assertRaises(OSError):
+                    made(write=True)
+                self.assertEqual((record.read_bytes(), short.read_bytes()), (before, right[short.name]))
+                record.unlink()
+                self.assertEqual(set(made()), set(SCENES))
+                made(write=True)
+                self.assertEqual((made(), record.read_bytes()), ([], before))
+                self.assertEqual({path.name: path.read_bytes() for path in record.parent.glob("*.png")}, right)
+            self.assertEqual((copy / "README.md").read_bytes(), words)
+
+    @unittest.skipUnless(os.name == "nt" or "microsoft" in platform.release().lower(), "needs Windows, directly or through WSL")
+    def test_scenes_are_what_their_texts_say(self):
+        with tempfile.TemporaryDirectory(prefix="minesweeper-scenes-", ignore_cleanup_errors=True) as folder:
+            folder = Path(folder)
+
+            def draw(name, *scale):
+                out = folder / "-".join([name, *scale[1:]])
+                out.mkdir()
+                ran = program_pages.private_desktop.run([str(BUILD / "Minesweeper-capture.exe"), "--design-state", name, "--theme", "light", *scale,
+                                                         "--out", program_pages.private_desktop._wsl_to_win(out)], capture_output=True, timeout=60)
+                return ran.returncode, out
+
+            for name, (words, squares, _) in SCENES.items():
+                with self.subTest(scene=name):
+                    code, out = draw(name)
+                    self.assertEqual(code, 0)
+                    items = json.loads((out / "layout.json").read_text(encoding="utf-8"))[name]["items"]
+                    self.assertLessEqual(words, {item.get("text") or item["name"] for item in items})
+                    self.assertEqual(sum(item["name"].startswith("Row ") for item in items), squares)
+            plain, once, twice = (folder / "medium/medium-light.png", draw("medium", "--scale", "100")[1] / "medium-light.png",
+                                  draw("medium", "--scale", "200")[1] / "medium-light.png")
+            self.assertEqual(plain.read_bytes(), once.read_bytes())
+            size = [struct.unpack(">II", path.read_bytes()[16:24]) for path in (once, twice)]
+            self.assertEqual(size[1], (2*size[0][0], 2*size[0][1]))
+            self.assertEqual(draw("medium", "--scale", "150")[0], 2)
+
+    @unittest.skipUnless(os.name == "nt" or "microsoft" in platform.release().lower(), "needs Windows, directly or through WSL")
+    def test_pictures_are_what_the_program_draws(self):
+        """A change of the look makes these old: python3 tools/readme_kit.py screenshots takes them again."""
+        self.assertEqual(program_pages.screenshots(ROOT, BUILD, look=True), [])
+
+    def test_each_fault_is_named(self):
+        cases = [
+            ("README.md", "](docs/building.md)", "](docs/build.md)", "leads nowhere: docs/build.md"),
+            ("README.md", "](docs/guide/files.md)", "](docs/guide/files.md#gone)", "docs/guide/files.md#gone has no such heading"),
+            ("README.md", "](docs/guide/keys.md)", "](#gone)", "#gone has no such heading"),
+            ("README.md", "## Where is the guide?\n", '## Where is the guide?\n\n<img src="identity/icon-64.png">\n', "says nothing to those who cannot see it"),
+            ("README.md", "## Where is the guide?\n", "## Where is the guide?\n\n![](identity/icon-64.png)\n", "has no text"),
+            ("README.md", "## Where is the guide?\n", "## Where is the guide?\n\nMinesweeper 1.2.3 has one.\n", "says Minesweeper 1.2.3, and app.json says 0.0.0"),
+            ("README.md", "## Where is the guide?\n", "## Where is the guide?\n\n[Notes](https://github.com/rizonesoft/Secret)\n", "rizonesoft/Secret is not a public"),
+            ("README.md", "## Where is the guide?\n", "## Where is the guide?\n\nThe first release is out.\n", "speaks of a release"),
+            ("README.md", "## Where is the guide?\n", "## Where is the guide?\n\nDownload it here.\n", "speaks of a release"),
+            ("README.md", "**Status: no release yet.**", "**Status: ready.**", "the part status is old"),
+            ("app.json", "No guessing: every board", "Endless boards: every board", "the highlights and what is proven of them differ"),
+            ("README.md", "badge/C23-", "badge/C99-", "the badge of C23 is missing"),
+            ("README.md", "blob/main/include/impossible/base.h", "blob/main/README.md", "the badge of C23 is missing"),
+            ("README.md", "- A screen reader is not told what is on the board.\n", "", "as long as §25 is open"),
+            ("todo/01-minesweeper/TODO-01-minesweeper.md", "| 17 | §17 | Custom board | §15, §4 | [ ] |", "| 17 | §17 | Custom board | §15, §4 | [x] |", "as long as §17 is open"),
+            ("app.json", '"repository": "https://github.com/rizonesoft/Minesweeper"', '"repository": null', "repository is not"),
+            ("app.json", '"name": "cleared"', '"name": "paused"', "the pictures are not"),
+            ("app.json", "A Medium game in play", "An Easy game in play", "the text of medium does not say 'Medium'"),
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            copy = Path(folder) / "copy"
+            for name in ("README.md", "app.json", "sdk.json", "LICENSE"):
+                (copy / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(ROOT / name, copy / name)
+            for name in ("docs", "identity", "design", "todo", ".github"):
+                shutil.copytree(ROOT / name, copy / name, ignore=shutil.ignore_patterns("reviews", "phase-runs"))
+            self.assertEqual(faults(copy), [])
+            for name, old, new, said in cases:
+                with self.subTest(said=said):
+                    before = (copy / name).read_text(encoding="utf-8")
+                    self.assertEqual(before.count(old), 1, old)
+                    (copy / name).write_text(before.replace(old, new), encoding="utf-8", newline="\n")
+                    try:
+                        self.assertTrue([f for f in faults(copy) if said in f], faults(copy))
+                    finally:
+                        (copy / name).write_text(before, encoding="utf-8", newline="\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

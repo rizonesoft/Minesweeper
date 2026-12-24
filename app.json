@@ -17,5 +17,54 @@
     "user_growth": 0,
     "file_kb": 2301,
     "private_kb": 13332
+  },
+  "page": {
+    "line": "A mine-finding puzzle whose boards never need a guess, on squares or hexagons.",
+    "topics": [
+      "minesweeper",
+      "puzzle-game",
+      "logic-puzzle",
+      "hexagons",
+      "windows",
+      "win32",
+      "c23",
+      "impossible-os"
+    ],
+    "address": null,
+    "repository": "https://github.com/rizonesoft/Minesweeper",
+    "highlights": [
+      "No guessing: every board can be solved by reasoning alone, and the first square you open is never a mine.",
+      "Easy, Medium and Hard, each with square or hexagon tiles.",
+      "Practice mode shows a square that can be decided now, says why, and takes moves back, even the one that hit a mine.",
+      "Close it whenever you like: the game waits as you left it.",
+      "Mouse, touch, pen or keyboard alone, with light, dark and contrast themes.",
+      "Everything stays on your computer: the program has no function for a network."
+    ],
+    "screenshots": [
+      {
+        "name": "medium",
+        "alt": "A Medium game in play: 15 by 13 squares with the middle opened, coloured numbers from 1 to 4, 34 mines to find and 64 seconds on the clock."
+      },
+      {
+        "name": "hexagon-tiles",
+        "alt": "An Easy game on hexagon tiles: the upper left is open, and each number counts the mines among its six neighbours."
+      },
+      {
+        "name": "practice-hint",
+        "alt": "Practice mode on an Easy board: a hint rings three squares and says that the 2 beside them already has all its mines, so they are safe. A button opens them."
+      },
+      {
+        "name": "cleared",
+        "alt": "A finished Easy game: every safe square is open, all 14 mines are flagged, and a card gives the time and the best Easy time, with a New game button."
+      },
+      {
+        "name": "statistics",
+        "alt": "The statistics: best time for each level, games played, games cleared, current and longest streak, and the average Easy time."
+      },
+      {
+        "name": "settings",
+        "alt": "The settings: the theme, question marks, the timer, sounds and animations, each with its switch or list."
+      }
+    ]
   }
 }
