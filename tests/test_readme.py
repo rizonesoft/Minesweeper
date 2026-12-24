@@ -8,6 +8,7 @@ import platform
 import re
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -153,6 +154,9 @@ class Readme(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         global program_pages
+        # The copy of the SDK stays as its commit has it, or the next build refuses it.
+        cls.addClassCleanup(setattr, sys, "dont_write_bytecode", sys.dont_write_bytecode)
+        sys.dont_write_bytecode = True
         sys.path.insert(0, str(sdk_tools(BUILD / "Minesweeper.exe")))
         import program_pages
 
@@ -172,6 +176,16 @@ class Readme(unittest.TestCase):
             with self.subTest(said=said):
                 self.assertTrue([fault for fault in unproven({promise: [holder]}) if said in fault])
         self.assertTrue(unproven({promise: []}))
+
+    def test_the_copy_of_the_sdk_stays_as_it_is(self):
+        """In a process of its own with a copy of the tools: this one has read them already."""
+        with tempfile.TemporaryDirectory() as folder:
+            tools = Path(folder, "SDK/tools")
+            shutil.copytree(sdk_tools(BUILD / "Minesweeper.exe").parent, tools.parent, ignore=shutil.ignore_patterns("__pycache__", "node_modules", ".git"))
+            code = ("import sys, unittest; sys.path.insert(0, 'tests'); import test_readme; test_readme.sdk_tools = lambda _: sys.argv[1]\n"
+                    "sys.exit(not unittest.TextTestRunner().run(unittest.TestSuite([test_readme.Readme('test_readme_says_what_is_so')])).wasSuccessful())")
+            done = subprocess.run([sys.executable, "-c", code, str(tools)], cwd=ROOT, env={**os.environ, "PYTHONDONTWRITEBYTECODE": ""}, capture_output=True, text=True, timeout=60)
+            self.assertEqual((done.returncode, [*tools.parent.rglob("__pycache__")]), (0, []), done.stderr[-2000:])
 
     def test_the_kit_is_the_one_of_the_pin(self):
         with tempfile.TemporaryDirectory() as folder:
