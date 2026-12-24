@@ -1547,8 +1547,8 @@ The operator asked for a site of its own at `minesweeper.impossibleos.co`. GitHu
 3. Publish it. Done when: the live copy equals the built one.
 
 - [ ] Write the line, topics, highlights and pictures with their texts in `app.json`. Done when: the kit's check accepts them and the README of §31 takes the same ones. Cheaper substitute: words typed twice.
-- [ ] Make the hero from a real board of the program. Done when: it is this program's own in light and dark, moves only for those who allow motion and is told in words. Cheaper substitute: the banner again.
-- [ ] Publish home page, guide of §32 and building in `.github/workflows/pages.yml`. Done when: `https://minesweeper.impossibleos.co/` answers with a valid certificate, each page equals the built one byte for byte and an unknown address shows the kit's page for it. Cheaper substitute: the README as a page.
+- [ ] Open the home page with a real board of the program, as `app.json` names it. Done when: the first picture is this program's own in light and dark, follows the visitor's theme and is told in words. Cheaper substitute: the banner again. **Corrected 2026-12-24:** the kit shows still pictures and has no moving hero, so nothing moves for anyone.
+- [ ] Publish home page, guide of §32 and building in `.github/workflows/site.yml`. Done when: `https://minesweeper.impossibleos.co/` answers with a valid certificate, each page equals the built one byte for byte and an unknown address shows the kit's page for it. Cheaper substitute: the README as a page.
 - [ ] Check it as a visitor. Done when: the kit's checks of contrast, keyboard, screen reader, phone width, dead links, social card and sitemap pass on the live site. Cheaper substitute: a look at the desktop.
 - [ ] Link it. Done when: the README, the About box and the family list name the address and each link answers. Cheaper substitute: the README alone.
 - [ ] Commit: `site: minesweeper.impossibleos.co`
