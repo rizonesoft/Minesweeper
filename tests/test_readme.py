@@ -1,6 +1,7 @@
 """README.md says what the program is. The kit of the SDK checks the parts that it writes, the files that are linked and the version
 (tools/program_pages.py); this adds the headings, the texts of the pictures, the family, releases and the proof of each feature."""
 import ast
+import hashlib
 import html
 import json
 import os
@@ -12,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
@@ -304,21 +306,22 @@ class Readme(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="minesweeper-scenes-", ignore_cleanup_errors=True) as folder:
             folder = Path(folder)
 
-            def draw(name, *scale):
-                out = folder / "".join([name, *scale])
+            def draw(name, *scale, theme="light"):
+                out = folder / "".join([name, theme, *scale])
                 out.mkdir()
-                ran = program_pages.private_desktop.run([str(BUILD / "Minesweeper-capture.exe"), "--design-state", name, "--theme", "light", *scale,
+                ran = program_pages.private_desktop.run([str(BUILD / "Minesweeper-capture.exe"), "--design-state", name, "--theme", theme, *scale,
                                                          "--out", program_pages.private_desktop._wsl_to_win(out)], capture_output=True, timeout=60)
                 return ran.returncode, out
 
             for name, (words, squares, _) in SCENES.items():
-                with self.subTest(scene=name):
-                    code, out = draw(name)
-                    self.assertEqual(code, 0)
-                    items = json.loads((out / "layout.json").read_text(encoding="utf-8"))[name]["items"]
-                    self.assertLessEqual(words, {item.get("text") or item["name"] for item in items})
-                    self.assertEqual(sum(item["name"].startswith("Row ") for item in items), squares)
-            plain, once, twice = (folder / "medium" / "medium-light.png", draw("medium", "--scale", "100")[1] / "medium-light.png",
+                for theme in ("light", "dark"):
+                    with self.subTest(scene=name, theme=theme):
+                        code, out = draw(name, theme=theme)
+                        self.assertEqual(code, 0)
+                        items = json.loads((out / "layout.json").read_text(encoding="utf-8"))[name]["items"]
+                        self.assertLessEqual(words, {item.get("text") or item["name"] for item in items})
+                        self.assertEqual(sum(item["name"].startswith("Row ") for item in items), squares)
+            plain, once, twice = (folder / "mediumlight" / "medium-light.png", draw("medium", "--scale", "100")[1] / "medium-light.png",
                                   draw("medium", "--scale", "200")[1] / "medium-light.png")
             self.assertEqual(plain.read_bytes(), once.read_bytes())
             size = [struct.unpack(">II", path.read_bytes()[16:24]) for path in (once, twice)]
@@ -329,6 +332,17 @@ class Readme(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt" or "microsoft" in platform.release().lower(), "needs Windows, directly or through WSL")
     def test_pictures_are_what_the_program_draws(self):
         self.assertEqual(program_pages.screenshots(ROOT, BUILD, look=True), [], "these are old: python3 tools/readme_kit.py screenshots takes them again")
+
+    @unittest.skipUnless(os.name == "nt" or "microsoft" in platform.release().lower(), "needs Windows, directly or through WSL")
+    def test_two_runs_give_the_same_pictures(self):
+        """Every picture is drawn twice by the program, without a look at the record, and both are the one in the README."""
+        capture = (BUILD / "Minesweeper-capture.exe").resolve()
+        with ThreadPoolExecutor(2) as pool:
+            drawn = {(name, theme): [pool.submit(program_pages._take, capture, name, theme) for _ in range(2)] for name in SCENES for theme in ("light", "dark")}
+            for (name, theme), runs in drawn.items():
+                with self.subTest(scene=name, theme=theme):
+                    shown = (ROOT / program_pages.SHOTS / f"{name}-{theme}.png").read_bytes()
+                    self.assertEqual([hashlib.sha256(run.result()).hexdigest() for run in runs], [hashlib.sha256(shown).hexdigest()] * 2)
 
     def test_each_fault_is_named(self):
         cases = [
