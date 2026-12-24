@@ -1535,10 +1535,12 @@ GitHub checks the form of each commit and nothing else: no build and no test run
 
 The operator asked for a site of its own at `minesweeper.impossibleos.co`. GitHub Pages, the address and the DNS are set since 2026-12-22. Impossible SDK makes one kit for the sites of all programs; this section fills it for this one. If no commit of the SDK has the kit, ask `impossible/apps` and go on with the next row.
 
+**Corrected 2026-12-24 after the plan review:** what each page looks like and does is the kit's, with its tests in Impossible SDK; this section fills it and proves the live result. Building stays on GitHub, beside the source that it needs, and the site links to it. GitHub publishes only what was built whole: a build or an audit that fails ends the run before the site is touched, and a comparison that fails after it is answered by running the last good commit again. What the kit's own checks do not hold is seen by a visit to the live site with Chromium, Firefox and WebKit, written down in the review of this section.
+
 **Phase:** 2
 **Needs:** site-kit
 **Surface:** no
-**Threat model:** visitors with any browser of the last two years, phone or computer, with a keyboard or a screen reader, with or without scripts; the site is made of files alone, takes no input and loads nothing from other hosts; GitHub or the family list can be out of reach while it is built, and then the last good copy stays.
+**Threat model:** visitors with any browser of the last two years, phone or computer, with a keyboard or a screen reader, with or without scripts; the site is made of files alone and loads nothing from other hosts; the only input is a word to search for, which stays in the browser and is shown as text, and the choice of light or dark, kept in the browser's storage where that is allowed; the list to search in can be missing or broken, and the clipboard, the storage or scripts can be refused, and the pages are read all the same; GitHub or the family list can be out of reach while it is built, and then the last good copy stays.
 
 **Build order:**
 
@@ -1547,10 +1549,10 @@ The operator asked for a site of its own at `minesweeper.impossibleos.co`. GitHu
 3. Publish it. Done when: the live copy equals the built one.
 
 - [ ] Write the line, topics, highlights and pictures with their texts in `app.json`. Done when: the kit's check accepts them and the README of §31 takes the same ones. Cheaper substitute: words typed twice.
-- [ ] Open the home page with a real board of the program, as `app.json` names it. Done when: the first picture is this program's own in light and dark, follows the visitor's theme and is told in words. Cheaper substitute: the banner again. **Corrected 2026-12-24:** the kit shows still pictures and has no moving hero, so nothing moves for anyone.
-- [ ] Publish home page, guide of §32 and building in `.github/workflows/site.yml`. Done when: `https://minesweeper.impossibleos.co/` answers with a valid certificate, each page equals the built one byte for byte and an unknown address shows the kit's page for it. Cheaper substitute: the README as a page.
-- [ ] Check it as a visitor. Done when: the kit's checks of contrast, keyboard, screen reader, phone width, dead links, social card and sitemap pass on the live site. Cheaper substitute: a look at the desktop.
-- [ ] Link it. Done when: the README, the About box and the family list name the address and each link answers. Cheaper substitute: the README alone. **Corrected 2026-12-24:** the About box is the one that GitHub shows beside the repository, as in the kit; the family list is `site/family.json` of the SDK.
+- [ ] Open the home page with a real board of the program, as `app.json` names it. Done when: on the live page the one picture that is seen first is byte for byte `docs/screenshots` of this program in that theme, with the text of `app.json`, also after the theme is changed and the page is loaded again. Cheaper substitute: the banner again. **Corrected 2026-12-24:** the kit shows still pictures and has no moving hero, so nothing moves for anyone.
+- [ ] Publish the home page and the guide of §32, with a link to building, in `.github/workflows/site.yml`. Done when: `https://minesweeper.impossibleos.co/` answers with a valid certificate, there is a page for the home page and for each file of `docs/guide`, each equals the built one byte for byte, an unknown address shows the kit's page for it, and a build with a picture missing ends before anything is published. Cheaper substitute: the README as a page.
+- [ ] Check it as a visitor. Done when: the kit's checks of contrast, keyboard, screen reader and phone width pass on what is published, and a visit to the live site with Chromium, Firefox and WebKit finds: a word of each page of the guide leads to that page, one that is nowhere and a list that cannot be loaded are told, Copy gives the command as it is written, without scripts every page is reached and read and follows the system's theme, every link answers, also those to other sites, the social card is this program's picture, and the sitemap names each page once. Cheaper substitute: a look at the desktop.
+- [ ] Link it. Done when: the README, the About box and the family list name the address, each link answers, and the family's page on the SDK's own site leads there. Cheaper substitute: the README alone. **Corrected 2026-12-24:** the About box is the one that GitHub shows beside the repository, as in the kit; the family list is `site/family.json` of the SDK.
 - [ ] Commit: `site: minesweeper.impossibleos.co`
 
 **Test checkpoint:** the kit's check of the live site exits 0 for `https://minesweeper.impossibleos.co/` and exits 1 against a copy with one changed byte.
