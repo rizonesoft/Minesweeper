@@ -148,16 +148,22 @@ def looks_of(spec):
     A flag and an opening are told by where they lead: `arrives` takes the first picture on the way there."""
     ink, mark = (27, 27, 27), (168, 63, 0)  # primary text, 89 percent black on light; a flag on a covered square
     face = 33*33  # the inside of a square
+    LIGHT = (212, 226, 240)  # what a ring lies between: the gap and a lighter face
 
     def inside(picture):
         return bytes(picture[plane*63*63 + y*63 + x] for plane in range(3) for y in range(15, 48) for x in range(15, 48))
 
     def around(picture, colour):
-        """Whether this colour goes all the way around the inside: each twelfth of the turn has some of it."""
+        """Whether this colour goes all the way around the inside: each twelfth of the turn has some of it.
+
+        A side that lies between two pixels shows in both, each with a part of the colour over the light around it. Two fifths are enough."""
+        def has(pixel):
+            part = 1 - (pixel[0] - colour[0])/(LIGHT[0] - colour[0])
+            return part >= .4 and all(abs(value - light - (wanted - light)*min(part, 1)) <= 24 for value, wanted, light in zip(pixel, colour, LIGHT))
         found = [0]*12
         for i, pixel in enumerate(zip(picture[2*63*63:], picture[63*63:2*63*63], picture[:63*63])):
             x, y = i % 63 - 31, i//63 - 31
-            if max(abs(x), abs(y)) > 16 and all(abs(value - wanted) <= 24 for value, wanted in zip(pixel, colour)):
+            if max(abs(x), abs(y)) > 16 and has(pixel):
                 found[int((math.atan2(y, x)/math.tau) % 1*12)] += 1
         return min(found) >= 3
 

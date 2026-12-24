@@ -61,14 +61,20 @@ def square(face, ring=None, width=1, mark=None, side=63, tile=54):
     return bytes(p[2] for p in pixels) + bytes(p[1] for p in pixels) + bytes(p[0] for p in pixels)
 
 
-def hexagon(face, ring=None, width=1, mark=None, side=63):
-    """The same of a hexagon that stands on its point, 54 wide and 62 high, between its neighbours."""
+def hexagon(face, ring=None, width=1, mark=None, side=63, soft=False):
+    """The same of a hexagon that stands on its point, 54 wide and 62 high, between its neighbours. With `soft` its upright sides lie between
+    two pixels, as those of every other column do at 150 percent, and each of the two has half of the ring."""
     pixels = []
     for y in range(side):
         for x in range(side):
             a, b = abs(x - side//2), abs(y - side//2)
-            deep = min(27 - a, (31.2 - b)*.866 - a/2)  # how far inside of the nearest edge
+            slope = (31.2 - b)*.866 - a/2
+            deep = min(27 - a, slope)  # how far inside of the nearest edge
             middle = a < 9 and b < 9
+            if soft and ring and 27 - a in range(-1, width) and slope > 27 - a:
+                parts = (ring, face(y*54//side)) if a < 27 else (ring, (217, 226, 236))
+                pixels.append(tuple(sum(p)//2 for p in zip(*parts)) if 27 - a in (-1, width - 1) else ring)
+                continue
             pixels.append(Looks.covered(y//2) if deep < -2 else (217, 226, 236) if deep < 0 else ring if ring and deep < width else
                           mark if mark and middle else face(y*54//side))
     return bytes(p[2] for p in pixels) + bytes(p[1] for p in pixels) + bytes(p[0] for p in pixels)
@@ -108,7 +114,9 @@ class Looks(unittest.TestCase):
                  "opening": {"press", "opening", "key on an open one", "a ring around a pressed one"}}
         looks = looks_of(colours())
         self.assertEqual(set(looks), set(right))
-        for shape in (square, hexagon):
+        def between(*args, **more):
+            return hexagon(*args, soft=True, **more)
+        for shape in (square, hexagon, between):
             pictures = self.pictures(shape)
             for name, look in looks.items():
                 self.assertEqual({shown for shown, picture in pictures.items() if look(picture)}, right[name], (shape.__name__, name))
