@@ -5,11 +5,14 @@ import platform
 import re
 import subprocess
 import sys
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+import measure_use  # noqa: E402
 from measure_input import sdk_tools  # noqa: E402
 from measure_use import ACTS, CLOCK, FIRST_MS, KEPT, PARTS, RESTS, SERIES, WORK_MS, allowed, budget, growing, grown, judged  # noqa: E402
 WINDOWS = os.name == "nt" or "microsoft" in platform.release().lower()
@@ -52,6 +55,24 @@ class Verdict(unittest.TestCase):
     def test_timeout_grows_with_a_full_run(self):
         self.assertEqual(budget(["flag"], 200), 1500)
         self.assertGreaterEqual(budget(PARTS, 1000), 7200)
+
+    def test_launcher_forces_private_desktop(self):
+        seen = {}
+        fake = types.ModuleType("private_desktop")
+
+        def run(cmd, **kw):
+            seen.update(kw)
+            return types.SimpleNamespace(returncode=0)
+        fake.run = run
+        with mock.patch.object(measure_use, "sdk_tools", return_value=Path("/fake/sdk/tools")), \
+                mock.patch.object(subprocess, "check_output", return_value="C:\\fake\\path"), \
+                mock.patch.dict(sys.modules, {"private_desktop": fake}), \
+                mock.patch.object(sys, "argv", ["measure_use.py", "--only", "flag", "--times", "200"]):
+            self.assertEqual(measure_use.main(), 0)
+        self.assertTrue(seen.get("force_private"))
+        self.assertTrue(seen.get("normal_priority"))
+        self.assertFalse(seen.get("capture_output"))
+        self.assertEqual(seen.get("timeout"), budget(["flag"], 200))
 
 
 @unittest.skipUnless(WINDOWS, "needs Windows, directly or through WSL")

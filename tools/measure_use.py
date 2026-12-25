@@ -578,7 +578,7 @@ def main():
         python = [found] if found else [shutil.which("py.exe") or "/mnt/c/Windows/py.exe", "-3"]
     done = private_desktop.run([*python, "-B", windows(__file__), "--inside", windows(tools), "--program", windows(args.program), "--times", str(args.times),
                                 "--only", args.only, "--warm", str(args.warm), "--spans", str(args.spans), "--", *args.arguments],
-                               timeout=budget(only, args.times), capture_output=False, text=True, normal_priority=True)
+                               timeout=budget(only, args.times), capture_output=False, text=True, force_private=True, normal_priority=True)
     return done.returncode
 
 
