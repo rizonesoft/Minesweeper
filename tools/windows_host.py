@@ -6,16 +6,26 @@
 
 todo/plan.json names them as probes. The kit's own checks see Windows only when Python runs on it.
 """
+import os
+import shutil
 import subprocess
 import sys
 
 CHECKS = {"windows": "Test-Path (Join-Path $env:windir 'System32\\kernel32.dll')",
           "desktop": "[Environment]::UserInteractive -and [bool](Get-Process explorer -ErrorAction SilentlyContinue)"}
+WSL_POWERSHELL = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
+
+
+def powershell():
+    return (shutil.which("powershell.exe")
+            or (WSL_POWERSHELL if os.path.isfile(WSL_POWERSHELL) else None)
+            or shutil.which("pwsh.exe")
+            or "powershell.exe")
 
 
 def met(name):
     try:
-        done = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", CHECKS[name]],
+        done = subprocess.run([powershell(), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", CHECKS[name]],
                               stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=8)
     except (OSError, subprocess.TimeoutExpired):
         return False

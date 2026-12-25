@@ -9,6 +9,9 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("sdk_ready", ROOT / "tools/sdk_ready.py")
 sdk_ready = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sdk_ready)
+win_spec = importlib.util.spec_from_file_location("windows_host", ROOT / "tools/windows_host.py")
+windows_host = importlib.util.module_from_spec(win_spec)
+win_spec.loader.exec_module(windows_host)
 NEED = {"sections": ["D05 T01 §2"]}
 
 
@@ -57,6 +60,22 @@ class SdkReady(unittest.TestCase):
         for name in json.loads((ROOT / "tools/sdk_needs.json").read_text(encoding="utf-8")):
             self.assertIn(name, plan["needs"])
             self.assertEqual(plan["probes"][name], ["python3", "tools/sdk_ready.py", name])
+
+    def test_windows_host_resolves_powershell_outside_path(self):
+        def which_only(found):
+            return lambda name: found.get(name)
+
+        with mock.patch.object(windows_host.shutil, "which", which_only({"powershell.exe": "/bin/powershell.exe"})):
+            self.assertEqual(windows_host.powershell(), "/bin/powershell.exe")
+        with mock.patch.object(windows_host.shutil, "which", which_only({})), \
+                mock.patch.object(windows_host.os.path, "isfile", return_value=True):
+            self.assertEqual(windows_host.powershell(), windows_host.WSL_POWERSHELL)
+        with mock.patch.object(windows_host.shutil, "which", which_only({"pwsh.exe": "/bin/pwsh.exe"})), \
+                mock.patch.object(windows_host.os.path, "isfile", return_value=False):
+            self.assertEqual(windows_host.powershell(), "/bin/pwsh.exe")
+        with mock.patch.object(windows_host.shutil, "which", which_only({})), \
+                mock.patch.object(windows_host.os.path, "isfile", return_value=False):
+            self.assertEqual(windows_host.powershell(), "powershell.exe")
 
 
 if __name__ == "__main__":
