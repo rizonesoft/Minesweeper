@@ -49,10 +49,12 @@ def budget(only, times):
     return max(1500, 600 * len(only) * max(1, times // 500))
 
 
-def judged(first, work, wait, busy):
+def judged(first, work, wait, busy, privates=()):
     """What is wrong with a start, and why its time cannot be judged: over the limit while a ready thread waits this long for a processor.
-    The processor time is judged whatever else the computer does."""
+    The processor time and private memory are judged whatever else the computer does."""
     wrong = [f"first picture: {work:.0f} ms of processor time, the limit is {WORK_MS}"] if work > WORK_MS else []
+    if privates and max(privates) > PRIVATE_KB:
+        wrong.append(f"private memory {max(privates)} KB, the limit is {PRIVATE_KB}")
     late = f"first picture {first:.0f} ms, the limit is {FIRST_MS}"
     if first <= FIRST_MS:
         return wrong, None
@@ -66,24 +68,30 @@ class Wrong(Exception):
 
 
 def allowed(count):
-    """What so many times may leave behind. A shorter series may leave fewer handles, so that a slow leak shows in it as well.
-    Memory keeps its limit, because the heap goes up and down as much in a short one."""
-    return {what: limit if what == "memory_kb" else limit*count//SERIES for what, limit in KEPT.items()}
+    """What so many times may leave behind. A shorter series has a smaller limit in the same proportion, so that a slow leak shows
+    in it as well."""
+    return {what: limit*count//SERIES for what, limit in KEPT.items()}
 
 
 def grown(spans, limit, row=2):
-    """What still grows after these series, as far as it is over the limit. So many quiet ones in a row end it. Handles and objects
-    need two, because Windows lets go of a few handles of its own at some time, which hides a slow leak. Memory needs one: the
-    heap takes and gives back up to a megabyte in a series, so two in a row can be long in coming, and a store that fills up once
-    has a quiet series after it."""
+    """What still grows after these series, as far as it is over the limit. So many quiet ones in a row end it. Two are needed,
+    because Windows lets go of a few handles of its own at some time, which hides a slow leak, and a heap or store that fills up
+    once has two quiet series after it."""
     least = min(max(spans[i:i + row]) for i in range(len(spans) - row + 1))
     return least if least > limit else 0
 
 
 def growing(series, limits):
     """What grows in these series, by its name."""
-    found = {what: grown([one[what] for one in series], limits[what], 1 if what == "memory_kb" else 2) for what in KEPT}
+    found = {what: grown([one[what] for one in series], limits[what]) for what in KEPT}
     return {what: growth for what, growth in found.items() if growth}
+
+
+def growth_failures(name, series, step):
+    """Failure lines for every resource in KEPT that kept growing across these series."""
+    limits = allowed(step)
+    return [f"{name}: {growth} {what} more with every {step} times, the limit is {limits[what]}"
+            for what, growth in growing(series, limits).items()]
 
 
 def switches(process, program):
@@ -160,11 +168,11 @@ def inside(path, times, only, warm, spans, arguments):
 
         def __init__(self, data):
             self.folder = Path(tempfile.mkdtemp(prefix="minesweeper-use-"))
-            (self.folder / "Minesweeper").mkdir()
-            (self.folder / "Minesweeper" / "game.bin").write_bytes(data)
-            # From a folder of Windows, as a player starts it: a disk of WSL is a network to Windows, and takes a second.
-            super().__init__([shutil.copy(path, self.folder), *arguments], self.folder)
             try:
+                (self.folder / "Minesweeper").mkdir()
+                (self.folder / "Minesweeper" / "game.bin").write_bytes(data)
+                # From a folder of Windows, as a player starts it: a disk of WSL is a network to Windows, and takes a second.
+                super().__init__([shutil.copy(path, self.folder), *arguments], self.folder)
                 self.first = self.open()
                 worked = self.cycles()
                 self.worked = worked/self.cycles_per_ms()
@@ -185,7 +193,8 @@ def inside(path, times, only, warm, spans, arguments):
                 raise
 
         def close(self):
-            super().close()
+            if hasattr(self, "child"):
+                super().close()
             shutil.rmtree(self.folder, ignore_errors=True)
 
         def file(self):
@@ -284,7 +293,7 @@ def inside(path, times, only, warm, spans, arguments):
         print("  over:", text, flush=True)
 
     def start():
-        firsts, works, waits, dpi = [], [], [], DPI
+        firsts, works, waits, privates, dpi = [], [], [], [], DPI
         data = kept()
         for _ in range(12):
             game = Game(data)
@@ -292,7 +301,7 @@ def inside(path, times, only, warm, spans, arguments):
                 dpi = game.dpi
                 firsts.append(game.first)
                 works.append(game.worked)
-                private = game.uses_now()["memory_kb"]
+                privates.append(game.uses_now()["memory_kb"])
                 for _ in range(100):
                     game.rest()
                 waits += game.waits
@@ -302,7 +311,7 @@ def inside(path, times, only, warm, spans, arguments):
             if min(firsts) <= FIRST_MS and len(firsts) >= 3:
                 break
         print(f"start with a kept Hard game: first picture {min(firsts):.0f} ms, best of {len(firsts)} (median {statistics.median(firsts):.0f}), "
-              f"{min(works):.0f} ms of processor time; private memory {private} KB", flush=True)
+              f"{min(works):.0f} ms of processor time; private memory {max(privates)} KB", flush=True)
         # Two at once: each has its own game, and what one saves is not in the file of the other.
         games, both = [], (kept(), kept(other=True))
         try:
@@ -313,13 +322,11 @@ def inside(path, times, only, warm, spans, arguments):
         finally:
             for game in games:
                 game.close()
-        if private > PRIVATE_KB:
-            fail(f"private memory {private} KB, the limit is {PRIVATE_KB}")
         if dpi != DPI:
-            wrong, _ = judged(0, min(works), 0, program_limits.BUSY)
+            wrong, _ = judged(0, min(works), 0, program_limits.BUSY, privates)
             reason = f"this display is at {dpi*100//96} percent, and the first picture has its limit at {DPI*100//96}"
         else:
-            wrong, reason = judged(min(firsts), min(works), statistics.median(waits), program_limits.BUSY)
+            wrong, reason = judged(min(firsts), min(works), statistics.median(waits), program_limits.BUSY, privates)
         for text in wrong:
             fail(text)
         if reason:
@@ -452,10 +459,11 @@ def inside(path, times, only, warm, spans, arguments):
                     last = now
                     if len(series) > 1 and not growing(series, limits):
                         break
-                print(f"{name}, {times} times: " + ", ".join(f"{max(0, series[-1][what])} {what}" for what in KEPT) + f" more with {times - warm} times after {warm}; "
+                total = warm + len(series)*(times - warm)
+                print(f"{name}, {total} times: " + ", ".join(f"{max(0, series[-1][what])} {what}" for what in KEPT) + f" more with {times - warm} times after {warm}; "
                       f"changes {min(seen):.2%} of the picture; {time.perf_counter() - began_at:.0f} s, {len(series)} series", flush=True)
-                for what, growth in growing(series, limits).items():
-                    fail(f"{name}: {growth} {what} more with every {times - warm} times, the limit is {limits[what]}")
+                for text in growth_failures(name, series, times - warm):
+                    fail(text)
             except Wrong as error:
                 fail(str(error))
             finally:
@@ -519,28 +527,31 @@ def inside(path, times, only, warm, spans, arguments):
             finally:
                 game.close()
 
-    with tempfile.TemporaryDirectory(prefix="minesweeper-player-") as player:
-        # Should a game ever miss its own folder, it finds this one and never that of the player.
-        os.environ.update(dict.fromkeys(("LOCALAPPDATA", "APPDATA", "USERPROFILE"), player))
-        (Path(player) / "Minesweeper").mkdir()
-        decoy = saved("easy", 0)  # a real game of another size, so that a window which reads it is told by its own
-        (Path(player) / "Minesweeper" / "game.bin").write_bytes(decoy)
-        if arguments:
-            arguments.append(player)  # for the fault that reads it
-        try:
-            if "start" in only:
-                try:
-                    start()
-                except Wrong as error:
-                    fail(str(error))
-            acts()
-            if "rest" in only:
-                rest()
-        except (OSError, program_limits.NotMeasured, subprocess.SubprocessError) as error:
-            unmeasured.append(f"{type(error).__name__}: {error}")
-        left = [path for path in Path(player).rglob("*") if path.is_file()]
-        if len(left) != 1 or left[0].read_bytes() != decoy:
-            fail("a game was read or written outside its own folder")
+    try:
+        with tempfile.TemporaryDirectory(prefix="minesweeper-player-") as player:
+            # Should a game ever miss its own folder, it finds this one and never that of the player.
+            os.environ.update(dict.fromkeys(("LOCALAPPDATA", "APPDATA", "USERPROFILE"), player))
+            (Path(player) / "Minesweeper").mkdir()
+            decoy = saved("easy", 0)  # a real game of another size, so that a window which reads it is told by its own
+            (Path(player) / "Minesweeper" / "game.bin").write_bytes(decoy)
+            if arguments:
+                arguments = [*arguments, player]  # for the fault that reads it
+            try:
+                if "start" in only:
+                    try:
+                        start()
+                    except Wrong as error:
+                        fail(str(error))
+                acts()
+                if "rest" in only:
+                    rest()
+            except (OSError, program_limits.NotMeasured, subprocess.SubprocessError) as error:
+                unmeasured.append(f"{type(error).__name__}: {error}")
+            left = [path for path in Path(player).rglob("*") if path.is_file()]
+            if len(left) != 1 or left[0].read_bytes() != decoy:
+                fail("a game was read or written outside its own folder")
+    except (OSError, program_limits.NotMeasured, subprocess.SubprocessError) as error:
+        unmeasured.append(f"{type(error).__name__}: {error}")
     for failure in failures:
         print("FAIL:", failure)
     for text in unmeasured:

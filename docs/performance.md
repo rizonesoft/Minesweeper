@@ -68,36 +68,36 @@ This plays a kept Hard game on hexagons, the heaviest view of the three levels, 
 
 | Limit | At most | Measured 2026-12-25 | Held by |
 | --- | --- | --- | --- |
-| Hover, press or key to picture, at open | 50 ms, median | 1.9, 1.8, 10.4 | `program_limits.py` of the SDK |
+| Hover, press or key to picture, at open | 50 ms, median | 2.4, 2.6, 11.4 | `program_limits.py` of the SDK |
 | Each input on each board, at 150 percent | 50 ms, 95 of 100 | the first table | `measure_input.py` |
-| Fresh game, start to first picture | 500 ms | 155.6 | `program_limits.py` |
-| 10 s idle as the window opens | 10 ms of processor time | 3 | `program_limits.py` |
-| Start to first picture, with that game | 300 ms | 126 | `measure_use.py` |
-| Processor time until then | 300 ms | 170 | `measure_use.py` |
+| Fresh game, start to first picture | 500 ms | 155.5 | `program_limits.py` |
+| 10 s idle as the window opens | 10 ms of processor time | 2.9 | `program_limits.py` |
+| Start to first picture, with that game | 300 ms | 160 | `measure_use.py` |
+| Processor time until then | 300 ms | 197 | `measure_use.py` |
 | 10 s idle: fresh, paused, ended, minimised, locked | no picture, no wake-up | none | `measure_use.py` |
-| 10 s of play with the clock | 15 pictures, 50 ms of processor time | 10, 18.5 | `measure_use.py` |
+| 10 s of play with the clock | 15 pictures, 50 ms of processor time | 11, 19.5 | `measure_use.py` |
 | 900 more times of one act | 256 KB, 4 handles, no other object | the next table | `measure_use.py` |
-| Private memory as the window opens | 13332 KB | 11864 | `program_limits.py` |
-| Private memory with that game | 16600 KB | 14948 | `measure_use.py` |
+| Private memory as the window opens | 13332 KB | 11996 | `program_limits.py` |
+| Private memory with that game | 16600 KB | 14916 | `measure_use.py` |
 | Size of `Minesweeper.exe` | 2301 KB | 2257 | `program_limits.py` |
 
-The limits of the SDK's tool are in `app.json`, and every build holds them. The others are in `tools/measure_use.py`, and `tests/test_use.py` holds them with series of 100 and a limit in proportion for handles and objects: 256 KB and no handle.
+The limits of the SDK's tool are in `app.json`, and every build holds them. The others are in `tools/measure_use.py`, and `tests/test_use.py` holds them with series of 100 and a limit in proportion: 28 KB and no handle, drawing object or window object.
 
 Each act has two halves, such as a menu that opens and closes, and both have to show each time, in the picture or in the saved game. An act that did not happen is a fault. Where the game could not be saved, because the disk is full or another program holds the file, the answer is "NOT MEASURED".
 
-Growth counts when no two series in a row stay within the limit, of eight at most. One quiet series is not enough, because Windows lets go of some six handles of its own once in a run, and that hides a slow leak. For memory, one series within 256 KB passes because the heap moves up and down between series (for example, `theme` printed 476 KB in series 2 after staying within 256 KB in series 1).
+Growth counts when no two series in a row stay within the limit, of eight at most. One quiet series is not enough, because Windows lets go of some six handles of its own once in a run, and that hides a slow leak. Memory uses the same two quiet series rule.
 
 A start is timed from a folder of Windows. From the disk of WSL it takes three to seven times as long, because Windows loads the program over a network path there. A time over its limit is not judged on a computer that is too busy: the answer is then "NOT MEASURED" with exit code 2. Processor time, pictures, wake-ups and memory are judged always.
 
 A wake-up is a switch to a thread that runs the program's own code. Windows puts threads of its own into each program with a window, and one of them looks around some five times a second whatever the program does. It is not counted.
 
-| Act (1,000 times) | Memory more | Handles more | Drawing objects | Window objects | Picture changed | Series |
-| --- | --- | --- | --- | --- | --- | --- |
-| Hover | 52 KB | 0 | 0 | 0 | 0.17% | 2 (45 s) |
-| Flag | 0 KB | 0 | 0 | 0 | 0.04% | 2 (78 s) |
-| Deal | 0 KB | 0 | 0 | 0 | 1.33% | 2 (342 s) |
-| Hint | 0 KB | 0 | 0 | 0 | 16.22% | 2 (599 s) |
-| Menu | 0 KB | 0 | 0 | 0 | 5.26% | 2 (66 s) |
-| Dialog | 0 KB | 0 | 0 | 0 | 95.63% | 2 (272 s) |
-| Pause | 16 KB | 0 | 0 | 0 | 74.06% | 2 (420 s) |
-| Theme | 476 KB (series 2) | 0 | 0 | 0 | 99.40% | 2 (882 s) |
+| Act (900-time series) | Total | Memory more | Handles | Drawing | Window | Changed | Series |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Hover | 1,900 | 0 KB | 0 | 0 | 0 | 0.17% | 2 (61 s) |
+| Flag | 1,900 | 0 KB | 0 | 0 | 0 | 0.04% | 2 (101 s) |
+| Deal | 3,700 | 0 KB | 0 | 0 | 0 | 0.84% | 4 (691 s) |
+| Hint | 1,900 | 56 KB | 0 | 0 | 0 | 16.22% | 2 (621 s) |
+| Menu | 1,900 | 0 KB | 0 | 0 | 0 | 5.26% | 2 (78 s) |
+| Dialog | 2,800 | 0 KB | 0 | 0 | 0 | 95.63% | 3 (425 s) |
+| Pause | 1,900 | 28 KB | 0 | 0 | 0 | 74.06% | 2 (409 s) |
+| Theme | 1,900 | 28 KB | 0 | 0 | 0 | 99.40% | 2 (976 s) |

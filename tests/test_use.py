@@ -5,6 +5,7 @@ import platform
 import re
 import subprocess
 import sys
+import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -14,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import measure_use  # noqa: E402
 from measure_input import sdk_tools  # noqa: E402
-from measure_use import ACTS, CLOCK, FIRST_MS, KEPT, PARTS, RESTS, SERIES, WORK_MS, allowed, budget, growing, grown, judged  # noqa: E402
+from measure_use import ACTS, CLOCK, FIRST_MS, KEPT, PARTS, RESTS, SERIES, WORK_MS, allowed, budget, growing, grown, growth_failures, judged  # noqa: E402
 WINDOWS = os.name == "nt" or "microsoft" in platform.release().lower()
 
 
@@ -33,6 +34,12 @@ class Verdict(unittest.TestCase):
             for fault, words in zip(faults, wrong):
                 self.assertIn(words, fault)
             self.assertIn(unmeasured or "None", str(reason))
+        faults, reason = judged(100, 100, 1, 10, [17000, 16500, 16000])
+        self.assertEqual(faults, ["private memory 17000 KB, the limit is 16600"])
+        self.assertIsNone(reason)
+        faults, reason = judged(FIRST_MS + 1, 100, 11, 10, [17000, 16000])
+        self.assertEqual(faults, ["private memory 17000 KB, the limit is 16600"])
+        self.assertIn("waits 11 ms", str(reason))
 
     def test_growth(self):
         self.assertEqual(grown([9000, 100, 256], 256), 0)  # a store that was filled up
@@ -41,16 +48,33 @@ class Verdict(unittest.TestCase):
         self.assertEqual(grown([0, 0], 0), 0)
 
     def test_memory_goes_up_and_down(self):
-        """A menu, opened and closed 100 times a series, measured on 2026-12-23: the heap gives back what it took."""
+        """A heap that fills once stays within limits for two quiet series; two spikes with one dip between still fail."""
         quiet, limits = dict.fromkeys(KEPT, 0), allowed(100)
-        self.assertEqual(growing([{**quiet, "memory_kb": kb} for kb in (508, -88, 1108)], limits), {})
+        self.assertEqual(growing([{**quiet, "memory_kb": kb} for kb in (508, -88, 1108)], limits), {"memory_kb": 508})
+        self.assertEqual(growing([{**quiet, "memory_kb": kb} for kb in (0, 476)], limits), {"memory_kb": 476})
+        self.assertEqual(growing([{**quiet, "memory_kb": kb} for kb in (508, -88, 0)], limits), {})
         self.assertEqual(growing([{**quiet, "memory_kb": 6400}]*8, limits), {"memory_kb": 6400})
+        self.assertEqual(growing([{**quiet, "memory_kb": 100}]*2, limits), {"memory_kb": 100})
         self.assertEqual(growing([{**quiet, "handles": n} for n in (2, 2, -4, 2)], limits), {"handles": 2})
 
     def test_a_short_series_has_a_small_limit(self):
         """What a series of 900 may leave open is no more than what nine of 100 may."""
         self.assertEqual(allowed(SERIES), KEPT)
-        self.assertEqual(allowed(100), {"memory_kb": 256, "handles": 0, "drawing objects": 0, "window objects": 0})
+        self.assertEqual(allowed(100), {"memory_kb": 28, "handles": 0, "drawing objects": 0, "window objects": 0})
+
+    def test_each_kept_resource_limit_fails_by_name(self):
+        quiet = dict.fromkeys(KEPT, 0)
+        for what, delta, limit in (
+            ("memory_kb", 30, 28),
+            ("handles", 1, 0),
+            ("drawing objects", 1, 0),
+            ("window objects", 1, 0),
+        ):
+            series = [{**quiet, what: delta}, {**quiet, what: delta}]
+            self.assertEqual(
+                growth_failures("flag", series, 100),
+                [f"flag: {delta} {what} more with every 100 times, the limit is {limit}"],
+            )
 
     def test_timeout_grows_with_a_full_run(self):
         self.assertEqual(budget(["flag"], 200), 1500)
@@ -84,6 +108,87 @@ class Verdict(unittest.TestCase):
                 Use("test_the_window_answers").answers("slow")
         self.assertEqual(run.call_count, 1)
 
+    def _fake_inside_modules(self):
+        private_desktop = types.ModuleType("private_desktop")
+        private_desktop.require_private_job = lambda: None
+        program_limits = types.ModuleType("program_limits")
+        program_limits.BUSY = 10
+
+        class NotMeasured(Exception):
+            pass
+
+        class Program:
+            def close(self):
+                self.child.kill()
+                self.child.wait(10)
+
+        program_limits.NotMeasured = NotMeasured
+        program_limits.Program = Program
+        return {"private_desktop": private_desktop, "program_limits": program_limits}
+
+    def test_inside_reports_not_measured_on_temp_dir_error(self):
+        import io
+        out = io.StringIO()
+        with mock.patch.dict(sys.modules, self._fake_inside_modules()), \
+                mock.patch.object(measure_use.ct, "WinDLL", create=True), \
+                mock.patch.object(tempfile, "TemporaryDirectory", side_effect=OSError(28, "disk full")), \
+                mock.patch("sys.stdout", out):
+            code = measure_use.inside("fake.exe", 200, ["start"], 100, 8, [])
+        self.assertEqual(code, 2)
+        self.assertIn("NOT MEASURED: OSError: [Errno 28] disk full", out.getvalue())
+
+    def test_game_setup_failure_cleans_up_temp_dir(self):
+        import io
+        created = []
+        real_mkdtemp = tempfile.mkdtemp
+
+        def track_mkdtemp(*args, **kwargs):
+            path = real_mkdtemp(*args, **kwargs)
+            created.append(Path(path))
+            return path
+
+        out = io.StringIO()
+        with mock.patch.dict(sys.modules, self._fake_inside_modules()), \
+                mock.patch.object(measure_use.ct, "WinDLL", create=True), \
+                mock.patch.object(tempfile, "mkdtemp", side_effect=track_mkdtemp), \
+                mock.patch.object(measure_use.shutil, "copy", side_effect=OSError(28, "disk full")), \
+                mock.patch("sys.stdout", out):
+            code = measure_use.inside("fake.exe", 200, ["start"], 100, 8, [])
+        self.assertEqual(code, 2)
+        self.assertIn("NOT MEASURED: OSError: [Errno 28] disk full", out.getvalue())
+        use_dirs = [path for path in created if path.name.startswith("minesweeper-use-")]
+        self.assertEqual(len(use_dirs), 1)
+        for path in created:
+            self.assertFalse(path.exists())
+
+    def test_start_rejects_storage_not_measured(self):
+        for said in (
+            "NOT MEASURED: disk full\n",
+            "start with a kept Hard game: first picture 120 ms, best of 3 (median 120), 150 ms of processor time; private memory 14000 KB\n"
+            "NOT MEASURED: disk full\n",
+        ):
+            with mock.patch.object(Use, "use", return_value=(2, said)):
+                with self.assertRaises(AssertionError):
+                    Use("test_start").test_start()
+        ok = (
+            "start with a kept Hard game: first picture 120 ms, best of 3 (median 120), 150 ms of processor time; private memory 14000 KB\n"
+            "NOT MEASURED: this display is at 100 percent, and the first picture has its limit at 150\n"
+        )
+        with mock.patch.object(Use, "use", return_value=(2, ok)):
+            Use("test_start").test_start()
+
+    def test_measured_does_not_retry_a_failure(self):
+        with mock.patch.object(Use, "use", return_value=(1, "FAIL: flag: 10 handles more\nNOT MEASURED: disk full\n")) as run:
+            code, said = Use("test_acts").measured("flag")
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(code, 1)
+        self.assertIn("FAIL: flag", said)
+        with mock.patch.object(Use, "use", side_effect=[(2, "NOT MEASURED: disk full\n"), (0, "ok\n")]) as run, \
+                mock.patch("sys.stderr"):
+            code, said = Use("test_acts").measured("flag")
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual((code, said), (0, "ok\n"))
+
 
 @unittest.skipUnless(WINDOWS, "needs Windows, directly or through WSL")
 class Use(unittest.TestCase):
@@ -105,7 +210,7 @@ class Use(unittest.TestCase):
         measured again, up to three times and never in silence: a program that hangs does so again."""
         for _ in range(3):
             code, said = self.use(*given, **named)
-            if "NOT MEASURED: " not in said:
+            if code != 2 or "FAIL:" in said or "NOT MEASURED: " not in said:
                 break
             print(said[said.index("NOT MEASURED: "):].splitlines()[0], file=sys.stderr)
         return code, said
@@ -123,8 +228,17 @@ class Use(unittest.TestCase):
         """The time is for a display at 150 percent and a computer with a processor to spare; without them it is not measured."""
         code, said = self.use("start")
         self.assertIn(code, (0, 2), said[-3000:])
-        self.assertIn("start with a kept Hard game: " if code == 0 else "NOT MEASURED: ", said)
+        self.assertIn("start with a kept Hard game: ", said)
         self.assertNotIn("FAIL", said)
+        if code == 2:
+            reasons = [line for line in said.splitlines() if line.startswith("NOT MEASURED: ")]
+            self.assertTrue(reasons, said[-3000:])
+            for reason in reasons:
+                self.assertRegex(
+                    reason,
+                    r"^NOT MEASURED: (this display is at \d+ percent, and the first picture has its limit at \d+|"
+                    r"first picture \d+ ms, the limit is \d+, and a thread that is ready waits \d+ ms for a processor, more than \d+)$",
+                )
 
     def test_acts(self):
         """200 times each. A run by hand takes 1,000."""
@@ -141,7 +255,7 @@ class Use(unittest.TestCase):
         code, said = self.measured(",".join(acts))
         self.assertEqual(code, 0, said[-3000:])
         for act in acts:
-            self.assertIn(f"{act}, 200 times: ", said)
+            self.assertRegex(said, rf"{act}, \d+ times: .* more with 100 times after 100; ")
 
     def test_rest(self):
         code, said = self.use("rest")
@@ -158,9 +272,22 @@ class Use(unittest.TestCase):
         code, said = self.few("flag", "handle")
         self.assertEqual(code, 1, said[-3000:])
         self.assertRegex(said, r"FAIL: flag: \d+ handles more")
+        code, said = self.few("flag", "user")
+        self.assertEqual(code, 1, said[-3000:])
+        self.assertRegex(said, r"FAIL: flag: \d+ window objects more")
         code, said = self.few("flag", "filling")
         self.assertEqual(code, 0, said[-3000:])
         self.assertRegex(said, r"[23] series")
+
+    def test_heavy_memory_and_clock_work_are_named(self):
+        """Private memory above 16600 KB on a kept start, and clock processor time above 50 ms without extra pictures."""
+        code, said = self.use("start", "bloated")
+        self.assertEqual(code, 1, said[-3000:])
+        self.assertRegex(said, r"FAIL: private memory \d+ KB, the limit is 16600")
+        code, said = self.use("rest", "spin")
+        self.assertEqual(code, 1, said[-3000:])
+        self.assertRegex(said, rf"FAIL: {CLOCK}: [\d.]+ ms of processor time in 10 s, the limit is 50")
+        self.assertNotIn("pictures in 10 s", said)
 
     def test_a_slow_leak_is_named(self):
         """A file in every 50 flags: two in a series of 100, and more than four in one of 900."""
