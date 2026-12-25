@@ -1,7 +1,6 @@
 cmake_minimum_required(VERSION 4.0)
 project(Minesweeper LANGUAGES C)
 include("${IMPOSSIBLE_SDK_DIR}/cmake/ImpossibleSDK.cmake")
-include_directories(engine src)
 set(APPEARANCE src/faces.c src/colours.c src/surface.c)
 set(ENGINE engine/engine.c engine/board.c engine/hex.c engine/make.c engine/practice.c engine/reason.c engine/store.c)
 
@@ -35,9 +34,18 @@ impossible_add_program(file-tests CONSOLE TIER 0 SOURCES tests/file_tests.c src/
 impossible_add_program(file-faults CONSOLE TIER 0 SOURCES tests/file_faults.c src/store_file.c engine/board.c engine/store.c)
 target_compile_definitions(file-faults PRIVATE im_file_lock_write=fault_write)
 
+foreach(_target IN ITEMS
+    Minesweeper Minesweeper-capture capture-fault session-tests window-tests
+    board-view-tests hex-view-tests reading-tests settings-tests motion-tests
+    damage-tests sounds-tests play-tests menu-tests hint-tests engine-tests
+    appearance-tests file-tests file-faults)
+    target_include_directories(${_target} PRIVATE engine src)
+endforeach()
+
 # Configure in a separate temporary tree. SDK test binaries cannot ship.
 if(MINESWEEPER_FILE_TESTS)
     add_executable(storage-faults tests/storage_faults.c src/store_file.c engine/board.c engine/store.c)
+    target_include_directories(storage-faults PRIVATE engine src)
     target_compile_features(storage-faults PRIVATE c_std_23)
     target_compile_options(storage-faults PRIVATE -ffunction-sections -fdata-sections -nostdlib -fno-builtin -Wall -Wextra -Werror)
     target_link_options(storage-faults PRIVATE -nostdlib -Wl,--gc-sections -Wl,-u,impossible_start -Wl,-e,impossible_start -Wl,--subsystem,console)

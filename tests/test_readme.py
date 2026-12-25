@@ -214,7 +214,7 @@ class Readme(unittest.TestCase):
 
     def test_pictures_that_are_made_again(self):
         """With a drawing that never changes: what a stop, a full disk or a held file leaves is told, and making them again repairs it."""
-        def take(_capture, name, theme, scale=program_pages.SCALE):
+        def take(_capture, name, theme, scale=program_pages.SCALE, **_):
             return (ROOT / program_pages.SHOTS / f"{name}-{theme}.png").read_bytes()
 
         with tempfile.TemporaryDirectory() as folder:
@@ -262,7 +262,7 @@ class Readme(unittest.TestCase):
                 self.assertEqual((made(), record.read_bytes()), ([], before))
                 self.assertEqual({path.name: path.read_bytes() for path in record.parent.glob("*.png")}, right)
                 # The look changed and the disk is full after five of the twelve pictures: the four scenes that are still old are told.
-                redrawn = lambda *of: take(*of) + b"another look"
+                redrawn = lambda *of, **kw: take(*of, **kw) + b"another look"
                 left = 5
 
                 def full(old, new):

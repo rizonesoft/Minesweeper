@@ -8,12 +8,15 @@
   <img alt="Minesweeper: A mine-finding puzzle whose boards never need a guess, on squares or hexagons." src="identity/banner-light.png" width="100%">
 </picture>
 
+<br>
+<br>
+
 [![Build](https://github.com/rizonesoft/Minesweeper/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/rizonesoft/Minesweeper/actions/workflows/build.yml)
 [![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE)
 [![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/rizonesoft/ImpossibleSDK/blob/main/abi/tiers.json)
 [![For Impossible OS](https://img.shields.io/badge/for-Impossible%20OS-1B6FE0)](https://impossibleos.co/)
 
-[Impossible OS](https://impossibleos.co/) · [Impossible SDK](https://sdk.impossibleos.co/) · [Impossible Brand](https://brand.impossibleos.co/) · [Impossible Fonts](https://fonts.impossibleos.co/) · [Impossible Iodine](https://iodine.impossibleos.co/)
+[Impossible OS](https://impossibleos.co/) · [Impossible SDK](https://sdk.impossibleos.co/) · [Impossible Brand](https://brand.impossibleos.co/) · [Impossible Icons](https://icons.impossibleos.co/) · [Impossible Cursors](https://cursors.impossibleos.co/) · [Impossible Wallpapers](https://wallpapers.impossibleos.co/) · [Impossible Sounds](https://sounds.impossibleos.co/) · [Impossible Fonts](https://fonts.impossibleos.co/) · [Impossible Iodine](https://iodine.impossibleos.co/)
 
 </div>
 
@@ -43,41 +46,45 @@ A mine-finding puzzle whose boards never need a guess, on squares or hexagons.
 
 <!-- page:screenshots -->
 
+<div align="center">
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/medium-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/medium-light.png">
-  <img alt="A Medium game in play: 15 by 13 squares with the middle opened, coloured numbers from 1 to 4, 34 mines to find and 64 seconds on the clock." src="docs/screenshots/medium-light.png" width="100%">
+  <img alt="A Medium game in play: 15 by 13 squares with the middle opened, coloured numbers from 1 to 4, 34 mines to find and 64 seconds on the clock." src="docs/screenshots/medium-light.png" width="622">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hexagon-tiles-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/hexagon-tiles-light.png">
-  <img alt="An Easy game on hexagon tiles: the upper left is open, and each number counts the mines among its six neighbours." src="docs/screenshots/hexagon-tiles-light.png" width="100%">
+  <img alt="An Easy game on hexagon tiles: the upper left is open, and each number counts the mines among its six neighbours." src="docs/screenshots/hexagon-tiles-light.png" width="443">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/practice-hint-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/practice-hint-light.png">
-  <img alt="Practice mode on an Easy board: a hint rings three squares and says that the 2 beside them already has all its mines, so they are safe. A button opens them." src="docs/screenshots/practice-hint-light.png" width="100%">
+  <img alt="Practice mode on an Easy board: a hint rings three squares and says that the 2 beside them already has all its mines, so they are safe. A button opens them." src="docs/screenshots/practice-hint-light.png" width="427">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/cleared-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/cleared-light.png">
-  <img alt="A finished Easy game: every safe square is open, all 14 mines are flagged, and a card gives the time and the best Easy time, with a New game button." src="docs/screenshots/cleared-light.png" width="100%">
+  <img alt="A finished Easy game: every safe square is open, all 14 mines are flagged, and a card gives the time and the best Easy time, with a New game button." src="docs/screenshots/cleared-light.png" width="427">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/statistics-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/statistics-light.png">
-  <img alt="The statistics: best time for each level, games played, games cleared, current and longest streak, and the average Easy time." src="docs/screenshots/statistics-light.png" width="100%">
+  <img alt="The statistics: best time for each level, games played, games cleared, current and longest streak, and the average Easy time." src="docs/screenshots/statistics-light.png" width="427">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/settings-light.png">
-  <img alt="The settings: the theme, question marks, the timer, sounds and animations, each with its switch or list." src="docs/screenshots/settings-light.png" width="100%">
+  <img alt="The settings: the theme, question marks, the timer, sounds and animations, each with its switch or list." src="docs/screenshots/settings-light.png" width="427">
 </picture>
+
+</div>
 
 <!-- /page:screenshots -->
 
