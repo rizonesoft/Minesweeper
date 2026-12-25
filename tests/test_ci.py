@@ -397,7 +397,7 @@ class Reports(unittest.TestCase):
         self.folder = Path(scratch.name)
         self.tests = [f"{name}.Class.test_one" for name in sorted(BOTH)] + [
             "test_new.Class.test_two", *ci_tests.LINUX_ONLY, *ci_tests.NOT_THERE, *sum(
-                (ci_tests.PARTS[part] for part in ("boards", "motion", "damage", "chances", "design")), [])]
+                (ci_tests.PARTS[part] for part in ("boards", "motion", "damage", "chances", "design", "acts", "use")), [])]
         self.needs = {name: {"result": "success"} for name in ci_tests.JOBS}
         self.reports = {}
         for system, part in [*(("windows", part) for part in ci_tests.PARTS), ("linux", "linux")]:

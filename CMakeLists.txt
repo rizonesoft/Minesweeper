@@ -6,6 +6,9 @@ set(ENGINE engine/engine.c engine/board.c engine/hex.c engine/make.c engine/prac
 
 set(WINDOW_SOURCES src/window.c src/damage.c src/caption.c src/play.c src/motion.c src/menus.c src/dialog.c src/reading.c src/settings.c src/pause.c src/practice_view.c src/result.c src/counters.c src/board_view.c ${APPEARANCE} ${ENGINE})
 impossible_add_program(Minesweeper WINDOW TIER 3 SOURCES src/main.c src/sounds.c src/sound_data.c src/session.c src/store_file.c ${WINDOW_SOURCES})
+impossible_add_program(limits-fault WINDOW NOT_SHIPPED TIER 3 SOURCES tests/limits_fault.c src/main.c src/sounds.c src/sound_data.c src/session.c src/store_file.c ${WINDOW_SOURCES})
+set_property(SOURCE src/main.c TARGET_DIRECTORY limits-fault PROPERTY COMPILE_DEFINITIONS "$<$<STREQUAL:$<TARGET_PROPERTY:NAME>,limits-fault>:im_window_run=fault_run;im_args=fault_args>")
+set_property(SOURCE src/store_file.c TARGET_DIRECTORY limits-fault PROPERTY COMPILE_DEFINITIONS "$<$<STREQUAL:$<TARGET_PROPERTY:NAME>,limits-fault>:im_file_lock_write=fault_write;im_file_lock_acquire=fault_acquire>")
 impossible_add_program(Minesweeper-capture CONSOLE TIER 1 SOURCES src/capture.c ${WINDOW_SOURCES})
 impossible_add_program(capture-fault CONSOLE TIER 1 SOURCES tests/capture_fault.c src/capture.c ${WINDOW_SOURCES})
 target_compile_definitions(capture-fault PRIVATE im_write=capture_write_failed)
@@ -35,7 +38,7 @@ impossible_add_program(file-faults CONSOLE TIER 0 SOURCES tests/file_faults.c sr
 target_compile_definitions(file-faults PRIVATE im_file_lock_write=fault_write)
 
 foreach(_target IN ITEMS
-    Minesweeper Minesweeper-capture capture-fault session-tests window-tests
+    Minesweeper limits-fault Minesweeper-capture capture-fault session-tests window-tests
     board-view-tests hex-view-tests reading-tests settings-tests motion-tests
     damage-tests sounds-tests play-tests menu-tests hint-tests engine-tests
     appearance-tests file-tests file-faults)

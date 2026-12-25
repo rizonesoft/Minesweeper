@@ -569,28 +569,33 @@ class Guide:
             if found != lines and set(found) <= set(lines):
                 self.fault(f"docs/building.md has not each command of {shell} once and in its order")
         commands = [line for _, body in blocks for line in body.splitlines() if line.strip()]
+        perf_blocks = re.findall(r"^```(?:sh|powershell)\n(.*?)^```", self.read("docs/performance.md"), re.S | re.M)
+        perf_commands = [line for body in perf_blocks for line in body.splitlines() if line.strip()]
         capture = self.read("src/capture.c")
         scenes = re.findall(r'\{"([^"]+)",', capture)
         known = {"app_build.py": {"--no-test": ()}, "Minesweeper-capture.exe": {"--design-state": scenes, "--theme": ("dark", "light"), "--out": ("build/frames",)}, "requirements": {"-r": ("tools/ci-requirements.txt",)}, "mkdir": {"-p": ()}, "python3 -m": {"-m": ()}, "python -m": {"-m": ()}}
+        for tool in ("measure_input.py", "measure_use.py"):
+            known[tool] = {option: () for option in re.findall(r'add_argument\("(--[\w-]+)"', self.read(f"tools/{tool}"))}
         for option in known["Minesweeper-capture.exe"]:
             if f'"{option}"' not in capture:
                 self.fault(f"src/capture.c no longer takes {option}")
-        if len(commands) < 6:
-            self.fault("docs/building.md has no commands")
+        for name, found, least in (("docs/building.md", commands, 6), ("docs/performance.md", perf_commands, 2)):
+            if len(found) < least:
+                self.fault(f"{name} has no commands")
         if "playwright" not in self.read("tools/ci-requirements.txt"):
             self.fault("docs/building.md installs a browser for playwright, which tools/ci-requirements.txt no longer has")
-        for command in commands:
+        for name, command in (*(("docs/building.md", c) for c in commands), *(("docs/performance.md", c) for c in perf_commands)):
             for path in re.findall(r"(?<![\w./])((?:tools|tests|scripts|src)/[\w./-]+)", command):
                 if not (self.root / path).is_file():
-                    self.fault(f"docs/building.md: {path} is not there")
+                    self.fault(f"{name}: {path} is not there")
             for module in re.findall(r"\btests\.(\w+)", command):
                 if not (self.root / "tests" / f"{module}.py").is_file():
-                    self.fault(f"docs/building.md: tests.{module} is not there")
+                    self.fault(f"{name}: tests.{module} is not there")
             words = command.split()
             takes = {option: values for program, options in known.items() if program in command for option, values in options.items()}
             for word, value in zip(words, words[1:] + [""]):
                 if word.startswith("-") and (word not in takes or takes[word] and value not in takes[word]):
-                    self.fault(f"docs/building.md: nothing takes {word} {value}".rstrip())
+                    self.fault(f"{name}: nothing takes {word} {value}".rstrip())
         spans = [span for part in re.split(r"^```.*?^```", page, flags=re.S | re.M) for span in re.findall(r"`([^`\n]+)`", part)]
         if [span for span in spans if " " in span] != SPOKEN:
             self.fault("docs/building.md: the commands within its sentences are not the ones that were run")
@@ -720,6 +725,10 @@ class GuideTest(unittest.TestCase):
             ("docs/guide/keys.md", "| `H` | in practice | Shows a hint. |\n", "| `H` | in practice | Shows a hint. |\n" * 2, "stand there twice"),
             ("docs/guide/playing.md", "(keys.md)", "(files.md)", "files.md is called Keys and pointer"),
             ("docs/building.md", "--no-test", "--bogus", "nothing takes --bogus"),
+            ("docs/performance.md", "--busy 4", "--bogus 4", "docs/performance.md: nothing takes --bogus 4"),
+            ("docs/performance.md", "tools/measure_use.py\n", "tools/measure_use.py --bogus\n", "docs/performance.md: nothing takes --bogus"),
+            ("docs/performance.md", "tools/measure_use.py\n", "tools/measure_using.py\n", "docs/performance.md: tools/measure_using.py is not there"),
+            ("tools/measure_input.py", 'add_argument("--busy"', 'add_argument("--loaded"', "docs/performance.md: nothing takes --busy"),
             ("docs/building.md", "--theme dark", "--bogus dark", "nothing takes --bogus dark"),
             ("docs/building.md", "python3 ../SDK/tools/app_build.py", "python3 ../SDK/tool/app_build.py", "nobody has run in sh: python3 ../SDK/tool/app_build.py"),
             ("docs/building.md", "python ../SDK/tools/app_build.py", "python3 ../SDK/tools/app_build.py", "nobody has run in powershell: python3 ../SDK"),

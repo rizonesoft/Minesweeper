@@ -60,7 +60,7 @@ Every push to `main` and every pull request is built and tested by `.github/work
 
 | Job | System | What it does |
 | --- | --- | --- |
-| Build on Windows | Windows | Builds the program and all tests, once |
+| Build on Windows | Windows | Builds the program and all tests, once, and holds the limits of `app.json` |
 | Build on Linux | Linux | Builds the program |
 | Test on Windows | Windows | Runs every test in parts, on several machines at once, from the one build |
 | Test on Linux | Linux | Runs the tests that need no Windows program |
