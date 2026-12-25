@@ -60,7 +60,7 @@ title: "TODO-01 -- Minesweeper"
 | 26 | §26 | Every scale, contrast and size | §23, §24, §18, §20, §19, §16, §10 | [ ] |
 | 27 | §27 | Endurance, notices and the archive | §25, §26, §22, §30, §31 | [ ] |
 | 28 | §28 | The operator's look | §27 | [ ] |
-| 29 | §29 | Redraw only what changed | §23 | [ ] |
+| 29 | §29 | Redraw only what changed | §23 | [x] |
 | 30 | §30 | Speed and resource limits | §29, §33 | [ ] |
 | 31 | §31 | README, banner and pictures | §32, §33 | [x] |
 | 32 | §32 | User guide | §19, §20, §21 | [x] |
@@ -1307,9 +1307,12 @@ The window is invalidated whole, as now, so nothing depends on guessing in an ev
 - [x] Show a save that fails. Done when: through the callbacks of `src/session.c`, with a locked file, a full disk, a replacement that Windows refuses and one that cannot be read back, after a flag and after a tick, the shown picture is the twin's, its notice and buttons are the ones written in the test for that failure, those after Retry, Play on, Escape and a refused close are right too, and after Retry a new session loads the last move. Cheaper substitute: the picture of the square alone.
 - [x] Keep the limit in `tests/test_window.py`. Done when: the 95th percentile of hover, press, flag, opening and key is under 50 ms at 150 percent on every board and shape of the first item with sounds on and four busy cores beside it, and the build of `3eefee9` fails. Cheaper substitute: an idle computer.
 - [x] Repair in the SDK what of the time is its own, if the limit needs it: `python3 ../SDK/tools/contribute.py start`, the repair with its test there, `finish <folder>`, then the new pin here (**corrected 2026-12-22:** the limit holds on the pinned commit without one, so none is owed). Done when: the parts of a paint are measured in `docs/performance.md`, and the limit of the item before holds on the pinned commit; an owner in the SDK's plan does not count for it. Cheaper substitute: a cache here that hides it.
-- [ ] Commit: `window: redraw only what changed`
+- [x] Commit: `window: redraw only what changed`
 
 **Test checkpoint:** `python3 tools/ci_tests.py of <commit>` finds the build of the commit green, whose Windows jobs run `damage-tests`, `session-tests` and `motion-tests`; `python3 tools/measure_input.py --commit <commit> --busy 4 --sounds` exits 0 on each board at 150 percent with four busy cores in every second, on the program of that very build, which no machine of GitHub can tell; and the new tests fail when their production change is reverted. **Corrected 2026-12-23:** it named `python3 ../SDK/tools/prove.py .`, which the SDK keeps for when GitHub cannot answer. Since §33 GitHub runs the same tests on Windows with each push, so that tool was not run for this section.
+
+> **Verified:** 2026-12-25 | §29 | 9cd790c828d80f5c371751f90bc14075986707ed
+> **Review:** `docs/reviews/d01-t01-s29.json`
 
 ## 30. Speed and resource limits
 

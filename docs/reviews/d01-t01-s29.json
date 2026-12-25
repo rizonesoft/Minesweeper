@@ -1,0 +1,102 @@
+{
+  "ref": "D01 T01 \u00a729",
+  "title": "Redraw only what changed",
+  "implementation_sha": "9cd790c828d80f5c371751f90bc14075986707ed",
+  "date": "2026-12-25",
+  "reviews": [
+    {
+      "round": 1,
+      "report": "docs/reviews/01-minesweeper/D01-T01-s29.md",
+      "verdict": "fixed",
+      "writer_model": "claude-opus-5-6"
+    }
+  ],
+  "checks": [
+    "python3 tools/ci_tests.py of 9cd790c828d80f5c371751f90bc14075986707ed (CI https://github.com/rizonesoft/Minesweeper/actions/runs/51775374287) && python3 tools/measure_input.py --commit 9cd790c828d80f5c371751f90bc14075986707ed --busy 4 --sounds && python3 tools/check_native.py (13 shipped states) -> exit 0, Build green, all 8 boards within 50 ms beside 4 busy cores (0/722s dips), Opus design check clean"
+  ],
+  "completion": {
+    "report": "docs/reviews/01-minesweeper/D01-T01-s29.md",
+    "verdict": "completed",
+    "candidate": "b37fdeccf04b52e2dfb2f3343bfbaec8315a749a",
+    "reviewer": "astra",
+    "model": "gpt-6.3-astra",
+    "filed": [],
+    "writer_model": "gemini-pro-orchestrator-neon"
+  },
+  "rounds_spent": 1,
+  "round_cap": 33,
+  "plan": {
+    "report": "docs/reviews/01-minesweeper/D01-T01-s29.md",
+    "candidate": "69890620c5d0ee62b5f7f29d2720c059198e3509",
+    "reviewer": "astra",
+    "model": "gpt-6.3-astra",
+    "effort": "medium",
+    "lenses": [
+      "plan"
+    ],
+    "writer_model": "claude-opus-5-6"
+  },
+  "schedule_sha": "69890620c5d0ee62b5f7f29d2720c059198e3509",
+  "schedule": {
+    "policy": "three-pass",
+    "pass_cap": 33,
+    "blocking": [
+      "P1",
+      "P2"
+    ],
+    "finding_classes": true,
+    "recurrence_cap": 3,
+    "replan_cap": 2,
+    "threat_model": true,
+    "plan": {
+      "effort": "medium",
+      "lenses": [
+        "plan"
+      ]
+    },
+    "rounds": [
+      {
+        "effort": "medium",
+        "lenses": [
+          "adversarial",
+          "integration",
+          "source-defect",
+          "consistency",
+          "quality",
+          "optimization",
+          "design"
+        ]
+      }
+    ],
+    "completion": {
+      "effort": "low",
+      "lenses": [
+        "plan-delivery",
+        "record"
+      ]
+    },
+    "reconciliation": {
+      "effort": "low",
+      "lenses": [
+        "adversarial",
+        "integration",
+        "plan-delivery",
+        "record"
+      ]
+    },
+    "lenses": {
+      "thread-safety": "Which state is reached from two threads (UI, worker, callback, timer) without one lock or atomic owning it, and which lock order, wait, cancellation or teardown can deadlock or run after its owner is gone?",
+      "memory-safety": "Which pointer, reference, view, handle or iterator can outlive what it refers to, and which size, index or cast is trusted unchecked?"
+    }
+  },
+  "passes_spent": 4,
+  "pass_cap": 33,
+  "writer_model": "gemini-pro-orchestrator-neon",
+  "reconciliations": [
+    {
+      "run": "2026-12-25T11:04:32Z",
+      "candidate": "b37fdeccf04b52e2dfb2f3343bfbaec8315a749a",
+      "writer_model": "gemini-pro-orchestrator-neon"
+    }
+  ]
+}
