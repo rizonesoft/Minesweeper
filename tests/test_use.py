@@ -74,21 +74,6 @@ class Verdict(unittest.TestCase):
         self.assertFalse(seen.get("capture_output"))
         self.assertEqual(seen.get("timeout"), budget(["flag"], 200))
 
-    def test_answers_retries_not_measured(self):
-        replies = [
-            types.SimpleNamespace(returncode=2, stdout="", stderr="NOT MEASURED: busy\n"),
-            types.SimpleNamespace(returncode=1, stdout='{"hover_ms": 65.0}\n', stderr=""),
-        ]
-        with mock.patch.dict(os.environ, IMPOSSIBLE_BUILD=str(ROOT / "build")), \
-                mock.patch.dict(globals(), sdk_tools=lambda _p: Path("/fake/sdk/tools")), \
-                mock.patch.object(subprocess, "run", side_effect=replies) as run, \
-                mock.patch("sys.stderr"):
-            code, numbers, said = Use("test_the_window_answers").answers("slow")
-        self.assertEqual(run.call_count, 2)
-        self.assertEqual(code, 1)
-        self.assertEqual(numbers["hover_ms"], 65.0)
-        self.assertIn("hover_ms", said)
-
     def test_answers_names_missing_json(self):
         reply = types.SimpleNamespace(returncode=2, stdout="", stderr="NOT MEASURED: no desktop\n")
         with mock.patch.dict(os.environ, IMPOSSIBLE_BUILD=str(ROOT / "build")), \
@@ -97,7 +82,7 @@ class Verdict(unittest.TestCase):
                 mock.patch("sys.stderr"):
             with self.assertRaisesRegex(AssertionError, r"(?s)exited 2 without JSON.*NOT MEASURED: no desktop"):
                 Use("test_the_window_answers").answers("slow")
-        self.assertEqual(run.call_count, 3)
+        self.assertEqual(run.call_count, 1)
 
 
 @unittest.skipUnless(WINDOWS, "needs Windows, directly or through WSL")
@@ -127,16 +112,9 @@ class Use(unittest.TestCase):
 
     def answers(self, fault=None):
         """The SDK's check, which every build runs, on hover, press and key."""
-        for _ in range(3):
-            done = subprocess.run([sys.executable, sdk_tools(self.program(fault)) / "program_limits.py", self.program(fault), "--only", "time", "--json",
-                                   "--", *([fault] if fault else [])], capture_output=True, text=True, timeout=900)
-            said = done.stdout + done.stderr
-            if done.returncode != 2 and "NOT MEASURED: " not in done.stderr:
-                break
-            if "NOT MEASURED: " in done.stderr:
-                print(done.stderr[done.stderr.index("NOT MEASURED: "):].splitlines()[0], file=sys.stderr)
-            else:
-                print(f"NOT MEASURED: program_limits.py exited {done.returncode}", file=sys.stderr)
+        done = subprocess.run([sys.executable, sdk_tools(self.program(fault)) / "program_limits.py", self.program(fault), "--only", "time", "--json",
+                               "--", *([fault] if fault else [])], capture_output=True, text=True, timeout=900)
+        said = done.stdout + done.stderr
         if "{" not in done.stdout or "}" not in done.stdout:
             self.fail(f"program_limits.py exited {done.returncode} without JSON:\n{said[-3000:]}")
         return done.returncode, json.loads(done.stdout[done.stdout.index("{"):done.stdout.rindex("}") + 1]), said
@@ -213,7 +191,7 @@ class Use(unittest.TestCase):
         """A full disk, a file that Windows does not replace and one that another program holds, each in the middle of an act."""
         for fault in ("full", "refused", "held"):
             for act in ("flag", "deal", "theme"):
-                code, said = self.few(act, fault)
+                code, said = self.use(act, fault, "--warm", "10", "--spans", "3", times="30")
                 self.assertEqual(code, 2, f"{fault}, {act}: {said[-3000:]}")
                 self.assertIn("NOT MEASURED: ", said)
                 self.assertNotIn("series", said)

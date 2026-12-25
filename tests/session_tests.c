@@ -242,6 +242,17 @@ static int running(Shape shape) {
     CHECK(invalidated);
     window.paint(&window,&canvas);
     CHECK(delay == 1000 && im_equal(v->seconds,"003"));
+    ms += 995;
+    invalidated = false;
+    delay = 0;
+    window.tick(&window);
+    CHECK(!invalidated && delay == 5);
+    ms += 5;
+    invalidated = false;
+    window.tick(&window);
+    CHECK(invalidated);
+    window.paint(&window,&canvas);
+    CHECK(delay == 1000 && im_equal(v->seconds,"004"));
     press('F');
     CHECK(!start() && g->cells[0].mark == QUESTION);
     return 0;

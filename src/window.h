@@ -139,6 +139,7 @@ typedef struct {
     int64_t (*clock_ns)(void);
     void (*sound)(Sound); /* NULL where nobody listens */
     uint64_t now;
+    int clock_shown;
     char flags[8], seconds[8];
     char headline[32], detail[96], lines[3][sizeof ((Hint *)0)->text];
     const char *body; /* the message that lines holds */

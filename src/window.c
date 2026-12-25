@@ -702,6 +702,7 @@ static bool respond(im_window *window, const im_event *event) {
 bool view_event(im_window *window, const im_event *event) {
     View *v = window->user;
     bool handled = respond(window,event);
+    if (handled) v->clock_shown = -1;
     /* The SDK asks for the whole window then. */
     if (handled && event->kind != IM_THEME_CHANGED) v->whole = true;
     return handled;
@@ -710,6 +711,7 @@ bool view_event(im_window *window, const im_event *event) {
 void view_tick(im_window *window) {
     View *v = window->user;
     v->now = (uint64_t)v->clock_ns()/1000000;
+    bool other = v->hold_due || v->resize_due || v->taller || v->menu.open || v->fit == FIT_NOW || v->motion.length != 0;
     int message = v->message;
     play_hold(v);
     resize(window,v,v->message-message);
@@ -719,6 +721,15 @@ void view_tick(im_window *window) {
     }
     if (v->menu.open) im_menu_tick(&v->menu,v->menu.generation,(uint32_t)v->now);
     if (v->fit == FIT_NOW) fit(window,v);
+    const Board *b = &v->game.board;
+    bool timing = v->game.settings.timer && b->state == PLAYING && !b->paused && board_seconds(b,v->now) < 999;
+    if (!other && v->message == message && timing && v->clock_shown == (int)board_seconds(b,v->now)) {
+        uint32_t left = 1000-(uint32_t)(board_elapsed(b,v->now)%1000);
+        if (left <= 25) {
+            if (!im_window_request_frame(window,left)) v->failed = window->failed = true;
+            return;
+        }
+    }
     if (!ask_whole(window)) v->failed = window->failed = true;
 }
 
@@ -786,6 +797,7 @@ void view_paint(im_window *window, im_canvas *canvas) {
     /* Windows shows only what it asked for, which can have holes that the canvas
        does not tell. What a change drew elsewhere needs one paint of the whole. */
     if (drawn && !whole && (!v->partial || v->part_count) && !ask_whole(window)) drawn = false;
+    v->clock_shown = drawn && timing && !v->nested ? (int)board_seconds(b,v->now) : -1;
     /* Without room for its pictures the motion has ended in this frame. */
     if (v->motion.length && (!delay || motion < delay)) delay = motion;
     if (!drawn ||
@@ -804,6 +816,7 @@ bool view_init(View *v, im_window *window, int level, Shape shape, bool practice
     v->hint_budget = 2000000;
     v->game.settings = (Settings){.questions=1,.timer=1,.animations=1};
     v->tile_hover = v->tile_held = -1;
+    v->clock_shown = -1;
     v->retain = true;
     view_measure(v);
     *window = (im_window){.title=L"Minesweeper",.width=v->width,.height=v->height-32,.user=v,
