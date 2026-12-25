@@ -12,29 +12,29 @@ With `--commit <commit>` it times the program that the green build of that commi
 
 ## Measured
 
-On 2026-12-25, on `a9ee788` (`Minesweeper.exe` SHA-256 `82a4f2858c8fe837007a64b1f7e2a5fa5dff081fd686ec47611da44436f7b212`, Build `51765604042`), at 150 percent and with sounds on, on a computer with 6 cores and 12 threads that built other programs as well. The tool looks at the processor for as long as the times are taken and starts a load of its own whenever fewer than four cores are busy: 9.6 cores were busy beside the game in the median, 6.9 at least, and fewer than 4 in 0 of 688 seconds. Each number is the median and then the 95th percentile in milliseconds, of 100 inputs for the first table and 20 fresh-board openings for the second, with zero retries.
+On 2026-12-25, on `a71f51b` (`Minesweeper.exe` SHA-256 `82a4f2858c8fe837007a64b1f7e2a5fa5dff081fd686ec47611da44436f7b212`, Build `51770936402`; identical binary to `b37fdec` Build `51773789369`), at 150 percent and with sounds on, on a computer with 6 cores and 12 threads that built other programs as well. The tool looks at the processor for as long as the times are taken and starts a load of its own whenever fewer than four cores are busy: 9.7 cores were busy beside the game in the median, 6.8 at least, and fewer than 4 in 0 of 687 seconds. Each number is the median and then the 95th percentile in milliseconds, of 100 inputs for the first table and 20 fresh-board openings for the second, with zero retries.
 
 | Board | Hover | Press | Flag | Opening | Key |
 | --- | --- | --- | --- | --- | --- |
-| Easy, squares | 3.1, 5.3 | 2.4, 4.1 | 7.4, 10.5 | 6.6, 9.8 | 3.1, 4.2 |
-| Easy, hexagons | 2.3, 3.8 | 2.8, 4.9 | 7.5, 12.8 | 6.0, 9.4 | 3.6, 5.0 |
-| Medium, squares | 2.2, 4.2 | 2.8, 4.3 | 7.5, 10.7 | 6.9, 9.6 | 3.7, 4.7 |
-| Medium, hexagons | 2.7, 5.0 | 2.8, 4.4 | 7.5, 11.4 | 7.1, 11.4 | 4.2, 6.4 |
-| Hard, squares | 3.2, 4.3 | 3.1, 4.5 | 7.6, 11.1 | 7.3, 10.3 | 4.2, 7.6 |
-| Hard, hexagons | 3.0, 4.5 | 3.4, 5.5 | 8.4, 11.5 | 7.7, 10.9 | 4.2, 5.2 |
-| Custom 40 by 24, squares | 4.4, 5.8 | 4.2, 8.3 | 8.4, 13.3 | 8.0, 12.4 | 4.3, 6.0 |
-| Custom 40 by 24, hexagons | 4.2, 6.4 | 4.1, 7.0 | 9.0, 14.3 | 8.2, 12.2 | 4.6, 5.8 |
+| Easy, squares | 3.3, 5.9 | 2.7, 5.1 | 7.4, 12.2 | 7.4, 11.5 | 3.2, 6.5 |
+| Easy, hexagons | 2.1, 4.0 | 2.8, 5.7 | 7.7, 12.2 | 7.8, 10.8 | 2.9, 4.4 |
+| Medium, squares | 2.0, 4.1 | 3.1, 4.5 | 7.9, 11.4 | 7.6, 11.3 | 3.6, 4.8 |
+| Medium, hexagons | 2.8, 4.4 | 2.9, 4.5 | 7.8, 10.9 | 7.7, 10.5 | 3.6, 5.1 |
+| Hard, squares | 3.9, 5.4 | 3.2, 4.9 | 8.0, 10.4 | 7.4, 10.3 | 4.2, 5.5 |
+| Hard, hexagons | 3.4, 4.6 | 3.3, 4.9 | 8.0, 11.4 | 7.6, 11.5 | 4.4, 6.1 |
+| Custom 40 by 24, squares | 3.7, 6.7 | 4.7, 7.5 | 9.9, 12.6 | 8.6, 11.3 | 5.0, 6.1 |
+| Custom 40 by 24, hexagons | 4.2, 5.6 | 4.2, 5.9 | 9.0, 11.3 | 8.4, 10.6 | 5.0, 6.6 |
 
 | Fresh board | First press | Deal | First opening after its deal |
 | --- | --- | --- | --- |
-| Easy, squares | 3.3, 11.4 | 4.0, 4.8 | 12.0, 19.8 |
-| Easy, hexagons | 2.7, 12.2 | 3.8, 5.0 | 14.3, 20.3 |
-| Medium, squares | 2.6, 3.3 | 4.0, 5.1 | 11.2, 14.1 |
-| Medium, hexagons | 3.3, 6.0 | 4.2, 5.1 | 15.3, 19.0 |
-| Hard, squares | 3.4, 4.8 | 4.7, 5.9 | 13.1, 18.1 |
-| Hard, hexagons | 3.2, 4.1 | 4.4, 5.1 | 14.3, 19.7 |
-| Custom 40 by 24, squares | 3.9, 7.0 | 4.8, 6.3 | 12.9, 15.3 |
-| Custom 40 by 24, hexagons | 4.0, 6.1 | 4.8, 6.6 | 16.2, 23.4 |
+| Easy, squares | 4.4, 15.4 | 4.3, 5.2 | 12.5, 18.6 |
+| Easy, hexagons | 3.9, 13.1 | 4.1, 6.2 | 14.3, 18.2 |
+| Medium, squares | 3.4, 6.7 | 4.1, 5.3 | 12.0, 14.7 |
+| Medium, hexagons | 3.3, 4.7 | 4.1, 5.0 | 14.0, 16.7 |
+| Hard, squares | 3.3, 5.1 | 4.3, 5.0 | 12.7, 18.7 |
+| Hard, hexagons | 3.1, 4.2 | 4.2, 4.8 | 15.1, 17.9 |
+| Custom 40 by 24, squares | 4.0, 5.4 | 5.1, 5.8 | 13.5, 16.8 |
+| Custom 40 by 24, hexagons | 3.8, 4.6 | 4.6, 6.5 | 16.5, 18.9 |
 
 What is left near the limit is the disk and not the drawing: a flag and an opening are saved before they show, and how long that takes changes with what else uses the disk. On one night with other programs building, 400 flags on Easy came to 50.7 ms at the 95th percentile: the paint took 10.1 ms at worst, the save before it 56.5, and a bare write of a file on that disk 54.1. D01 T01 §36 shows a move before it is saved, so that the disk no longer holds up the picture.
 
