@@ -62,7 +62,7 @@ title: "TODO-01 -- Minesweeper"
 | 28 | §28 | The operator's look | §27 | [ ] |
 | 29 | §29 | Redraw only what changed | §23 | [ ] |
 | 30 | §30 | Speed and resource limits | §29, §33 | [ ] |
-| 31 | §31 | README, banner and pictures | §32, §33 | [ ] |
+| 31 | §31 | README, banner and pictures | §32, §33 | [x] |
 | 32 | §32 | User guide | §19, §20, §21 | [x] |
 | 33 | §33 | Build and tests on GitHub | §9 | [x] |
 | 34 | §34 | Website | §31 | [ ] |
@@ -1404,9 +1404,12 @@ The README of today says that the board is still in development, which has not b
 - [x] Show badges for the build of §33, the licence, C23, Windows x64 and Impossible OS. Done when: each badge links to what it claims, and the build badge shows the state of `main`. **Corrected 2026-12-24 after the plan review:** the kit writes four of them; the one of C23 stands below "How is it built and tested?", outside of the kit's marks, links to `include/impossible/base.h` of the SDK, and a README without it or with another address fails. Cheaper substitute: a badge that is always green.
 - [x] Set the description and topics of the repository on GitHub from `app.json`. Done when: the kit's `check --live` reads the same words back; the address of the site is set by §34, once it answers. **Corrected 2026-12-24 after the plan review:** `repository` has to be `https://github.com/rizonesoft/Minesweeper`; null or another one fails in `tests/test_readme.py`, and so do words on GitHub that differ and a GitHub that does not answer, each by its own message. Cheaper substitute: typing them once.
 - [x] Check in `tests/test_readme.py` what the kit does not. Done when: with the kit's `check`, a file that is linked and missing, a heading that is linked and gone, a picture without a text, a version other than that of `app.json`, a program linked that is not public and a claim of a release each fail by name. **Corrected 2026-12-24 after the plan review:** a picture that is cut short, a replacement that Windows refuses and a stop between the pictures and their record are played as well (**corrected after the second plan review:** `check` takes a picture that is right although its record is old, so `screenshots --check` finds the record; making them again gives the record, the twelve pictures and the same words in the README). Cheaper substitute: a look.
-- [ ] Commit: `docs: README, banner and pictures`
+- [x] Commit: `docs: README, banner and pictures`
 
 **Test checkpoint:** `python3 tools/readme_kit.py check --live`, which runs the kit of the pinned SDK and reads the description and topics back from GitHub, and `python3 -m unittest tests.test_readme` exit 0, and the last plants each fault.
+
+> **Verified:** 2026-12-25 | §31 | e6c92eb5f7e4fe29b7cb1e109d26b6932e480193
+> **Review:** `docs/reviews/d01-t01-s31.json`
 
 ## 32. User guide
 
