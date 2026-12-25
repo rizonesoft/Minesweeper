@@ -353,9 +353,9 @@ esac
         self.assertNotIn("attach -t", self.calls())
 
     def test_writer_outside_tmux_is_named(self):
-        import shutil
         writer = self.dir / "bin/claude"
-        writer.symlink_to(shutil.which("sleep"))
+        writer.write_text('#!/bin/sh\nsleep "$1"\n', encoding="utf-8")
+        writer.chmod(0o755)
         process = subprocess.Popen([writer, "30"], cwd=self.repo / "docs", start_new_session=True)
         try:
             code, output = self.start()
