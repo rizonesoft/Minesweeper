@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from measure_input import NO_SCALE, Load, after_deal, again, arrives, colours, looks_of, percentile, picture_at, placements, sdk_tools, why_not
+from measure_input import NO_SCALE, Load, after_deal, again, arrives, colours, looks_of, percentile, picture_at, placements, run_series, sdk_tools, why_not
 
 
 def tile(ground, ink):
@@ -256,6 +256,55 @@ class Again(unittest.TestCase):
     def test_one_that_never_comes_ends_the_run(self):
         with self.assertRaisesRegex(SystemExit, "cannot be read"):
             again(lambda: None, lambda: None)
+
+
+class Series(unittest.TestCase):
+    def test_a_passing_first_series_stops_after_one(self):
+        calls, failures, notices = [], [], []
+        run_series(lambda: calls.append(1), failures, notice=notices.append)
+        self.assertEqual(calls, [1])
+        self.assertEqual(failures, [])
+        self.assertEqual(notices, [])
+
+    def test_a_limit_failure_runs_both_remaining_series(self):
+        for last in ([], ["hard, squares: 95th percentile 51 ms, the limit is 50"]):
+            outcomes = [["hard, squares: 95th percentile 55 ms, the limit is 50"], [], list(last)]
+            calls, failures, notices = [], [], []
+
+            def take():
+                calls.append(len(calls) + 1)
+                failures.extend(outcomes.pop(0))
+
+            run_series(take, failures, notice=notices.append)
+            self.assertEqual(calls, [1, 2, 3], last)
+            self.assertEqual(len(notices), 1, last)
+            self.assertEqual(failures, last)
+
+    def test_a_non_limit_failure_on_series_one_stops_immediately(self):
+        for added in (["input never showed"], ["slow: the limit is 50", "input never showed"]):
+            calls, failures, notices = [], [], []
+
+            def take():
+                calls.append(1)
+                failures.extend(added)
+
+            run_series(take, failures, notice=notices.append)
+            self.assertEqual(calls, [1])
+            self.assertEqual(failures, added)
+            self.assertEqual(notices, [])
+
+    def test_a_non_limit_failure_on_series_two_stops_after_two(self):
+        outcomes = [["slow: the limit is 50"], ["input never showed"], []]
+        calls, failures, notices = [], [], []
+
+        def take():
+            calls.append(len(calls) + 1)
+            failures.extend(outcomes.pop(0))
+
+        run_series(take, failures, notice=notices.append)
+        self.assertEqual(calls, [1, 2])
+        self.assertEqual(failures, ["input never showed"])
+        self.assertEqual(len(notices), 1)
 
 
 if __name__ == "__main__":

@@ -63,6 +63,26 @@ READY, PLAYING = 0, 1
 DEAL = {"custom": 2000}  # of a level it is 100 (D01 T01 §4)
 
 
+def run_series(take, failures, series=SERIES, notice=lambda msg: print(msg, flush=True)):
+    """Run one series; if only limit failures appear, take both remaining series and judge all times together."""
+    retrying = False
+    for index in range(series):
+        before = len(failures)
+        take()
+        added = failures[before:]
+        slow = [f for f in added if "the limit is" in f]
+        if len(slow) < len(added):
+            break
+        if index == 0 and not slow:
+            break
+        if index + 1 == series:
+            break
+        if not retrying:
+            retrying = True
+            notice("  over the limit, so more times are taken: " + "; ".join(slow))
+        del failures[before:]
+
+
 def neighbours(shape, width, count, i):
     """As engine/board.c has them."""
     found, odd = [], i//width % 2
@@ -711,14 +731,7 @@ def inside(program, boards, busy, limit, sounds):
         for board in boards:
             for shape in (0, 1):
                 every = {}
-                for series in range(SERIES):
-                    before = len(failures)
-                    one(board, shape, every)
-                    slow = [f for f in failures[before:] if "the limit is" in f]
-                    if not slow or len(slow) < len(failures) - before or series + 1 == SERIES:
-                        break
-                    print("  over the limit, so more times are taken:", "; ".join(slow), flush=True)
-                    del failures[before:]
+                run_series(lambda: one(board, shape, every), failures)
     finally:
         over.set()
         if keeper.ident:
