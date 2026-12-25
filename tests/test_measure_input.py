@@ -177,16 +177,18 @@ class Missing(unittest.TestCase):
             return 0
 
     def test_the_load_is_there_for_as_long_as_the_times_are_taken(self):
-        """Other programs take six cores, end their work and begin again. The number of loads follows them."""
+        """Baseline workers stay running below-normal so brief pauses in other work cannot drop below wanted."""
         ended = []
         load = Load(4, lambda: self.One(ended))
+        load.second(0, counted=False)
         running = []
         for others in (6, 6, 0, 0, 0, 0, 3, 3, 3, 3, 9, 9, 9, 9, 9, 9):
             load.second(others + len(load.running))
             running.append(len(load.running))
-        self.assertEqual(running, [0, 0, 5, 5, 5, 5, 4, 3, 3, 3, 2, 1, 0, 0, 0, 0])
-        self.assertEqual([n for n, busy in enumerate(load.seconds) if busy < 4], [2])  # the one second in which the work ended
-        self.assertEqual(len(ended), 5)
+        self.assertEqual(running, [4, 4, 5, 5, 5, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4])
+        self.assertEqual([n for n, busy in enumerate(load.seconds) if busy < 4], [])
+        self.assertIsNone(load.told()[1])
+        self.assertEqual(len(ended), 2)
 
     def test_a_load_that_goes_is_a_failure(self):
         for seconds, fine in (([4.0]*100, True), ([8]*199 + [3.9], False), ([0] + [8]*199, False), ([11]*40 + [3.9]*60, False), ([], False)):

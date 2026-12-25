@@ -204,9 +204,10 @@ class Load:
         """`busy` cores were in use in the last second, the loads of its own among them."""
         if counted:
             self.seconds.append(busy)
-        for _ in range(min(math.ceil(self.wanted + self.SPARE - busy), self.wanted + 1 - len(self.running))):
+        need = max(self.wanted - len(self.running), min(math.ceil(self.wanted + self.SPARE - busy), self.wanted + 1 - len(self.running)))
+        for _ in range(max(0, need)):
             self.running.append(self.start())
-        if self.running and busy - 1 > self.wanted + 2*self.SPARE:
+        if len(self.running) > self.wanted and busy - 1 > self.wanted + 2*self.SPARE:
             self.end(self.running.pop())
 
     @staticmethod
@@ -692,15 +693,17 @@ def inside(program, boards, busy, limit, sounds):
 
     spin = "import sys,threading,time\nthreading.Thread(target=lambda:(sys.stdin.read(),__import__('os')._exit(0)),daemon=True).start()\n" \
            "end=time.time()+3500\nwhile time.time()<end: pass"
-    load = Load(busy, lambda: subprocess.Popen([sys.executable, "-c", spin], stdin=subprocess.PIPE))
+    flags = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    load = Load(busy, lambda: subprocess.Popen([sys.executable, "-c", spin], stdin=subprocess.PIPE, creationflags=flags))
     over, keeper = threading.Event(), threading.Thread(target=keep_busy)
     try:
         if busy:
+            load.second(0, counted=False)
             for _ in range(15):  # nothing is timed before the load is there
                 before = spent()
                 time.sleep(1)
                 seen = cores_busy(before, spent())
-                if seen >= busy:
+                if seen >= busy and len(load.running) >= busy:
                     break
                 load.second(seen, counted=False)
             print(f"before the times: {seen:.1f} of {os.cpu_count()} cores busy, {len(load.running)} loads of its own", flush=True)
