@@ -715,7 +715,7 @@ class Readme(unittest.TestCase):
 
     @unittest.skipUnless(
         (readme_kit.SDK / "tools/site/a11y/node_modules").is_dir(),
-        "build.yml does not install the Node packages of tools/site/a11y; site.yml audits the site",
+        "`build.yml` does not install the Node packages of `tools/site/a11y`; `site.yml` audits the site",
     )
     def test_production_audit_rejects_planted_fault(self):
         """Runs the pinned production audit.mjs against a mutated site (missing Copy button) and proves prior output stays byte-for-byte intact."""

@@ -60,7 +60,7 @@ NOT_THERE = {
         "the display of a hosted machine is not at 150 percent, where the limit is set",
     "test_sounds.Played.test_real_program": "a hosted machine has no sound device",
     "test_readme.Readme.test_production_audit_rejects_planted_fault":
-        "build.yml does not install the Node packages of tools/site/a11y; site.yml audits the site",
+        "`build.yml` does not install the Node packages of `tools/site/a11y`; `site.yml` audits the site",
 }
 # The jobs that the last one waits for.
 JOBS = ["build-windows", "build-linux", "test-windows", "test-linux"]
