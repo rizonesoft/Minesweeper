@@ -4,11 +4,11 @@
 #include <impossible/thread.h>
 #include "sounds.h"
 
-/* A player that a test can hold up, break and take away, and a clock on which
-   ten seconds are a twentieth of one. */
+/* A player that a test can hold up, break and take away, with an optional
+   shorter idle timeout for the keep-alive tests. */
 static struct {
     _Atomic int opens, closes, alive, most, plays, stops, starts;
-    _Atomic int hold, held, refuse_open, refuse_close, refuse_start, refuse_play, refuse_seek, hold_close, closing, kept_open, state, open_ms;
+    _Atomic int hold, held, refuse_open, refuse_close, refuse_start, refuse_play, refuse_seek, hold_close, closing, kept_open, state, open_ms, keep_ms;
     _Atomic int64_t position;
     _Atomic int heard[256];
 } p;
@@ -79,7 +79,8 @@ static im_sound_out_result test_close(im_sound_out **player) {
 }
 
 static im_status test_wait(im_cond *cond, im_mutex *mutex, uint32_t milliseconds) {
-    return im_cond_wait_ms(cond,mutex,milliseconds == 10000 ? 50 : milliseconds);
+    int keep = p.keep_ms;
+    return im_cond_wait_ms(cond,mutex,milliseconds == 10000 && keep ? (uint32_t)keep : milliseconds);
 }
 
 static im_status test_start(im_thread **thread, void (*routine)(IM_CONTEXT void *context), IM_CONTEXT void *context) {
@@ -154,6 +155,7 @@ static int each(void) {
         WAIT(p.plays == i+1);
         CHECK(p.heard[i] == i%SOUND_COUNT);
         CHECK(!carried(sound,i < SOUND_COUNT ? sound_places[sound].count : 480)); /* whole, then each cut by the next */
+        if (i == 0) im_thread_sleep_ms(80); /* a brief scheduling pause must not expire the ten-second keep-alive */
     }
     CHECK(p.starts == 1 && p.opens == 1 && !p.stops); /* the next cuts the one before by its seek */
     return end();
@@ -175,6 +177,7 @@ static int latest(void) {
 
 static int kept(void) {
     begin();
+    p.keep_ms = 50;
     sounds_play(OPEN_SOUND);
     WAIT(p.plays == 1);
     WAIT(p.closes == 1);
@@ -252,9 +255,10 @@ static int newer(void) {
 /* A player that was told to end and did not is never played again, though it looks well. */
 static int unclosed(void) {
     begin();
+    p.keep_ms = 50;
+    p.refuse_close = 1;
     sounds_play(OPEN_SOUND);
     WAIT(p.plays == 1);
-    p.refuse_close = 1;
     WAIT(p.kept_open); /* ten seconds without a sound */
     CHECK(p.state != IM_SOUND_OUT_LOST);
     int before = p.kept_open;
@@ -385,6 +389,7 @@ static int slow(void) {
 /* A device that does not let itself be closed, in a process of its own: its thread stays in there. */
 static int stuck(void) {
     begin();
+    p.keep_ms = 50;
     p.hold_close = 1;
     sounds_play(OPEN_SOUND);
     WAIT(p.closing);
