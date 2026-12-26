@@ -61,7 +61,7 @@ title: "TODO-01 -- Minesweeper"
 | 27 | §27 | Endurance, notices and the archive | §25, §26, §22, §30, §31 | [ ] |
 | 28 | §28 | The operator's look | §27 | [ ] |
 | 29 | §29 | Redraw only what changed | §23 | [x] |
-| 30 | §30 | Speed and resource limits | §29, §33 | [ ] |
+| 30 | §30 | Speed and resource limits | §29, §33 | [x] |
 | 31 | §31 | README, banner and pictures | §32, §33 | [x] |
 | 32 | §32 | User guide | §19, §20, §21 | [x] |
 | 33 | §33 | Build and tests on GitHub | §9 | [x] |
@@ -1370,9 +1370,12 @@ Impossible SDK owns the check (its D01 T01 §25), its program builder runs it, a
 - [x] Prove the checks with `tests/limits_fault.c`, the real program with one fault that its argument names, which `CMakeLists.txt` builds as an aid that is not shipped. Done when: `tests/test_use.py` sees a draw that takes 60 ms longer refused by the SDK's check, and a timer that never stops, a leaked picture and a leaked file each refused by name by the game's, the real program pass both and answer hover, press and key where a deaf one answers none, a build that reads the game of the second profile fails, that profile is left as it was, and two games at once each save their own. Cheaper substitute: a check that only prints.
 - [x] Hold the limits on GitHub too, in `.github/workflows/build.yml`: `app_build.py . --only-limits` after the Windows build, and the tests of the game's limits as the part `use` of `tools/ci_tests.py`. Done when: a run of `main` is green with both under 20 minutes, and a proof branch whose program draws 60 ms longer is red in the step of the limits. Cheaper substitute: a limit that holds on this computer alone.
 - [x] Say in `docs/performance.md` what each tool holds and what was measured, with its command. Done when: every limit is named once in the table of tools, `tests/test_guide.py` holds the commands of that page and of `docs/building.md` to the options that each tool takes and fails for one that it does not, and `tests/test_use.py` starts the commands of the game's limits. Cheaper substitute: two documents that disagree. (**Corrected 2026-12-23:** this item was to take out `tools/measure_input.py` where the SDK's check measures the same. It does not: the SDK times the window as it opens, and only §29's tool knows a flag, an opening and each board.)
-- [ ] Commit: `tests: limits on speed and resources`
+- [x] Commit: `tests: limits on speed and resources`
 
 **Test checkpoint:** `python3 ../SDK/tools/app_build.py . --only-limits`, `python3 tools/measure_use.py` and `python3 -m unittest tests.test_use` each exit 0 on the build of the commit; the last one plants the faults and sees each refused by name.
+
+> **Verified:** 2026-12-26 | §30 | 82e547f0b477732de858542a5a635898850b8a25
+> **Review:** `docs/reviews/d01-t01-s30.json`
 
 ## 31. README, banner and pictures
 
