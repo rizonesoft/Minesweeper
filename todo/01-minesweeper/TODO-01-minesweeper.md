@@ -324,7 +324,7 @@ One typeface and one table of colours, so that no page brings its own.
 **Job:** read every word and number at a glance.
 **Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
 **Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
-**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files; interrupted writes, truncation, disk-full, access failures, failed replacement and unconfirmed read-back when saving or restoring the extended save file.
 
 **Build order:**
 
@@ -364,7 +364,7 @@ The frame of every state: the row with the level, the counters, the board's plac
 **Job:** see at once how the game stands.
 **Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
 **Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
-**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files; interrupted writes, truncation, disk-full, access failures, failed replacement and unconfirmed read-back when saving or restoring the extended save file.
 
 **Build order:**
 
@@ -408,7 +408,7 @@ The SDK's title bar, with the program's icon and name, and nothing drawn in its 
 **Job:** know the window, move it and close it.
 **Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
 **Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
-**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files; interrupted writes, truncation, disk-full, access failures, failed replacement and unconfirmed read-back when saving or restoring the extended save file.
 
 **Build order:**
 
@@ -445,7 +445,7 @@ The board as approved, in all its states.
 **Job:** read the numbers and choose a square.
 **Treatment:** own drawing: the board is the program's own picture.
 **Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
-**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files; interrupted writes, truncation, disk-full, access failures, failed replacement and unconfirmed read-back when saving or restoring the extended save file.
 
 **Build order:**
 
@@ -479,7 +479,7 @@ The same board in hexagons.
 **Job:** the same game with six neighbours.
 **Treatment:** own drawing: the board is the program's own picture.
 **Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
-**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files; interrupted writes, truncation, disk-full, access failures, failed replacement and unconfirmed read-back when saving or restoring the extended save file.
 
 **Build order:**
 
@@ -519,7 +519,7 @@ Check full mark cycles with and without questions, counter changes and both mode
 **Job:** play without thinking about the controls.
 **Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
 **Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
-**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files; interrupted writes, truncation, disk-full, access failures, failed replacement and unconfirmed read-back when saving or restoring the extended save file.
 
 **Build order:**
 
@@ -556,7 +556,7 @@ The end of a game is told without covering the board.
 **Job:** know how it went and play again.
 **Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
 **Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
-**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files; interrupted writes, truncation, disk-full, access failures, failed replacement and unconfirmed read-back when saving or restoring the extended save file.
 
 **Build order:**
 
@@ -667,7 +667,7 @@ SDK ced4706 adopted in 5a1b11e. Use IM_WINDOW_MINIMIZED_CHANGED and IM_SESSION_L
 **Job:** leave the game and lose nothing.
 **Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
 **Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
-**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files; interrupted writes, truncation, disk-full, access failures, failed replacement and unconfirmed read-back when saving or restoring the extended save file.
 
 **Build order:**
 
@@ -685,7 +685,9 @@ SDK ced4706 adopted in 5a1b11e. Use IM_WINDOW_MINIMIZED_CHANGED and IM_SESSION_L
 > **Review:** `docs/reviews/d01-t01-s16.json`
 
 ## 17. Custom board
-> **Started:** 2026-12-26T22:28:16Z
+> **Started:** 2026-12-26T22:37Z
+
+**Corrected 2026-12-27:** re-planned with `todo-graph.py replan`; the build first began at 2026-12-26T22:28:16Z; its review chain is kept as `docs/reviews/01-minesweeper/D01-T01-s17-chain1.md`. All 12 findings from chain 1's plan review are addressed as follows. First (Finding 1, preserved mine count while editing dimensions): track `custom_mines_wanted` separately from transient edits in Width and Height; while typing in Width or Height (`on_text`), update only the `"5 to <max>"` caption using `(clamp(w, 8, 40) * clamp(h, 8, 24) * 22) / 100` without calling `im_number_box_set_limits` on Mines; clamp Mines' upper limit and value (`min(custom_mines_wanted, max_mines)`) only on committed Width or Height (`on_value`, blur, Tab, Enter, or Start), and update `custom_mines_wanted` only when the user edits or commits Mines directly; test replacing `"18"` with `"40"` (typing `'4'` then `'0'` leaves Mines at `"38"`), deletion, undo (`Ctrl+Z`), invalid-input restoration, and shrinking to `8 x 8` clamping Mines to `14`. Second (Finding 2, 64-bit field drawing arithmetic): convert 16.16 `view_snapped` device coordinates back to 16.16 DIPs using 64-bit intermediate rounding `to_dip(dev_px, scale) = (im_fixed)((num >= 0 ? num + half : num - half) / scale)` where `num = (int64_t)dev_px * IM_ONE` and `half = scale / 2`, never 32-bit `dev * IM_ONE`; verify actual field pixels and hit targets at 100, 125, 150, 175, 200, 250, and 300 percent DPI and during partial redraw with non-zero `(v->left, v->top)`. Third (Finding 3, persistence failures on extended save): widen `**Threat model:**` below and exercise `CST1` + `SAVE_MAX` saves through byte-by-byte truncation, bit flips, invalid `CST1` payloads, disk-full or write error (`FILE_WRITE_ERROR`), busy lock (`FILE_BUSY`), access error (`FILE_READ_ERROR`), failed replacement, and unconfirmed read-back (`unverified`), verifying recovery preserves both the last good game and remembered custom dimensions. Fourth (Finding 4, unsaved-game replacement recovery): store `pending_replace` and `pending_question` on `View` when `game_replace` runs while `v->unsaved` is true; when `Retry` succeeds in `session.c`, clear `pending_replace` and resume `game_replace(v, v->next, q)` (which asks `"Start a Custom game?"` before replacing a running or paused game); choosing `Play on`, `Escape`, or `Close anyway` clears `pending_replace` without mutating the game or `g->custom`; test retry with Start, retry with Cancel, and Play on or abandonment. Fifth (Finding 5, mutually exclusive hint and offer): `offer_show` calls `hint_close(v)` before opening the offer, and `hint_ask` and `hint_full` call `offer_close(v)` before opening a hint; test both transitions (`hint -> OFFER/UNPROVED` and `OFFER -> hint`) in both square and hexagon shapes. Sixth (Finding 6, pointer capture and selection redraw): track `custom_captured` (`-1` or `0..2`) for active pointer, touch, or pen capture inside a number box; route captured move, up, and cancel back to the owning box so dragging out and releasing over `Start` or `Cancel` never activates a button; cancel capture cleanly via `IM_INPUT_POINTER_CANCEL` on `IM_WINDOW_FOCUS_LOST` or `IM_DPI_CHANGED` without blurring or validating unfinished text; propagate `im_number_box_on_event`'s `out_repaint` flag before `dialog_event`'s pointer-move early return so intra-box selection drags repaint immediately; test mixed input, drag-out release over `Start`, mid-drag DPI change, and intra-box selection drag. Seventh (Finding 7, complete offer acceptance and wave proof): snapshot `v->offer.layout` before accepting via keyboard and pointer in both shapes; assert exact retained `map` (no regeneration), original `first` opened with zero clue, wave origin `turn[first] == 0` with strictly increasing `turn[j]` by distance and intermediate `motion_share` progression, motion suppression when `animations == 0` or `reduced_animation == true`, exactly one sound (`OPEN_SOUND` or `WIN_SOUND`) when `sounds == 1` and zero sounds when `sounds == 0` or on `OFFER`, `UNPROVED`, `Change`, or `Escape`, saved accepted mine count with restart read-back, and rejected acceptance on tampered or stale offers through the window. Eighth (Finding 8, independent custom persistence proof): test `Custom (non-default) -> Easy (preset) -> close -> restart -> reopen Custom` proving exact `CST1` read-back without falling back to the active board, plus the same intervening-preset restart test after accepting a reduced-mine offer (`Play with <can>`). Ninth (Finding 9, bounded per-field partial redraw): do not put per-field fingerprints in `alike()`; add `uint64_t detail;` to `Look` in `src/window.h` and compute per-field visual hash in `damage.c` `look_add()` (checked in `look_same`), so typing, selection drag, and caret blink mark only the changed field box (and caption if max changed) dirty; assert `v->partial == true`, bounded dirty pixel area (under 15 percent of window), and byte-for-byte pixel equality with full `view_draw`. Tenth (Finding 10, number-box init failure recovery): initialize the 3 number boxes before committing `im_content_dialog` (or roll back `im_content_dialog_destroy` cleanly on failure); on any `im_number_box_init` failure (positions 0, 1, 2, or inner sub-allocations via `im_alloc=test_alloc`), destroy partially initialized boxes, leave `v->dialog.owner == NULL` and prior game untouched, keep an existing offer intact if opened from `Change` (calling `offer_close` only after `dialog_open` succeeds), show a non-fatal dismissible refusal message `"Could not open Custom board. Free some memory and try again."` with `"Close"` and `"Retry"` (or keep offer with retryable `Change`), restore usable focus, and prove subsequent retry succeeds cleanly. Eleventh (Finding 11, plan verdict spelling): proceed only on `PLAN: complete`. Twelfth (Finding 12, `Change` returns straight to selected Mines): when opening Custom board from `"Change"` (`OFFER_CHANGE`), prefill the attempted dimensions `(b->width, b->count/b->width, v->offer_asked)` and focus and select `CUSTOM_MINES` (`box[2]`) directly so the player can adjust Mines and press `Enter` without re-entering Width or Height or tabbing; test this flow end-to-end.
 
 **Integration:** A live appearance change while typing must preserve the unfinished dimensions and focus.
 
@@ -702,7 +704,7 @@ Any board between the limits.
 **Job:** make the board one wants.
 **Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
 **Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
-**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files; interrupted writes, truncation, disk-full, access failures, failed replacement and unconfirmed read-back when saving or restoring the extended save file.
 
 **Build order:**
 
@@ -1102,7 +1104,7 @@ A board of 40 by 24 on a small screen, and a small one on a large screen.
 **Job:** see the whole board, or all of a part.
 **Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
 **Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
-**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files; interrupted writes, truncation, disk-full, access failures, failed replacement and unconfirmed read-back when saving or restoring the extended save file.
 
 **Build order:**
 
@@ -1131,7 +1133,7 @@ Everything that can be done by eye can be done by ear.
 **Job:** use all of it without seeing it.
 **Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
 **Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
-**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files; interrupted writes, truncation, disk-full, access failures, failed replacement and unconfirmed read-back when saving or restoring the extended save file.
 
 **Build order:**
 
@@ -1162,7 +1164,7 @@ The frames are proved at 96 DPI, some of them without the title bar. This proves
 **Job:** see it well on any screen.
 **Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
 **Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
-**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files; interrupted writes, truncation, disk-full, access failures, failed replacement and unconfirmed read-back when saving or restoring the extended save file.
 
 **Build order:**
 
@@ -1187,7 +1189,7 @@ What a person downloads, proved over time. The README and its pictures are §31'
 **Phase:** 3
 **Needs:** display-session
 **Surface:** no
-**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files; interrupted writes, truncation, disk-full, access failures, failed replacement and unconfirmed read-back when saving or restoring the extended save file.
 
 **Build order:**
 
@@ -1220,7 +1222,7 @@ The design was approved by eye, so the program is looked at too. No other sectio
 **Job:** judge it as its user will.
 **Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
 **Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
-**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; another program holds the clipboard or the files; interrupted writes, truncation, disk-full, access failures, failed replacement and unconfirmed read-back when saving or restoring the extended save file.
 
 **Build order:**
 
