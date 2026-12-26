@@ -284,7 +284,9 @@ COMMANDS = {
         "build/linux/Minesweeper-capture.exe --design-state playing --theme dark --out build/frames",
         "python3 tools/readme_kit.py screenshots",
         "python3 tools/readme_kit.py readme",
+        "python3 tools/readme_kit.py guide",
         "python3 tools/readme_kit.py check",
+        "python3 tools/readme_kit.py check --live",
         "npm ci --prefix ../SDK/tools/site/a11y",
         "npx --prefix ../SDK/tools/site/a11y playwright-core install chromium-headless-shell",
         "python3 tools/readme_kit.py site --out build/site --audit",
@@ -652,7 +654,13 @@ class Guide:
             self.fault(f"docs/building.md: {name} is not in NOT_THERE")
 
     def links(self):
-        listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "docs"], capture_output=True, text=True, timeout=60).stdout.split("\n")
+        tracked_file = os.environ.get("IMPOSSIBLE_TRACKED_FILES")
+        if tracked_file and Path(tracked_file).is_file():
+            raw = Path(tracked_file).read_bytes().decode("utf-8", "replace")
+            listed = [p for p in raw.split("\0") if p.startswith("docs/")]
+        else:
+            raw = subprocess.run(["git", "-c", f"safe.directory={self.root.resolve().as_posix()}", "-C", str(self.root), "ls-files", "-z", "docs"], capture_output=True, text=True, timeout=60).stdout
+            listed = [p for p in raw.split("\0") if p]
         pages = [f"docs/guide/{name}.md" for name in GUIDE] + ["docs/building.md"]
         wanted = set(pages[1:])
         for page in pages:
@@ -785,14 +793,19 @@ class GuideTest(unittest.TestCase):
             for name in ("CMakeLists.txt", "sdk.json"):
                 shutil.copy(ROOT / name, copy)
             shutil.copytree(ROOT / ".github", copy / ".github")
-            for path, old, new, told in cases:
-                with self.subTest(path=path, new=new or f"without {old}"):
-                    whole = (copy / path).read_text(encoding="utf-8")
-                    self.assertIn(old, whole)
-                    (copy / path).write_text(whole.replace(old, new), encoding="utf-8")
-                    faults = Guide(copy).check()
-                    (copy / path).write_text(whole, encoding="utf-8")
-                    self.assertTrue([fault for fault in faults if told in fault], f"not told: {told}\n" + "\n".join(faults[:6]))
+            tracked_file = copy / ".tracked-docs.lst"
+            tracked_docs = subprocess.run(["git", "-c", f"safe.directory={ROOT.resolve().as_posix()}", "-C", str(ROOT), "ls-files", "-z", "docs"], capture_output=True, check=True, timeout=60).stdout
+            tracked_file.write_bytes(tracked_docs)
+            from unittest import mock
+            with mock.patch.dict(os.environ, IMPOSSIBLE_TRACKED_FILES=str(tracked_file)):
+                for path, old, new, told in cases:
+                    with self.subTest(path=path, new=new or f"without {old}"):
+                        whole = (copy / path).read_text(encoding="utf-8")
+                        self.assertIn(old, whole)
+                        (copy / path).write_text(whole.replace(old, new), encoding="utf-8")
+                        faults = Guide(copy).check()
+                        (copy / path).write_text(whole, encoding="utf-8")
+                        self.assertTrue([fault for fault in faults if told in fault], f"not told: {told}\n" + "\n".join(faults[:6]))
 
 
 if __name__ == "__main__":

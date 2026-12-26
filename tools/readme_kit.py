@@ -2,10 +2,11 @@
 
     python3 tools/readme_kit.py screenshots      the pictures of docs/screenshots, from the capture build
     python3 tools/readme_kit.py readme           the parts of README.md that app.json says
+    python3 tools/readme_kit.py guide            checks docs/guide and docs/building.md against the program
     python3 tools/readme_kit.py site --out DIR   the website inside the repo; add --audit and --links as needed
     python3 tools/readme_kit.py audit DIR        runs the pinned SDK's audit.mjs against DIR
     python3 tools/readme_kit.py live ...         runs the pinned SDK's live.py
-    python3 tools/readme_kit.py check [--live]   everything, with --live what GitHub says too
+    python3 tools/readme_kit.py check [--live]   everything (pages and guide), with --live what GitHub says too
 
 The SDK beside this repository can be a newer one, whose pages look different. Every option of its tools/program_pages.py
 works here as well.
@@ -160,15 +161,31 @@ def build_and_audit(root, sdk_dir, commit, out_dir, sdk=SDK, links=False, bounda
             print(f"error: {fault}", file=sys.stderr)
         return 1
     except program_pages.NotLooked as error:
-        print(f"error: {error}", file=sys.stderr)
+        print(f"not known: {error}", file=sys.stderr)
         return 1
     print(f"site: {sum(name.endswith('.html') for name in files)} pages in {out_path} (sdk {commit})")
     return 0
 
 
+def check_guide(root=ROOT):
+    """Run Guide(root).check() without writing bytecode."""
+    sys.dont_write_bytecode = True
+    tests_dir = str(root / "tests")
+    inserted = False
+    if tests_dir not in sys.path:
+        sys.path.insert(0, tests_dir)
+        inserted = True
+    try:
+        import test_guide
+        return test_guide.Guide(root).check()
+    finally:
+        if inserted and tests_dir in sys.path:
+            sys.path.remove(tests_dir)
+
+
 def parse_args(argv):
     parser = argparse.ArgumentParser(add_help=False)
-    parser.add_argument("command", choices=("screenshots", "readme", "site", "check", "audit", "live"))
+    parser.add_argument("command", choices=("screenshots", "readme", "guide", "site", "check", "audit", "live"))
     parser.add_argument("--out")
     parser.add_argument("--audit", action="store_true")
     parser.add_argument("--links", action="store_true")
@@ -179,9 +196,26 @@ def parse_args(argv):
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    if not argv or argv[0] not in ("screenshots", "readme", "site", "check", "audit", "live"):
+    if not argv or argv[0] not in ("screenshots", "readme", "guide", "site", "check", "audit", "live"):
         raise SystemExit(__doc__.strip())
     args, rest = parse_args(argv)
+    if args.command == "guide":
+        if rest:
+            raise SystemExit(f"error: guide does not accept extra arguments: {' '.join(rest)}")
+        faults = check_guide(ROOT)
+        if faults:
+            for fault in faults:
+                print(f"error: guide: {fault}", file=sys.stderr)
+            raise SystemExit(1)
+        print("guide: as it should be")
+        raise SystemExit(0)
+    if args.command == "check":
+        forwarded = list(argv[1:])
+        pages_code = subprocess.run([sys.executable, "-B", str(kit()), "check", str(ROOT), *forwarded]).returncode
+        faults = check_guide(ROOT)
+        for fault in faults:
+            print(f"error: guide: {fault}", file=sys.stderr)
+        raise SystemExit(1 if (pages_code or faults) else 0)
     if args.command == "audit":
         if len(rest) != 1:
             raise SystemExit("usage: python3 tools/readme_kit.py audit DIR")

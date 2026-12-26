@@ -106,7 +106,9 @@ Impossible SDK writes the banner, status, features, pictures and licence of `REA
 ```sh
 python3 tools/readme_kit.py screenshots
 python3 tools/readme_kit.py readme
+python3 tools/readme_kit.py guide
 python3 tools/readme_kit.py check
+python3 tools/readme_kit.py check --live
 ```
 
 The build refuses a README that says something else than `app.json`, and `tests/test_readme.py` finds a picture that the program would draw differently.

@@ -24,7 +24,7 @@ except ImportError:
 
 A, B = "a"*40, "b"*40
 # What has to run on Linux as well, said here a second time so that it cannot be dropped from the script unseen.
-BOTH = {"test_guide", "test_ci", "test_check_design", "test_check_native", "test_measure_input", "test_sdk_ready"}
+BOTH = {"test_guide", "test_ci", "test_drift", "test_check_design", "test_check_native", "test_measure_input", "test_sdk_ready"}
 VALUES = {"runner.os", "steps.sdk.outputs.commit", "matrix.part", "toJSON(needs)"}
 STORE = {"windows": r"~\AppData\Local\ImpossibleSDK", "ubuntu": "~/.cache/impossible-sdk"}
 

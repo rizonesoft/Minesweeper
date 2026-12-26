@@ -399,6 +399,16 @@ class Readme(unittest.TestCase):
         actual_pages = {name for name in files if name.endswith(".html")}
         self.assertEqual(actual_pages, expected_pages)
         self.assertIn("docs/search.json", files)
+        self.assertIn("site.json", files)
+        head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        manifest = json.loads(files["site.json"])
+        self.assertEqual(manifest["commit"], head)
+        self.assertEqual(set(manifest["files"].keys()), set(files.keys()) - {"site.json"})
+        for name, digest in manifest["files"].items():
+            raw = files[name] if isinstance(files[name], bytes) else files[name].encode("utf-8")
+            self.assertEqual(hashlib.sha256(raw).hexdigest(), digest, name)
+        self.assertIn(f'/commit/{head[:7]}"><code>{head[:7]}</code></a>', home)
+        self.assertIn("Published from", home)
         self.assertEqual(files["social.png"], (ROOT / "identity/social-preview.png").read_bytes())
         sitemap = files["sitemap.xml"]
         locs = re.findall(r"<loc>([^<]+)</loc>", sitemap)
@@ -437,11 +447,23 @@ class Readme(unittest.TestCase):
         self.assertNotIn("pull_request", triggers)
         self.assertEqual(triggers["push"], {"branches": ["main"]})
         repair = wf["jobs"]["repair"]
+        look = wf["jobs"]["look"]
         site = wf["jobs"]["site"]
         self.assertEqual(repair["if"], "github.event_name != 'push'")
-        self.assertEqual(site["needs"], "repair")
-        self.assertEqual(site["if"], "${{ !failure() && !cancelled() }}")
-        self.assertEqual(site["with"]["commit"], "${{ github.event_name == 'push' && github.sha || '' }}")
+        self.assertEqual(repair["with"]["check"], "python tools/readme_kit.py guide")
+        self.assertEqual(look["needs"], "repair")
+        self.assertEqual(look["if"], "${{ !failure() && !cancelled() }}")
+        self.assertEqual(look["runs-on"], "ubuntu-latest")
+        self.assertEqual(look["timeout-minutes"], 35)
+        self.assertEqual(look["permissions"], {"contents": "read"})
+        self.assertEqual(look["outputs"]["commit"], "${{ steps.check.outputs.commit }}")
+        check_step = next(s for s in look["steps"] if s.get("id") == "check")
+        self.assertIn("python3 tools/readme_kit.py check --no-pictures", check_step["run"])
+        self.assertIn("python3 -m unittest tests.test_guide tests.test_drift", check_step["run"])
+        self.assertIn('python3 tools/ci_tests.py of "$COMMIT"', check_step["run"])
+        self.assertEqual(site["needs"], "look")
+        self.assertEqual(site["if"], "${{ !cancelled() && needs.look.result == 'success' }}")
+        self.assertEqual(site["with"]["commit"], "${{ needs.look.outputs.commit }}")
         # Exercise the pinned SDK program-site.yml PASSED and git ls-remote CHECKED guards in a temp git repo.
         sdk_dir = sdk_tools(BUILD / "Minesweeper.exe").parent
         reusable = (sdk_dir / ".github/workflows/program-site.yml").read_text(encoding="utf-8")
