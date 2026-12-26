@@ -306,7 +306,7 @@
     },
     ".conclave/reviewers.toml": {
       "kit": "reviewer",
-      "sha256": "6ffdcd63cbe97224c05407ce8c60f9edac200e5b48ee43f9d7a935cb07256a97"
+      "sha256": "4f1cafb966509bbee6ec69ccabd3539903f967e7629b1a4572e38b38968adebf"
     },
     ".conclave/unattended.json": {
       "kit": "unattended",
@@ -438,7 +438,7 @@
     },
     "scripts/review-dispatch.py": {
       "kit": "reviewer",
-      "sha256": "ed1466fb347632a53ae98b3ebf79a60d420068c0fea7b3f4de83831a1aa1356c"
+      "sha256": "577c743520f75dc6df11efee827e56890af675c5a92b112b2c53070fec8e8404"
     },
     "scripts/review-prompt.py": {
       "kit": "reviewer",
@@ -450,7 +450,7 @@
     },
     "scripts/review_pin.py": {
       "kit": "reviewer",
-      "sha256": "13328d239762ac4e8b97084dd5b2671d8c3550ceefa83e2a993bd67f69db3efa"
+      "sha256": "349540ccbfb461a58f519b187f178888f8b3581906ac5722cc1f79a120159c0a"
     },
     "scripts/run-kit-tests.py": {
       "kit": "todo",
@@ -490,7 +490,7 @@
     },
     "scripts/tests/test_review_dispatch.py": {
       "kit": "reviewer",
-      "sha256": "f5fb24949ac7662dd4e89406d1b896b59b4ec40086b990fed08ff17241e40086"
+      "sha256": "7a69445097f737c1c998b8354e726887712f89f7cf0e6107854141499de102c5"
     },
     "scripts/tests/test_review_ledger.py": {
       "kit": "reviewer",
@@ -498,7 +498,7 @@
     },
     "scripts/tests/test_review_pin.py": {
       "kit": "reviewer",
-      "sha256": "574c2c5ed9e94e1b32f5465d4dd5005e10e5b832cef13a49d9a3194153296299"
+      "sha256": "46fa936c6447a2fe97c8cb9f5a938f80b484fdca8e0690d5a385be6173529f1b"
     },
     "scripts/tests/test_review_prompt.py": {
       "kit": "reviewer",
@@ -518,7 +518,7 @@
     },
     "scripts/tests/test_three_pass.py": {
       "kit": "reviewer",
-      "sha256": "181c48dc0c94829cf518127c3c94ad2bcf7c2b63ec43de7a9c770105245cc661"
+      "sha256": "2b507311df60a37b43ddac39f40803d6e1ba053b779134c193e55ce31e6c4ebb"
     },
     "scripts/tests/test_unattended.py": {
       "kit": "unattended",
@@ -603,7 +603,7 @@
         "codex"
       ],
       "host": null,
-      "sdk_commit": "14fa6c369325c6855d958faabcd482d717238f98"
+      "sdk_commit": "08c5ff95b50b9833ee6754dcfb03dee0f71c30d4"
     },
     "todo": {
       "agents": [

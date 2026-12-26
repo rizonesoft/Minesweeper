@@ -37,11 +37,14 @@ claude = ["astra"]
 agy = ["astra"]
 codex = ["astra"]
 
-# The one reviewer that stands in when a writer's own returned no review (not
-# for an incomplete reply, and never for a writer of its own model family).
-[fallback]
-cli = "agy"
-model = "gemini-4-neon-high"
+# Who stands in when a writer's own reviewer returned no review (not for an
+# incomplete reply, and never for a writer of its own model family). One
+# [fallback], or up to three [[fallback]] tried in their order. OpenCode runs
+# OpenAI's models on an API key and costs money for each review, within the
+# month's limit the kit's README describes.
+[[fallback]]
+cli = "opencode"
+model = "openai/gpt-6.3-astra"
 
 # The review schedule: three passes per section. Decision 2026-11-11: new
 # installs start on three-pass, the shape the projects built on this SDK run.
