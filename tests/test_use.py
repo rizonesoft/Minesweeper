@@ -349,9 +349,9 @@ class Use(unittest.TestCase):
         code, said = self.few("flag", "user")
         self.assertEqual(code, 1, said[-3000:])
         self.assertRegex(said, r"FAIL: flag: \d+ window objects more")
-        code, said = self.few("flag", "filling")
+        code, said = self.measured("flag", "filling", "--warm", "10", "--spans", "8", times="30")
         self.assertEqual(code, 0, said[-3000:])
-        self.assertRegex(said, r"[23] series")
+        self.assertRegex(said, r"[3-8] series")
 
     def test_heavy_memory_and_clock_work_are_named(self):
         """Private memory above 16600 KB on a kept start, and clock processor time above 50 ms without extra pictures."""
