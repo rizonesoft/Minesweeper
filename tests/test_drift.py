@@ -570,6 +570,146 @@ class Drift(unittest.TestCase):
             self.assertEqual(calls, ["list", "close"])
             self.assertEqual([i["number"] for i in issues], [7])
 
+    def test_guide_fault_issue_lifecycle_and_partial_operational_preservation(self):
+        with tempfile.TemporaryDirectory(prefix="ms-drift-guide-life-") as tmp:
+            far, near = _seed_program_repo(Path(tmp))
+            keys_path = near / "docs/guide/keys.md"
+            keys_orig = keys_path.read_text(encoding="utf-8")
+            keys_bad = keys_orig.replace("| `H` |", "| `J` | | Jumps. |\n| `H` |", 1)
+            self.assertNotEqual(keys_bad, keys_orig)
+            keys_path.write_text(keys_bad, encoding="utf-8")
+            _git(near, "add", "docs/guide/keys.md")
+            _git(near, "commit", "-qm", "plant nonexistent key J")
+            _git(near, "push", "-q", "origin", "main")
+
+            calls, commands, issues = [], [], [
+                {"number": 7, "title": self.program_repair.TITLE, "body": "A machine cannot put this right:\n\n    human\n", "author": {"login": "some-person"}},
+            ]
+
+            def gh(command, **more):
+                calls.append(command[2])
+                commands.append((list(command), more.get("input")))
+                if command[2] == "create":
+                    issues.append({"number": 8, "title": self.program_repair.TITLE, "body": more["input"], "author": BOT_AUTHOR})
+                elif command[2] == "edit":
+                    issues[-1]["body"] = more["input"]
+                elif command[2] == "close":
+                    issues[:] = [i for i in issues if str(i["number"]) != command[3]]
+                return mock.Mock(stdout=json.dumps(issues))
+
+            real_check = self.program_pages.check
+            real_tell = self.program_repair.tell
+
+            def live_check_for(repo, *a, **kw):
+                fact = self.program_pages.facts(repo)
+                built = self.program_pages.site(repo, members=self.members)
+                about_ok = {"description": fact["line"], "homepage": fact["address"] or "", "topics": fact["topics"]}
+                raw_map = {k: (v if isinstance(v, bytes) else v.encode("utf-8")) for k, v in built.items()}
+                site_base = fact["address"].rstrip("/")
+
+                def clean_get(url, **gkw):
+                    if "api.github.com/repos/" in url:
+                        return 200, json.dumps(about_ok).encode("utf-8")
+                    if url.startswith(site_base):
+                        rel = url[len(site_base):].lstrip("/").partition("?")[0]
+                        if rel.startswith("nothing-is-here-"):
+                            return 404, raw_map["404.html"]
+                        target = rel + "index.html" if (not rel or rel.endswith("/")) else rel
+                        return 200, raw_map[target]
+                    return 200, b""
+
+                return real_check(repo, *a, **{**kw, "members": self.members, "get": clean_get})
+
+            argv = [
+                str(near), "--repository", "rizonesoft/Minesweeper",
+                "--expected-sdk", self.sdk_commit,
+                "--check", sys.executable, "tools/readme_kit.py", "guide",
+                "--proof", *YES,
+            ]
+            # Run 1: planted J creates bot issue #8, leaving human copycat #7 untouched.
+            calls.clear()
+            commands.clear()
+            env1 = {"GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "rizonesoft/Minesweeper", "GITHUB_RUN_ID": "101"}
+            with mock.patch.dict(os.environ, env1), \
+                    mock.patch.object(self.program_pages, "family", return_value=self.members), \
+                    mock.patch.object(self.program_pages, "check", live_check_for), \
+                    mock.patch.object(self.program_repair, "tell", lambda repo, faults, **kw: real_tell(repo, faults, run=gh, **kw)):
+                rc1 = self.program_repair.main(argv)
+            self.assertEqual(rc1, 0)
+            self.assertEqual(calls, ["list", "create"])
+            self.assertEqual([i["number"] for i in issues], [7, 8])
+            self.assertEqual(issues[0]["body"], "A machine cannot put this right:\n\n    human\n")
+            body_run1 = issues[-1]["body"]
+            self.assertTrue(any(ln.startswith("    ") and "docs/guide/keys.md" in ln and "`J`" in ln for ln in body_run1.splitlines()), body_run1)
+            self.assertIn("Source: https://github.com/rizonesoft/Minesweeper/blob/main/docs/guide/keys.md", body_run1)
+            self.assertIn("Fix: python3 tools/readme_kit.py guide", body_run1)
+            self.assertIn("Verify: python3 tools/readme_kit.py check --live", body_run1)
+            self.assertIn("First seen in run: https://github.com/rizonesoft/Minesweeper/actions/runs/101", body_run1)
+
+            # Run 2: same fault under a new GITHUB_RUN_ID creates no second issue and makes zero edit calls.
+            calls.clear()
+            env2 = {"GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "rizonesoft/Minesweeper", "GITHUB_RUN_ID": "202"}
+            with mock.patch.dict(os.environ, env2), \
+                    mock.patch.object(self.program_pages, "family", return_value=self.members), \
+                    mock.patch.object(self.program_pages, "check", live_check_for), \
+                    mock.patch.object(self.program_repair, "tell", lambda repo, faults, **kw: real_tell(repo, faults, run=gh, **kw)):
+                rc2 = self.program_repair.main(argv)
+            self.assertEqual(rc2, 0)
+            self.assertEqual(calls, ["list"])
+            self.assertEqual(issues[-1]["body"], body_run1)
+
+            # Run 3: combined partial drift + operational failure makes zero gh calls; tell(..., sure=False) makes zero edits.
+            calls.clear()
+            with mock.patch.object(self.program_pages, "family", return_value=self.members), \
+                    mock.patch.object(self.program_pages, "check", return_value=(["README.md: stale status"], [])) as check_mock, \
+                    mock.patch.object(self.program_repair, "extra_check", side_effect=self.program_repair.OperationalError("guide check timed out")) as extra_mock, \
+                    mock.patch.object(self.program_repair, "tell", lambda repo, faults, **kw: real_tell(repo, faults, run=gh, **kw)):
+                rc3 = self.program_repair.main(argv)
+            self.assertEqual(rc3, 1)
+            check_mock.assert_called_once()
+            extra_mock.assert_called_once()
+            self.assertEqual(calls, [])
+            self.assertEqual(issues[-1]["body"], body_run1)
+            self.assertEqual([i["number"] for i in issues], [7, 8])
+            self.program_repair.tell("rizonesoft/Minesweeper", ["partial only"], run=gh, sure=False, has_readme_kit=True)
+            self.assertEqual(calls, ["list"])
+            self.assertEqual(issues[-1]["body"], body_run1)
+
+            # Run 4: fixing J alongside README status drift commits a repair (repaired=True, sure=False), keeping bot issue #8 open.
+            keys_path.write_text(keys_orig, encoding="utf-8")
+            readme_orig = (near / "README.md").read_bytes()
+            readme_drifted = readme_orig.replace(b"<!-- page:status -->\n", b"<!-- page:status -->\nDrifted ", 1)
+            self.assertNotEqual(readme_drifted, readme_orig)
+            (near / "README.md").write_bytes(readme_drifted)
+            _git(near, "add", "docs/guide/keys.md", "README.md")
+            _git(near, "commit", "-qm", "fix J and plant README drift")
+            _git(near, "push", "-q", "origin", "main")
+            before_count = int(_git(far, "rev-list", "--count", "main").stdout.strip())
+            calls.clear()
+            with mock.patch.object(self.program_pages, "family", return_value=self.members), \
+                    mock.patch.object(self.program_pages, "check", live_check_for), \
+                    mock.patch.object(self.program_repair, "tell", lambda repo, faults, **kw: real_tell(repo, faults, run=gh, **kw)):
+                rc4 = self.program_repair.main(argv)
+            self.assertEqual(rc4, 0)
+            self.assertEqual(int(_git(far, "rev-list", "--count", "main").stdout.strip()), before_count + 1)
+            self.assertNotIn("close", calls)
+            self.assertEqual([i["number"] for i in issues], [7, 8])
+
+            # Run 5: clean deployed state makes 0 new commits and closes bot issue #8 with "Nothing is left.", leaving human #7.
+            _git(near, "pull", "-q", "origin", "main")
+            calls.clear()
+            commands.clear()
+            with mock.patch.object(self.program_pages, "family", return_value=self.members), \
+                    mock.patch.object(self.program_pages, "check", live_check_for), \
+                    mock.patch.object(self.program_repair, "tell", lambda repo, faults, **kw: real_tell(repo, faults, run=gh, **kw)):
+                rc5 = self.program_repair.main(argv)
+            self.assertEqual(rc5, 0)
+            self.assertEqual(int(_git(far, "rev-list", "--count", "main").stdout.strip()), before_count + 1)
+            self.assertEqual(calls, ["list", "close"])
+            close_cmd = next(cmd for cmd, _ in commands if cmd[2] == "close")
+            self.assertIn("Nothing is left.", close_cmd)
+            self.assertEqual([i["number"] for i in issues], [7])
+
     def test_extra_check_isolation_real_timeout_tree_kill_and_partial_write_recovery(self):
         with tempfile.TemporaryDirectory(prefix="ms-drift-iso-") as tmp:
             tmp = Path(tmp)
