@@ -66,10 +66,12 @@ title: "TODO-01 -- Minesweeper"
 | 32 | §32 | User guide | §19, §20, §21 | [x] |
 | 33 | §33 | Build and tests on GitHub | §9 | [x] |
 | 34 | §34 | Website | §31 | [x] |
-| 35 | §35 | Drift checks and repair | §31, §33 | [ ] |
+| 35 | §35 | Drift checks and repair | §31, §33 | [x] |
 | 36 | §36 | Show a move before it is saved | §21, §29 | [ ] |
 | 37 | §37 | Direct download from website | §27, §34 | [ ] |
 | 38 | §38 | Site kit inline code wrapping | §34 | [ ] |
+| 39 | §39 | Report omitted fault counts in repair issues | §35 | [ ] |
+| 40 | §40 | Issue action to request repair rerun | §35 | [ ] |
 
 ## 1. Board and rules
 > **Started:** 2026-12-17T02:51:41Z
@@ -1608,9 +1610,12 @@ What is published goes stale without a sound, as this README did. The kit of the
 - [x] Prove unrepairable drift handling and deferred closure in `tests/test_drift.py`: run pinned `program_repair.main` with `--check <python> tools/readme_kit.py guide` against a planted gone key (`J`) in `docs/guide/keys.md`, verifying the 1st run opens one issue titled `"The pages of this program are not what the program says"` naming `keys.md`, `J`, a local correction command, and the first-seen run URL (indented in a code block), a 2nd run with a new run ID opens no second issue and performs no needless `edit`, a human-authored issue is untouched, `sure=False` and a repair commit before deployment (`live_site=False`) each keep an existing issue open, and fixing the fault after verified deployment closes it with `"Nothing is left."`. Done when: the issue-lifecycle and deferred-closure tests pass on WSL and Windows. Cheaper substitute: closing the issue before deployment verifies live bytes.
 - [x] Prove harmlessness, pin binding, isolation, and operational failure handling in `tests/test_drift.py`: verify `site.yml` and pinned `program-repair.yml` permissions, concurrency groups, `env`-passed `inputs.check`, refusal when `inputs.check` is requested on an SDK lacking `--check`, `--expected-sdk` mismatch before first write and mid-retry, dirty-checkout refusal preserving edits, raw outside-region mutation refusal, isolated `git archive` `--check` preserving concurrent tracked and untracked edits in the caller's checkout across success, refusal, and timeout, `OSError`/locked-file/damaged-`.git`/proof-failure/push-refusal operational failures emitting `::error::`, keeping open issues untouched, exiting 1 so `jobs.site` refuses deployment, stripping `TOKEN`/`SECRET`/`PASSWORD`/`KEY` from `--proof`/`--build-cmd`/`--check` env, retrying cleanly on a concurrent push to `main` (preserving both commits and handwritten regions), and making 0 commits on a no-op try. Done when: all harmlessness and operational-failure tests pass on WSL and Windows. Cheaper substitute: trust or returning exit 0 on operational failures.
 - [x] Push to `main`, run a controlled planted-drift `gh workflow run site.yml --ref main` (from a `[skip ci]` commit modifying one word inside `<!-- page:status -->`), read back the bot repair commit (only `README.md` changed, handwritten bytes identical) and live bytes (`python3 tools/readme_kit.py check --live --built build/linux` and `python3 ../SDK/tools/family_sync.py site Minesweeper` both exit 0), run a 2nd `gh workflow run site.yml --ref main` verifying 0 new commits and 0 open issues matching `"The pages of this program are not what the program says"`, and run the Claude Opus visual check (`docs/design-check-prompt.md`) on fresh light and dark desktop and mobile PNG captures of `https://minesweeper.impossibleos.co/` covering the footer commit link. Done when: both run URLs and the bot repair commit SHA are recorded, both live checks exit 0, and Claude Opus returns `DESIGN: clean`. Cheaper substitute: running a no-drift dispatch only without proving planted-drift repair and publication.
-- [ ] Commit: `ci: drift is found and repaired`
+- [x] Commit: `ci: drift is found and repaired`
 
 **Test checkpoint:** `python3 tools/readme_kit.py check --live --built build/linux` exits 0 on `main` and 1 with each planted drift (including a false guide key and unreadable `family.json` printing `not known:`); `python3 ../SDK/tools/family_sync.py site Minesweeper` exits 0 (`in step`); `python3 -m unittest tests.test_drift tests.test_readme tests.test_guide tests.test_ci` exits 0 on WSL, Windows, and Ubuntu (`test_drift_capture` exits 0 on Windows and WSL); and both the controlled planted-drift repair+publish `site.yml` run URL (with bot repair commit SHA) and the 2nd no-op run URL are linked in `docs/reviews/01-minesweeper/D01-T01-s35.md`.
+
+> **Verified:** 2026-12-27 | §35 | 49c268a1fde54cb4fe920b759658a67ace7f76da
+> **Review:** `docs/reviews/d01-t01-s35.json`
 
 ## 36. Show a move before it is saved
 
@@ -1681,6 +1686,46 @@ Filed from D01 T01 §34 completion/reconciliation gap 5 (`docs/reviews/01-minesw
 - [ ] Commit: `site: adopt SDK inline code wrapping`
 
 **Test checkpoint:** `python3 tools/readme_kit.py site --out build/site --audit && python3 tools/readme_kit.py live same build/site --base https://minesweeper.impossibleos.co/` exits 0, mobile 390 px has zero horizontal overflow, and Claude Opus visual check returns `DESIGN: clean`.
+
+## 39. Report omitted fault counts in repair issues
+
+Filed from D01 T01 §35 completion/reconciliation gap 4 (`docs/reviews/01-minesweeper/D01-T01-s35.md`). Impossible SDK `tools/program_repair.py:437` silently caps automated repair issues at the first 50 faults without telling the reader how many faults were omitted or linking to the complete report.
+
+**Phase:** 3
+**Needs:** site-kit
+**Surface:** no
+**Threat model:** Fault strings remain indented inside code blocks in GitHub issue bodies to neutralize mentions and markup; omitted counts and run links come from the current run's own list and environment without exposing secrets.
+
+**Build order:**
+
+1. Update `tell()` in Impossible SDK `tools/program_repair.py` via `../SDK/tools/contribute.py` to emit the total count, omitted count, and workflow run link whenever `len(faults) > 50`. Done when: SDK `tests.test_program_pages` verifies 50-fault and 55-fault bodies.
+2. Pin the updated SDK commit in `sdk.json` and assert the omitted-count line in `tests/test_drift.py`. Done when: `tests.test_drift` passes on WSL and Windows.
+
+- [ ] Contribute omitted-count reporting to Impossible SDK `tools/program_repair.py` via `python3 ../SDK/tools/contribute.py start` and `finish <folder>` so `tell()` prints total faults, omitted count, and a route to the full run log when `len(faults) > 50`. Done when: SDK `tests.test_program_pages` covers both 50 faults (no omission line) and 55 faults (names 5 omitted faults and the run URL). Cheaper substitute: raising the cap from 50 to a larger fixed number.
+- [ ] Pin the updated SDK commit in `sdk.json` (regenerating `tests/sdk_tiers.json` if needed) and add a 55-fault assertion in `tests/test_drift.py` confirming code-block indentation and the omitted count. Done when: `python3 -m unittest tests.test_drift tests.test_sdk_facts` passes on WSL and Windows. Cheaper substitute: leaving Minesweeper's test suite blind to truncation.
+- [ ] Commit: `ci: report omitted fault counts in repair issues`
+
+**Test checkpoint:** `python3 -m unittest tests.test_drift tests.test_sdk_facts` exits 0 on WSL and Windows with a 55-fault test asserting `5 more` (or exact omitted count) and the full-log link while keeping every fault line indented.
+
+## 40. Issue action to request repair rerun
+
+Filed from D01 T01 §35 completion/reconciliation gap 5 (`docs/reviews/01-minesweeper/D01-T01-s35.md`). Today `.github/workflows/site.yml` requires waiting for the schedule or navigating manually to Actions `workflow_dispatch` to re-verify an open repair issue. Provide one authenticated issue-level action (e.g. a label or slash-comment restricted to repository collaborators) to request a fresh repair run directly from the issue.
+
+**Phase:** 3
+**Needs:** site-kit
+**Surface:** no
+**Threat model:** Only authenticated repository collaborators/owners (`author_association` in `OWNER`/`MEMBER`/`COLLABORATOR`) may trigger a rerun from an issue event; untrusted comments or external users must be ignored with zero workflow writes, zero secret exposure, and `concurrency: { group: program-repair, cancel-in-progress: false }`.
+
+**Build order:**
+
+1. Design and contribute the authenticated issue-rerun trigger to Impossible SDK's reusable repair automation via `../SDK/tools/contribute.py`. Done when: SDK tests verify unauthorized users cannot trigger reruns and authorized requests dispatch one run.
+2. Enable it in `.github/workflows/site.yml` and assert permissions and authorization guards in `tests/test_drift.py` and `tests/test_readme.py`. Done when: `tests.test_drift` and `tests.test_readme` pass on WSL and Windows.
+
+- [ ] Contribute an authenticated issue-level rerun trigger (checking collaborator permissions before dispatching and keeping least-privilege permissions) to Impossible SDK via `python3 ../SDK/tools/contribute.py start` and `finish <folder>`. Done when: SDK tests verify an external user comment is ignored and a collaborator trigger dispatches the workflow without passing untrusted comment text into `run:`. Cheaper substitute: allowing any commenter to trigger `workflow_dispatch`.
+- [ ] Wire the trigger in `.github/workflows/site.yml`, update `tests/test_drift.py` and `tests/test_readme.py` workflow guards to assert action pinning and permissions, and confirm a controlled collaborator rerun dispatches cleanly. Done when: `python3 -m unittest tests.test_drift tests.test_readme` passes on WSL and Windows and the workflow passes `tests.test_ci`. Cheaper substitute: documenting manual Actions tab navigation only.
+- [ ] Commit: `ci: allow authenticated repair rerun from issues`
+
+**Test checkpoint:** `python3 -m unittest tests.test_drift tests.test_readme tests.test_ci` exits 0 on WSL and Windows and confirms untrusted issue events cannot trigger a workflow run.
 
 ## Verification
 

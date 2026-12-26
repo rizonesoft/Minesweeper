@@ -58,17 +58,19 @@ Sections: 27 | Checklist items: 238
 | [x]    | D01 T01 §30 | Speed and resource limits                   | windows-host, display-session, limits | 8     |
 | [x]    | D01 T01 §31 | README, banner and pictures                 | windows-host, readme-kit              | 7     |
 | [x]    | D01 T01 §34 | Website                                     | site-kit                              | 6     |
-| [ ]    | D01 T01 §35 | Drift checks and repair                     | site-kit                              | 9     |
+| [x]    | D01 T01 §35 | Drift checks and repair                     | site-kit                              | 9     |
 | [ ]    | D01 T01 §36 | Show a move before it is saved              | windows-host, display-session         | 8     |
 
 ### Phase 3: Endurance and release
 
-Sections: 2 | Checklist items: 10
+Sections: 4 | Checklist items: 16
 
-| Status | Reference   | Deliverable                        | Needs           | Items |
-| ------ | ----------- | ---------------------------------- | --------------- | ----- |
-| [ ]    | D01 T01 §27 | Endurance, notices and the archive | display-session | 6     |
-| [ ]    | D01 T01 §37 | Direct download from website       | site-kit        | 4     |
+| Status | Reference   | Deliverable                                  | Needs           | Items |
+| ------ | ----------- | -------------------------------------------- | --------------- | ----- |
+| [ ]    | D01 T01 §27 | Endurance, notices and the archive           | display-session | 6     |
+| [ ]    | D01 T01 §37 | Direct download from website                 | site-kit        | 4     |
+| [ ]    | D01 T01 §39 | Report omitted fault counts in repair issues | site-kit        | 3     |
+| [ ]    | D01 T01 §40 | Issue action to request repair rerun         | site-kit        | 3     |
 
 ### Phase 99: Manual, operator only
 
@@ -79,6 +81,6 @@ Sections: 2 | Checklist items: 7
 | [ ]    | D01 T01 §28 | The operator's look           | operator | 4     |
 | [ ]    | D01 T01 §38 | Site kit inline code wrapping | operator | 3     |
 
-Progress: 28/38 verified sections, 3 ready to run now.
+Progress: 29/40 verified sections, 4 ready to run now.
 
-Checklist: 242/299 items completed (includes Commit items).
+Checklist: 243/305 items completed (includes Commit items).
