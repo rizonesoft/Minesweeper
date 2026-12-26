@@ -96,11 +96,22 @@ def growing(series, limits, row=2):
     return {what: peak for what in KEPT if (peak := max(one[what] for one in series)) > limits[what]}
 
 
-def growth_failures(name, series, step):
-    """Failure lines for every resource in KEPT that kept growing across these series."""
+def growth_failures(name, series, step, row=2):
+    """Failure lines for every resource in KEPT that kept growing or never settled together."""
     limits = allowed(step)
-    return [f"{name}: {growth} {what} more with every {step} times, the limit is {limits[what]}"
-            for what, growth in growing(series, limits).items()]
+    over = growing(series, limits, row)
+    if not over:
+        return []
+    continuous = len(series) >= row and any(grown([one[what] for one in series], limits[what], row) for what in over)
+    if continuous:
+        return [f"{name}: {growth} {what} more with every {step} times, the limit is {limits[what]}"
+                for what, growth in over.items()]
+    if len(series) >= row:
+        return [f"{name}: no {row} consecutive series within every limit together "
+                f"(peak {peak} {what} in {step} times, limit {limits[what]})"
+                for what, peak in over.items()]
+    return [f"{name}: peak {peak} {what} in {step} times, the limit is {limits[what]}"
+            for what, peak in over.items()]
 
 
 def crop(frame, width, corner, size=PATCH):

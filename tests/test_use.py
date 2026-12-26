@@ -82,15 +82,15 @@ class Verdict(unittest.TestCase):
         self.assertEqual(
             growth_failures("flag", disjoint, 900),
             [
-                "flag: 300 memory_kb more with every 900 times, the limit is 256",
-                "flag: 5 handles more with every 900 times, the limit is 4",
+                "flag: no 2 consecutive series within every limit together (peak 300 memory_kb in 900 times, limit 256)",
+                "flag: no 2 consecutive series within every limit together (peak 5 handles in 900 times, limit 4)",
             ],
         )
         common = [{**quiet, "memory_kb": m, "handles": h} for m, h in ((0, 5), (0, 0), (0, 0))]
         self.assertEqual(growth_failures("flag", common, 900), [])
         self.assertEqual(
             growth_failures("flag", [{**quiet, "handles": 5}], 900),
-            ["flag: 5 handles more with every 900 times, the limit is 4"],
+            ["flag: peak 5 handles in 900 times, the limit is 4"],
         )
 
     def test_calibration_step_checks_patch(self):
