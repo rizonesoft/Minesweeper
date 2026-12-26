@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import measure_use  # noqa: E402
 from measure_input import sdk_tools  # noqa: E402
-from measure_use import ACTS, CLOCK, FIRST_MS, KEPT, NEW, PARTS, PATCH, REST, RESTS, SERIES, WORK_MS, allowed, budget, check_step, crop, growing, grown, growth_failures, judged, series_lines  # noqa: E402
+from measure_use import ACTS, CLOCK, FIRST_MS, KEPT, NEW, PARTS, PATCH, REST, RESTS, SERIES, WORK_MS, allowed, budget, check_step, crop, growing, grown, growth_failures, judged, series_lines, start_act  # noqa: E402
 WINDOWS = os.name == "nt" or "microsoft" in platform.release().lower()
 
 
@@ -239,6 +239,29 @@ class Verdict(unittest.TestCase):
             code, said = Use("test_acts").measured("flag")
         self.assertEqual(run.call_count, 2)
         self.assertEqual((code, said), (0, "ok\n"))
+
+    def test_start_act_clears_keyboard_focus_for_pointer_acts(self):
+        class FakeGame:
+            def __init__(self):
+                self.calls = []
+
+            def key(self, code):
+                self.calls.append(("key", code))
+
+            def click(self, at):
+                self.calls.append(("click", at))
+
+            def settle(self, seconds):
+                self.calls.append(("settle", seconds))
+
+        for name in ("hover", "flag"):
+            game = FakeGame()
+            start_act(game, name)
+            self.assertEqual(game.calls, [("key", 0x0D), ("click", (2, 2)), ("settle", 0.3)])
+        for name in ("deal", "hint", "menu", "dialog", "pause", "theme"):
+            game = FakeGame()
+            start_act(game, name)
+            self.assertEqual(game.calls, [("key", 0x0D), ("settle", 0.3)])
 
 
 @unittest.skipUnless(WINDOWS, "needs Windows, directly or through WSL")

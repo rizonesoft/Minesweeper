@@ -95,7 +95,7 @@ A wake-up is a switch to a thread that runs the program's own code. Windows puts
 
 | Act (900-time series) | Total | Memory more | Handles | Drawing | Window | Changed | Series |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Hover | 1,900 | 60 KB | 0 | 0 | 0 | 0.17% | 2 (32 s) |
+| Hover | 1,900 | 52 KB | 0 | 0 | 0 | 0.17% | 2 (34 s) |
 | Flag | 1,900 | 0 KB | 0 | 0 | 0 | 0.04% | 2 (63 s) |
 | Deal | 7,300 | 32 KB | 0 | 0 | 0 | 0.84% | 8 (1,317 s) |
 | Hint | 1,900 | 68 KB | 0 | 0 | 0 | 16.22% | 2 (619 s) |

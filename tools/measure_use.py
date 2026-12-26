@@ -123,6 +123,14 @@ def series_lines(series):
             for index, one in enumerate(series, 1)]
 
 
+def start_act(game, name):
+    """Resume the kept game and clear keyboard focus before pointer acts."""
+    game.key(0x0D)  # Resume has the focus
+    if name in ("hover", "flag"):
+        game.click((2, 2))  # empty margin left of Difficulty (x < 6 px at 100% DPI)
+    game.settle(.3)
+
+
 def switches(process, program):
     """How often Windows has switched to a thread that runs the program's own code. Windows puts threads of its own into
     every process with a window; the one of its text input looks around some five times a second, whatever the program does."""
@@ -461,8 +469,7 @@ def inside(path, times, only, warm, spans, arguments):
             game = None
             try:
                 game = Game(kept(practice=name == "hint"))
-                game.key(ENTER)  # Resume has the focus
-                game.settle(.3)
+                start_act(game, name)
                 seen, corners = [], []
                 for n in range(2):  # how much it changes, and where that is seen best
                     before = game.look()
