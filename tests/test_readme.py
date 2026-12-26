@@ -358,8 +358,8 @@ class Readme(unittest.TestCase):
             for name in ("README.md", "app.json", "sdk.json", "LICENSE"):
                 (copy / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(ROOT / name, copy / name)
-            for name in ("docs", "identity", "design", "todo", ".github"):
-                shutil.copytree(ROOT / name, copy / name, ignore=shutil.ignore_patterns("reviews", "phase-runs"))
+            for name in ("docs", "identity", "design", "todo", ".github", "src", "tests", "tools"):
+                shutil.copytree(ROOT / name, copy / name, ignore=shutil.ignore_patterns("reviews", "phase-runs", "__pycache__"))
             self.assertEqual(faults(copy), [])
             for name, old, new, said in cases:
                 with self.subTest(said=said):
@@ -370,6 +370,162 @@ class Readme(unittest.TestCase):
                         self.assertTrue([f for f in faults(copy) if said in f], faults(copy))
                     finally:
                         (copy / name).write_text(before, encoding="utf-8", newline="\n")
+
+    def test_the_website(self):
+        import program_site
+        files = program_pages.site(ROOT)
+        page = json.loads((ROOT / "app.json").read_text(encoding="utf-8"))
+        # Home page opens with real medium board pictures byte-for-byte equal to docs/screenshots, with zero moving hero.
+        home = files["index.html"]
+        self.assertIn('img/medium-light.png', home)
+        self.assertIn('img/medium-dark.png', home)
+        self.assertEqual(files["img/medium-light.png"], (ROOT / "docs/screenshots/medium-light.png").read_bytes())
+        self.assertEqual(files["img/medium-dark.png"], (ROOT / "docs/screenshots/medium-dark.png").read_bytes())
+        self.assertIn(html.escape(page["page"]["screenshots"][0]["alt"]), home)
+        self.assertIsNone(re.search(r"<video\b|<canvas\b|\.gif\b", home, re.I))
+        # Direct route to local build instructions.
+        self.assertIn('href="docs/building.html"', home)
+        self.assertIn('href="building.html"', files["docs/start.html"])
+        # Independent expected-page inventory from docs/guide/*.md and docs/building.md, plus explicit required set.
+        guide_stems = sorted(p.stem for p in (ROOT / "docs/guide").glob("*.md"))
+        required_pages = {"index.html", "404.html", "docs/index.html", "docs/building.html", "docs/start.html", "docs/playing.html", "docs/keys.html", "docs/settings.html", "docs/files.html", "docs/accessibility.html"}
+        expected_pages = {"index.html", "404.html", "docs/index.html", "docs/building.html", *(f"docs/{stem}.html" for stem in guide_stems)}
+        self.assertEqual(expected_pages, required_pages)
+        actual_pages = {name for name in files if name.endswith(".html")}
+        self.assertEqual(actual_pages, expected_pages)
+        self.assertIn("docs/search.json", files)
+        self.assertEqual(files["social.png"], (ROOT / "identity/social-preview.png").read_bytes())
+        sitemap = files["sitemap.xml"]
+        locs = re.findall(r"<loc>([^<]+)</loc>", sitemap)
+        self.assertEqual(len(locs), len(set(locs)))
+        for name in sorted(expected_pages - {"404.html"}):
+            rel = "" if name == "index.html" else "docs/" if name == "docs/index.html" else name
+            self.assertIn(f"https://minesweeper.impossibleos.co/{rel}", locs)
+        # Building page includes real commands from docs/building.md.
+        building_html = files["docs/building.html"]
+        self.assertIn("app_build.py", building_html)
+        self.assertIn("readme_kit.py", building_html)
+        # Contributed SDK accessibility/search/theme features present on built site.
+        self.assertIn('id="q-status"', home)
+        self.assertIn('aria-live="polite"', home)
+        self.assertIn('aria-keyshortcuts="/ Control+k Meta+k"', home)
+        self.assertIn('id="results-box"', home)
+        listbox = re.search(r'<ul[^>]*id="results"[^>]*>.*?</ul>', home, re.S)
+        self.assertIsNotNone(listbox)
+        self.assertNotIn('id="q-retry"', listbox[0])
+        self.assertIn('id="q-retry"', home)
+        self.assertIn("delete document.documentElement.dataset.theme", home)
+        app_js = files["app.js"]
+        for needle in ("AbortController", "localStorage.removeItem('im-theme')", "e.ctrlKey || e.metaKey", "Searching documentation..."):
+            self.assertIn(needle, app_js)
+        # Ensure output writes cleanly through program_site.write.
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder, "site")
+            program_site.write(files, out)
+            self.assertTrue((out / "docs/building.html").is_file())
+
+    def test_site_workflow_guards(self):
+        import yaml
+        wf = yaml.safe_load((ROOT / ".github/workflows/site.yml").read_text(encoding="utf-8"))
+        triggers = wf.get("on", wf.get(True))
+        self.assertNotIn("pull_request", triggers)
+        self.assertEqual(triggers["push"], {"branches": ["main"]})
+        repair = wf["jobs"]["repair"]
+        site = wf["jobs"]["site"]
+        self.assertEqual(repair["if"], "github.event_name != 'push'")
+        self.assertEqual(site["needs"], "repair")
+        self.assertEqual(site["if"], "${{ !failure() && !cancelled() }}")
+        self.assertEqual(site["with"]["commit"], "${{ github.event_name == 'push' && github.sha || '' }}")
+
+    def test_site_failure_modes_and_local_recovery(self):
+        import http.server
+        import threading
+        import program_site
+        # Unreadable family.json raises NotLooked.
+        with mock.patch.object(program_pages, "family", side_effect=program_pages.NotLooked("unreadable")):
+            with self.assertRaises(program_pages.NotLooked):
+                program_pages.site(ROOT)
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            # Missing screenshot fails loudly.
+            copy = folder / "prog"
+            for name in ("README.md", "app.json", "sdk.json", "LICENSE"):
+                (copy / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(ROOT / name, copy / name)
+            for name in ("docs", "identity"):
+                shutil.copytree(ROOT / name, copy / name)
+            (copy / "docs/screenshots/medium-dark.png").unlink()
+            with self.assertRaises(program_pages.PageError):
+                program_pages.site(copy)
+            # Non-site output folder is refused and left intact.
+            non_site = folder / "not-a-site"
+            non_site.mkdir()
+            (non_site / "keep.txt").write_text("do not touch", encoding="utf-8")
+            with self.assertRaisesRegex(program_site.SiteError, "something else"):
+                program_site.write(program_pages.site(ROOT), non_site)
+            self.assertEqual((non_site / "keep.txt").read_text(encoding="utf-8"), "do not touch")
+            # Out-of-boundary output refused.
+            with self.assertRaisesRegex(program_site.SiteError, "outside"):
+                program_site.write(program_pages.site(ROOT), folder / "outside", boundary=copy)
+            # Failed audit in readme_kit.build_and_audit keeps prior site intact.
+            out = folder / "site"
+            files = program_pages.site(ROOT)
+            program_site.write(files, out)
+            before = (out / "index.html").read_bytes()
+            sdk_dir = sdk_tools(BUILD / "Minesweeper.exe").parent
+            with mock.patch.object(readme_kit, "run_audit", return_value=1):
+                code = readme_kit.build_and_audit(ROOT, sdk_dir, "a" * 40, out)
+            self.assertEqual(code, 1)
+            self.assertEqual((out / "index.html").read_bytes(), before)
+            # Backup recovery restores interrupted swap and refuses unrelated backup.
+            backup = program_site._backup_of(out)
+            out.rename(backup)
+            self.assertTrue(program_site.recover(out, expected_origin="<loc>https://minesweeper.impossibleos.co/"))
+            self.assertEqual((out / "index.html").read_bytes(), before)
+            # Local HTTP server post-publish drill via pinned live.py same: clean -> 0, 1-byte mutation -> 3, restore -> 0, unreachable -> 1.
+            served = folder / "served"
+            shutil.copytree(out, served)
+            live_script = sdk_dir / "tools/site/live.py"
+
+            class Handler(http.server.SimpleHTTPRequestHandler):
+                def __init__(self, *args, **kwargs):
+                    super().__init__(*args, directory=str(served), **kwargs)
+
+                def log_message(self, *args):
+                    pass
+
+                def do_GET(self):
+                    if self.path.startswith("/nothing-is-here-"):
+                        data = (served / "404.html").read_bytes()
+                        self.send_response(404)
+                        self.send_header("Content-Length", str(len(data)))
+                        self.end_headers()
+                        self.wfile.write(data)
+                        return
+                    super().do_GET()
+
+            server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base_url = f"http://127.0.0.1:{server.server_address[1]}"
+            try:
+                r_ok = subprocess.run([sys.executable, "-B", str(live_script), "same", str(out), "--base", base_url], capture_output=True, text=True)
+                self.assertEqual(r_ok.returncode, 0, r_ok.stderr)
+                idx = served / "index.html"
+                orig = idx.read_bytes()
+                idx.write_bytes(orig + b" ")
+                r_mut = subprocess.run([sys.executable, "-B", str(live_script), "same", str(out), "--base", base_url], capture_output=True, text=True)
+                self.assertEqual(r_mut.returncode, 3, r_mut.stderr)
+                self.assertIn("index.html", r_mut.stderr)
+                idx.write_bytes(orig)
+                r_fix = subprocess.run([sys.executable, "-B", str(live_script), "same", str(out), "--base", base_url], capture_output=True, text=True)
+                self.assertEqual(r_fix.returncode, 0, r_fix.stderr)
+            finally:
+                server.shutdown()
+                server.server_close()
+            # Unreachable host exits 1.
+            r_down = subprocess.run([sys.executable, "-B", str(live_script), "same", str(out), "--base", base_url], capture_output=True, text=True)
+            self.assertEqual(r_down.returncode, 1, r_down.stderr)
 
 
 if __name__ == "__main__":

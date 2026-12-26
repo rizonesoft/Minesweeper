@@ -108,3 +108,13 @@ python3 tools/readme_kit.py check
 ```
 
 The build refuses a README that says something else than `app.json`, and `tests/test_readme.py` finds a picture that the program would draw differently.
+
+## Look at the website
+
+Impossible SDK makes [minesweeper.impossibleos.co](https://minesweeper.impossibleos.co/) from `page` of `app.json`, `docs/screenshots`, `docs/building.md` and `docs/guide`. `.github/workflows/site.yml` publishes it after each push to `main` and compares it with what was built. To build, audit and compare it from the pinned SDK commit:
+
+```sh
+python3 tools/readme_kit.py site --out build/site --audit
+python3 tools/readme_kit.py audit build/site
+python3 tools/readme_kit.py live same build/site --base https://minesweeper.impossibleos.co/
+```

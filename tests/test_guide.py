@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-GUIDE = ("README", "playing", "keys", "settings", "files", "accessibility")
+GUIDE = ("start", "playing", "keys", "settings", "files", "accessibility")
 KEY_SOURCES = ("play", "menus", "window", "dialog", "session", "settings")
 NAMES = {"ENTER": "Enter", "ALT": "Alt", "ESCAPE": "Escape", "SPACE": "Space", "PAGE_UP": "Page Up", "PAGE_DOWN": "Page Down", "END": "End",
          "HOME": "Home", "LEFT": "Left", "UP": "Up", "RIGHT": "Right", "DOWN": "Down", "F2": "F2", "F10": "F10", "TAB": "Tab",
@@ -284,6 +284,9 @@ COMMANDS = {
         "python3 tools/readme_kit.py screenshots",
         "python3 tools/readme_kit.py readme",
         "python3 tools/readme_kit.py check",
+        "python3 tools/readme_kit.py site --out build/site --audit",
+        "python3 tools/readme_kit.py audit build/site",
+        "python3 tools/readme_kit.py live same build/site --base https://minesweeper.impossibleos.co/",
     ],
 }
 NOT_YET = {"playing": "A Custom board cannot be made yet.", "keys": "The board cannot be zoomed yet.",
@@ -573,7 +576,7 @@ class Guide:
         perf_commands = [line for body in perf_blocks for line in body.splitlines() if line.strip()]
         capture = self.read("src/capture.c")
         scenes = re.findall(r'\{"([^"]+)",', capture)
-        known = {"app_build.py": {"--no-test": (), "--only-limits": ()}, "Minesweeper-capture.exe": {"--design-state": scenes, "--theme": ("dark", "light"), "--out": ("build/frames",)}, "requirements": {"-r": ("tools/ci-requirements.txt",)}, "mkdir": {"-p": ()}, "python3 -m": {"-m": ()}, "python -m": {"-m": ()}}
+        known = {"app_build.py": {"--no-test": (), "--only-limits": ()}, "Minesweeper-capture.exe": {"--design-state": scenes, "--theme": ("dark", "light"), "--out": ("build/frames",)}, "readme_kit.py": {"--out": ("build/site",), "--audit": (), "--base": ("https://minesweeper.impossibleos.co/",), "--live": ()}, "requirements": {"-r": ("tools/ci-requirements.txt",)}, "mkdir": {"-p": ()}, "python3 -m": {"-m": ()}, "python -m": {"-m": ()}}
         for tool in ("measure_input.py", "measure_use.py"):
             known[tool] = {option: () for option in re.findall(r'add_argument\("(--[\w-]+)"', self.read(f"tools/{tool}"))}
         for option in known["Minesweeper-capture.exe"]:
@@ -663,7 +666,7 @@ class Guide:
                 if page == pages[0]:
                     wanted.discard(name)
         for name in sorted(wanted):
-            self.fault(f"docs/guide/README.md has no link to {name}")
+            self.fault(f"docs/guide/start.md has no link to {name}")
 
     def private(self):
         """Says where, and never what: the report of a test is public."""
@@ -760,8 +763,8 @@ class GuideTest(unittest.TestCase):
             ("docs/guide/files.md", "`game.bin.lock`", "`bad.lock`", "files.md does not say: `game.bin.lock`"),
             ("tests/sdk_tiers.json", '"winmm.dll"', '"winmm.dll", "ws2_32.dll"', "tier 3 of the SDK has ws2_32.dll now"),
             ("sdk.json", '"commit": "', '"commit": "0', "tests/sdk_tiers.json is of another SDK than sdk.json"),
-            ("docs/guide/README.md", "(files.md)", "(file.md)", "file.md leads nowhere"),
-            ("docs/guide/README.md", "(settings.md)", "(files.md)", "docs/guide/README.md has no link to docs/guide/settings.md"),
+            ("docs/guide/start.md", "(files.md)", "(file.md)", "file.md leads nowhere"),
+            ("docs/guide/start.md", "(settings.md)", "(files.md)", "docs/guide/start.md has no link to docs/guide/settings.md"),
             ("docs/building.md", "tests.test_guide", "tests.test_guides", "tests.test_guides is not there"),
             ("docs/guide/files.md", "# Files", "# Files\n\nSee /home/someone/notes.", "docs/guide/files.md:3 holds a private path"),
             ("docs/guide/files.md", "# Files", "# Files\n\nSee C:/users/someone/notes.", "docs/guide/files.md:3 holds a private path"),

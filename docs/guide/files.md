@@ -1,5 +1,7 @@
 # Files
 
+Where your saved game lives, how to remove it, and what each notice about saving means.
+
 ## Where your game is
 
 Everything is in the folder `%LOCALAPPDATA%\Minesweeper`. Paste that into the address bar of File Explorer to open it.
