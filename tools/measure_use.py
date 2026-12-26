@@ -81,10 +81,19 @@ def grown(spans, limit, row=2):
     return least if least > limit else 0
 
 
-def growing(series, limits):
-    """What grows in these series, by its name."""
-    found = {what: grown([one[what] for one in series], limits[what]) for what in KEPT}
-    return {what: growth for what, growth in found.items() if growth}
+def growing(series, limits, row=2):
+    """What grows in these series, by its name. Passes only when row consecutive series stay within every limit together."""
+    if len(series) >= row and any(
+        all(one[what] <= limits[what] for one in series[i:i + row] for what in KEPT)
+        for i in range(len(series) - row + 1)
+    ):
+        return {}
+    found = {}
+    if len(series) >= row:
+        found = {what: growth for what in KEPT if (growth := grown([one[what] for one in series], limits[what], row))}
+    if found:
+        return found
+    return {what: peak for what in KEPT if (peak := max(one[what] for one in series)) > limits[what]}
 
 
 def growth_failures(name, series, step):
@@ -92,6 +101,26 @@ def growth_failures(name, series, step):
     limits = allowed(step)
     return [f"{name}: {growth} {what} more with every {step} times, the limit is {limits[what]}"
             for what, growth in growing(series, limits).items()]
+
+
+def crop(frame, width, corner, size=PATCH):
+    """The square patch of a top-down 32-bit picture at this corner."""
+    left, top = corner
+    stride = width*4
+    return b"".join(frame[(top + y)*stride + left*4:(top + y)*stride + (left + size)*4] for y in range(size))
+
+
+def check_step(name, n, half, wanted, before, shown, now):
+    """The fault message when one half of an act did not show in its patch, or None."""
+    if wanted == NEW and now == shown or wanted == REST and now != before:
+        return f"{name}: at time {n + 1} its half {half} {wanted}"
+    return None
+
+
+def series_lines(series):
+    """One line per series with signed deltas for every resource in KEPT."""
+    return [f"  series {index}: " + ", ".join(f"{one[what]} {what}" for what in KEPT)
+            for index, one in enumerate(series, 1)]
 
 
 def switches(process, program):
@@ -418,8 +447,9 @@ def inside(path, times, only, warm, spans, arguments):
             before = shown = game.look(corner)
             for half, (wanted, byte) in enumerate(act(game, n), 1):
                 now = game.look(corner)
-                if wanted == NEW and now == shown or wanted == REST and now != before:
-                    game.missed(f"{act.__name__}: at time {n + 1} its half {half} {wanted}")
+                fault = check_step(act.__name__, n, half, wanted, before, shown, now)
+                if fault:
+                    game.missed(fault)
                 if byte and game.file()[byte[0]] != byte[1]:
                     game.missed(f"{act.__name__}: at time {n + 1} its half {half} is not in the saved game")
                 shown = now
@@ -436,12 +466,25 @@ def inside(path, times, only, warm, spans, arguments):
                 seen, corners = [], []
                 for n in range(2):  # how much it changes, and where that is seen best
                     before = game.look()
-                    most = (0, before)
-                    for _ in act(game, n):
+                    frames, steps, most = [], [], (0, before)
+                    for half, (wanted, byte) in enumerate(act(game, n), 1):
                         now = game.look()
+                        if byte and game.file()[byte[0]] != byte[1]:
+                            game.missed(f"{name}: at time {n + 1} its half {half} is not in the saved game")
+                        frames.append(now)
+                        steps.append((half, wanted))
                         most = max(most, (differ(before, now), now), key=lambda one: one[0])
                     seen.append(most[0])
-                    corners.append(game.most(before, most[1]))
+                    corner = game.most(before, most[1])
+                    corners.append(corner)
+                    patch_at = game.around(game.at[alone[n % 200]]) if act in (hover, flag) else corner
+                    before_patch = shown_patch = crop(before, game.width, patch_at)
+                    for (half, wanted), frame in zip(steps, frames):
+                        now_patch = crop(frame, game.width, patch_at)
+                        fault = check_step(name, n, half, wanted, before_patch, shown_patch, now_patch)
+                        if fault:
+                            game.missed(fault)
+                        shown_patch = now_patch
                 if min(seen) < share:
                     game.missed(f"{name}: changed {min(seen):.4f} of the picture, and at least {share} was to change: the act did not reach the game")
 
@@ -462,6 +505,8 @@ def inside(path, times, only, warm, spans, arguments):
                 total = warm + len(series)*(times - warm)
                 print(f"{name}, {total} times: " + ", ".join(f"{max(0, series[-1][what])} {what}" for what in KEPT) + f" more with {times - warm} times after {warm}; "
                       f"changes {min(seen):.2%} of the picture; {time.perf_counter() - began_at:.0f} s, {len(series)} series", flush=True)
+                for line in series_lines(series):
+                    print(line, flush=True)
                 for text in growth_failures(name, series, times - warm):
                     fail(text)
             except Wrong as error:

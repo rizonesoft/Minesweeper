@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import measure_use  # noqa: E402
 from measure_input import sdk_tools  # noqa: E402
-from measure_use import ACTS, CLOCK, FIRST_MS, KEPT, PARTS, RESTS, SERIES, WORK_MS, allowed, budget, growing, grown, growth_failures, judged  # noqa: E402
+from measure_use import ACTS, CLOCK, FIRST_MS, KEPT, NEW, PARTS, PATCH, REST, RESTS, SERIES, WORK_MS, allowed, budget, check_step, crop, growing, grown, growth_failures, judged, series_lines  # noqa: E402
 WINDOWS = os.name == "nt" or "microsoft" in platform.release().lower()
 
 
@@ -75,6 +75,57 @@ class Verdict(unittest.TestCase):
                 growth_failures("flag", series, 100),
                 [f"flag: {delta} {what} more with every 100 times, the limit is {limit}"],
             )
+
+    def test_disjoint_quiet_windows_do_not_pass(self):
+        quiet = dict.fromkeys(KEPT, 0)
+        disjoint = [{**quiet, "memory_kb": m, "handles": h} for m, h in ((0, 5), (0, 0), (300, 0))]
+        self.assertEqual(
+            growth_failures("flag", disjoint, 900),
+            [
+                "flag: 300 memory_kb more with every 900 times, the limit is 256",
+                "flag: 5 handles more with every 900 times, the limit is 4",
+            ],
+        )
+        common = [{**quiet, "memory_kb": m, "handles": h} for m, h in ((0, 5), (0, 0), (0, 0))]
+        self.assertEqual(growth_failures("flag", common, 900), [])
+        self.assertEqual(
+            growth_failures("flag", [{**quiet, "handles": 5}], 900),
+            ["flag: 5 handles more with every 900 times, the limit is 4"],
+        )
+
+    def test_calibration_step_checks_patch(self):
+        width, height = 100, 100
+        def frame(pixels):
+            data = bytearray(b"\x00\x00\x00\xff" * (width * height))
+            for x, y, value in pixels:
+                at = (y * width + x) * 4
+                data[at:at + 4] = value
+            return bytes(data)
+
+        corner = (10, 10)
+        base = frame([])
+        changed_in = frame([(20, 20, b"\xff\x00\x00\xff")])
+        changed_out = frame([(90, 90, b"\xff\x00\x00\xff")])
+        base_p = crop(base, width, corner, PATCH)
+        in_p = crop(changed_in, width, corner, PATCH)
+        out_p = crop(changed_out, width, corner, PATCH)
+        self.assertIn("half 1", check_step("menu", 0, 1, NEW, base_p, base_p, base_p))
+        self.assertIsNone(check_step("menu", 0, 1, NEW, base_p, base_p, in_p))
+        self.assertIn("half 2", check_step("menu", 0, 2, REST, base_p, in_p, in_p))
+        self.assertIsNone(check_step("menu", 0, 2, REST, base_p, in_p, out_p))
+
+    def test_series_lines_reports_all_deltas(self):
+        series = [
+            {"memory_kb": 120, "handles": -2, "drawing objects": 0, "window objects": 0},
+            {"memory_kb": -40, "handles": 0, "drawing objects": 0, "window objects": 1},
+        ]
+        self.assertEqual(
+            series_lines(series),
+            [
+                "  series 1: 120 memory_kb, -2 handles, 0 drawing objects, 0 window objects",
+                "  series 2: -40 memory_kb, 0 handles, 0 drawing objects, 1 window objects",
+            ],
+        )
 
     def test_timeout_grows_with_a_full_run(self):
         self.assertEqual(budget(["flag"], 200), 1500)

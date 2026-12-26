@@ -573,7 +573,7 @@ class Guide:
         perf_commands = [line for body in perf_blocks for line in body.splitlines() if line.strip()]
         capture = self.read("src/capture.c")
         scenes = re.findall(r'\{"([^"]+)",', capture)
-        known = {"app_build.py": {"--no-test": ()}, "Minesweeper-capture.exe": {"--design-state": scenes, "--theme": ("dark", "light"), "--out": ("build/frames",)}, "requirements": {"-r": ("tools/ci-requirements.txt",)}, "mkdir": {"-p": ()}, "python3 -m": {"-m": ()}, "python -m": {"-m": ()}}
+        known = {"app_build.py": {"--no-test": (), "--only-limits": ()}, "Minesweeper-capture.exe": {"--design-state": scenes, "--theme": ("dark", "light"), "--out": ("build/frames",)}, "requirements": {"-r": ("tools/ci-requirements.txt",)}, "mkdir": {"-p": ()}, "python3 -m": {"-m": ()}, "python -m": {"-m": ()}}
         for tool in ("measure_input.py", "measure_use.py"):
             known[tool] = {option: () for option in re.findall(r'add_argument\("(--[\w-]+)"', self.read(f"tools/{tool}"))}
         for option in known["Minesweeper-capture.exe"]:
@@ -725,6 +725,7 @@ class GuideTest(unittest.TestCase):
             ("docs/guide/keys.md", "| `H` | in practice | Shows a hint. |\n", "| `H` | in practice | Shows a hint. |\n" * 2, "stand there twice"),
             ("docs/guide/playing.md", "(keys.md)", "(files.md)", "files.md is called Keys and pointer"),
             ("docs/building.md", "--no-test", "--bogus", "nothing takes --bogus"),
+            ("docs/performance.md", "--only-limits", "--only-bogus", "docs/performance.md: nothing takes --only-bogus"),
             ("docs/performance.md", "--busy 4", "--bogus 4", "docs/performance.md: nothing takes --bogus 4"),
             ("docs/performance.md", "tools/measure_use.py\n", "tools/measure_use.py --bogus\n", "docs/performance.md: nothing takes --bogus"),
             ("docs/performance.md", "tools/measure_use.py\n", "tools/measure_using.py\n", "docs/performance.md: tools/measure_using.py is not there"),
