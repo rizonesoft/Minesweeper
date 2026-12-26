@@ -159,8 +159,13 @@ class Readme(unittest.TestCase):
         # The copy of the SDK stays as its commit has it, or the next build refuses it.
         cls.addClassCleanup(setattr, sys, "dont_write_bytecode", sys.dont_write_bytecode)
         sys.dont_write_bytecode = True
-        sys.path.insert(0, str(sdk_tools(BUILD / "Minesweeper.exe")))
+        tools_dir = str(sdk_tools(BUILD / "Minesweeper.exe"))
+        cls.addClassCleanup(lambda saved=sys.path[:]: sys.path.__setitem__(slice(None), saved))
+        sys.path.insert(0, tools_dir)
         import program_pages
+        import program_site
+        cls.program_site = program_site
+        sys.path.remove(tools_dir)
 
     def test_readme_says_what_is_so(self):
         self.assertEqual(faults(ROOT), [])
@@ -570,6 +575,16 @@ class Readme(unittest.TestCase):
             with self.assertRaisesRegex(program_site.SiteError, "something else"):
                 program_site.write(program_pages.site(ROOT), non_site)
             self.assertEqual((non_site / "keep.txt").read_text(encoding="utf-8"), "do not touch")
+            # Mixed directory containing sitemap.xml, index.html, and foreign keep.txt is refused and preserved intact.
+            mixed = folder / "mixed-site"
+            mixed.mkdir()
+            (mixed / "sitemap.xml").write_text("<urlset><loc>https://minesweeper.impossibleos.co/</loc></urlset>", encoding="utf-8")
+            (mixed / "index.html").write_text("<html>prior</html>", encoding="utf-8")
+            (mixed / "keep.txt").write_text("keep me", encoding="utf-8")
+            mixed_before = snapshot(mixed)
+            with self.assertRaisesRegex(program_site.SiteError, "something else"):
+                program_site.write(program_pages.site(ROOT), mixed)
+            self.assertEqual(snapshot(mixed), mixed_before)
             # Out-of-boundary output refused.
             with self.assertRaisesRegex(program_site.SiteError, "outside"):
                 program_site.write(program_pages.site(ROOT), folder / "outside", boundary=copy)
@@ -615,13 +630,7 @@ class Readme(unittest.TestCase):
                 program_site.recover(unrelated, expected_origin="<loc>https://minesweeper.impossibleos.co/")
             self.assertEqual((unrelated / "keep.txt").read_text(encoding="utf-8"), "user data")
             self.assertEqual((unrelated_prev / "prev.txt").read_text(encoding="utf-8"), "manual backup")
-            # Real planted audit fault through readme_kit.run_audit exits non-zero.
-            bad = folder / "bad-audit"
-            shutil.copytree(out, bad)
-            idx_bad = bad / "index.html"
-            idx_bad.write_text(idx_bad.read_text(encoding="utf-8").replace('class="copy"', 'class="nocopy"'), encoding="utf-8")
-            r_planted = readme_kit.run_audit(sdk_dir, bad, commit="a" * 40)
-            self.assertNotEqual(r_planted, 0)
+            # Real planted audit fault tested in test_planted_audit_fault_via_wrapper.
             # Local HTTP server post-publish drill via pinned live.py same: clean -> 0, 1-byte mutation -> 3, restore -> 0, unreachable -> 1.
             served = folder / "served"
             shutil.copytree(out, served)
@@ -666,6 +675,43 @@ class Readme(unittest.TestCase):
             # Unreachable host exits 1.
             r_down = subprocess.run([sys.executable, "-B", str(live_script), "same", str(out), "--base", base_url], capture_output=True, text=True)
             self.assertEqual(r_down.returncode, 1, r_down.stderr)
+
+    def test_planted_audit_fault_via_wrapper(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            fake_sdk = folder / "fake-sdk"
+            a11y = fake_sdk / "tools/site/a11y"
+            a11y.mkdir(parents=True)
+            (a11y / "package.json").write_text(json.dumps({"dependencies": {"axe-core": "4.13.0"}}), encoding="utf-8")
+            (a11y / "audit.mjs").write_text(
+                "import fs from 'node:fs';\n"
+                "import path from 'node:path';\n"
+                "const html = fs.readFileSync(path.join(process.argv[2], 'index.html'), 'utf8');\n"
+                "if (!html.includes('class=\"copy\"')) {\n"
+                "  console.error('index.html: missing class=\"copy\"');\n"
+                "  process.exit(1);\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            fake_checkout = folder / "fake-checkout"
+            axe_dir = fake_checkout / "tools/site/a11y/node_modules/axe-core"
+            axe_dir.mkdir(parents=True)
+            (axe_dir / "package.json").write_text(json.dumps({"version": "4.13.0"}), encoding="utf-8")
+            out = folder / "site"
+            self.program_site.write(program_pages.site(ROOT), out)
+            self.assertEqual(readme_kit.run_audit(fake_sdk, out, commit="a" * 40, sdk=fake_checkout), 0)
+            idx_bad = out / "index.html"
+            idx_bad.write_text(idx_bad.read_text(encoding="utf-8").replace('class="copy"', 'class="nocopy"'), encoding="utf-8")
+            self.assertNotEqual(readme_kit.run_audit(fake_sdk, out, commit="a" * 40, sdk=fake_checkout), 0)
+            # build_and_audit calls run_audit cleanly without mutating sys.path.
+            sdk_dir = sdk_tools(BUILD / "Minesweeper.exe").parent
+            saved_path = sys.path[:]
+            built = folder / "built-site"
+            with mock.patch.object(readme_kit, "run_audit", return_value=0) as audit_mock:
+                code = readme_kit.build_and_audit(ROOT, sdk_dir, "a" * 40, built, sdk=fake_checkout, boundary=folder)
+            self.assertEqual(code, 0)
+            audit_mock.assert_called_once()
+            self.assertEqual(sys.path, saved_path)
 
 
 if __name__ == "__main__":

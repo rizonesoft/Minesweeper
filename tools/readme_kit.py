@@ -27,9 +27,16 @@ def pinned_sdk(root=ROOT, sdk=SDK):
     """(commit, folder) for the pinned SDK commit copied out of the history of sdk without modifying sdk."""
     if not (sdk / "tools/app_build.py").is_file():
         raise SystemExit(f"readme_kit: Impossible SDK is not in {sdk}: docs/building.md says how to get it")
-    if str(sdk / "tools") not in sys.path:
-        sys.path.append(str(sdk / "tools"))
-    import app_build
+    tools = str(sdk / "tools")
+    inserted = False
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+        inserted = True
+    try:
+        import app_build
+    finally:
+        if inserted:
+            sys.path.remove(tools)
     commit = app_build.pinned(root)
     return commit, app_build.sdk_at(commit, sdk)
 
@@ -42,11 +49,17 @@ def kit(root=ROOT, sdk=SDK):
 def _load_sdk_modules(sdk_dir):
     sys.dont_write_bytecode = True
     tools_dir = str(sdk_dir / "tools")
+    inserted = False
     if tools_dir not in sys.path:
         sys.path.insert(0, tools_dir)
-    import program_pages
-    import program_site
-    return program_pages, program_site
+        inserted = True
+    try:
+        import program_pages
+        import program_site
+        return program_pages, program_site
+    finally:
+        if inserted and tools_dir in sys.path:
+            sys.path.remove(tools_dir)
 
 
 def _link_dir(target, link_path):

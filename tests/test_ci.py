@@ -186,7 +186,7 @@ class Workflow(unittest.TestCase):
 
     def test_what_has_to_run_on_linux(self):
         self.assertEqual(set(ci_tests.LINUX), BOTH)
-        self.assertEqual(ci_tests.LINUX_ONLY, ["test_appearance.Appearance.test_page_advances"])
+        self.assertEqual(ci_tests.LINUX_ONLY, ["test_appearance.Appearance.test_page_advances", "test_readme.Readme.test_site_symlink_refusal_via_wrapper"])
         for name in ci_tests.LINUX:  # a test that skips itself there makes the whole run fail, but only at its end
             if name != "test_ci":
                 self.assertNotIn("self.skipTest(", (ROOT / f"tests/{name}.py").read_text(encoding="utf-8"), name)

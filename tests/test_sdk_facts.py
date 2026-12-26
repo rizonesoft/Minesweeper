@@ -38,22 +38,26 @@ class SdkFacts(unittest.TestCase):
     def test_the_record_is_of_the_commit_that_it_names(self):
         """After a move of the pin, neither a build folder, nor the variable, nor the files of the SDK's checkout may bring in an older SDK."""
         with tempfile.TemporaryDirectory() as folder:
-            sdk, cache, commits = Path(folder, "SDK"), Path(folder, "cache"), []
-            (sdk / "abi").mkdir(parents=True)
-            ci_tests.git("init", "--quiet", folder=sdk)
-            for library in ("winmm.dll", "ws2_32.dll"):
-                (sdk / "abi/tiers.json").write_text(json.dumps({"tiers": [{"tier": 0, "functions": {library: []}}]}), encoding="utf-8")
-                ci_tests.git("add", "-A", folder=sdk)
-                ci_tests.git("-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "--quiet", "-m", library, folder=sdk)
-                commits.append(ci_tests.git("rev-parse", "HEAD", folder=sdk))
-            ci_tests.git("checkout", "--quiet", "--detach", commits[0], folder=sdk)
-            older = sdk_at(commits[0], sdk=sdk, cache=cache)
-            (cache / "CMakeCache.txt").write_text(f"IMPOSSIBLE_SDK_DIR:PATH={older}\n", encoding="utf-8")
-            with mock.patch.dict(os.environ, IMPOSSIBLE_SDK_DIR=str(older), IMPOSSIBLE_BUILD=str(cache)):
-                self.assertEqual(record(commits[1], sdk=sdk, cache=cache), {"commit": commits[1], "libraries": [["ws2_32.dll"]]})
-            (older / "abi/tiers.json").write_text("{}", encoding="utf-8")
-            with self.assertRaisesRegex(SystemExit, "is not the SDK at that commit"):
-                record(commits[0], sdk=sdk, cache=cache)
+            try:
+                sdk, cache, commits = Path(folder, "SDK"), Path(folder, "cache"), []
+                (sdk / "abi").mkdir(parents=True)
+                ci_tests.git("init", "--quiet", folder=sdk)
+                for library in ("winmm.dll", "ws2_32.dll"):
+                    (sdk / "abi/tiers.json").write_text(json.dumps({"tiers": [{"tier": 0, "functions": {library: []}}]}), encoding="utf-8")
+                    ci_tests.git("add", "-A", folder=sdk)
+                    ci_tests.git("-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "--quiet", "-m", library, folder=sdk)
+                    commits.append(ci_tests.git("rev-parse", "HEAD", folder=sdk))
+                ci_tests.git("checkout", "--quiet", "--detach", commits[0], folder=sdk)
+                older = sdk_at(commits[0], sdk=sdk, cache=cache)
+                (cache / "CMakeCache.txt").write_text(f"IMPOSSIBLE_SDK_DIR:PATH={older}\n", encoding="utf-8")
+                with mock.patch.dict(os.environ, IMPOSSIBLE_SDK_DIR=str(older), IMPOSSIBLE_BUILD=str(cache)):
+                    self.assertEqual(record(commits[1], sdk=sdk, cache=cache), {"commit": commits[1], "libraries": [["ws2_32.dll"]]})
+                (older / "abi/tiers.json").write_text("{}", encoding="utf-8")
+                with self.assertRaisesRegex(SystemExit, "is not the SDK at that commit"):
+                    record(commits[0], sdk=sdk, cache=cache)
+            finally:
+                # app_build.sdk_at() holds sdk-<commit>.used open until process exit or give_back(), causing WinError 32 on Windows temp cleanup.
+                ci_tests.sdk_module("app_build").give_back()
 
     def test_the_build_takes_its_options(self):
         """docs/building.md builds with tools/app_build.py of the SDK, a folder and --no-test."""

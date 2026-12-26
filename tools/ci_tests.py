@@ -53,7 +53,7 @@ PARTS = {
 }
 # What runs on Linux as well, and what runs there instead.
 LINUX = ["test_check_design", "test_check_native", "test_ci", "test_guide", "test_measure_input", "test_sdk_ready"]
-LINUX_ONLY = ["test_appearance.Appearance.test_page_advances"]
+LINUX_ONLY = ["test_appearance.Appearance.test_page_advances", "test_readme.Readme.test_site_symlink_refusal_via_wrapper"]
 # What no machine of GitHub can run, each with the reason that the test itself gives when it is skipped.
 NOT_THERE = {
     "test_window.Window.test_input_is_seen_at_once":
