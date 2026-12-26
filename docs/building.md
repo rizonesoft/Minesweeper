@@ -67,10 +67,11 @@ Every push to `main` and every pull request is built and tested by `.github/work
 | Test on Linux | Linux | Runs the tests that need no Windows program |
 | Every test ran | Linux | Compares the reports with the list of all tests |
 
-Two tests do not run there. Run them on a computer of your own:
+Three tests do not run there. Run them on a computer of your own:
 
 - `test_input_is_seen_at_once`: the display of a hosted machine is not at 150 percent, where the limit is set. Run `python3 tools/measure_input.py --busy 4 --sounds`.
 - `test_real_program`: a hosted machine has no sound device. Run `python3 -m unittest tests.test_sounds.Played.test_real_program`.
+- `test_production_audit_rejects_planted_fault`: build.yml does not install the Node packages of tools/site/a11y; site.yml audits the site. Run `python3 -m unittest tests.test_readme.Readme.test_production_audit_rejects_planted_fault`.
 
 `tools/ci_tests.py` says what a green run is worth. For a commit that is not on `main` and changes the workflow, a test or a tool, it names the files that a person has to read first:
 

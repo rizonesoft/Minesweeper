@@ -713,6 +713,30 @@ class Readme(unittest.TestCase):
             audit_mock.assert_called_once()
             self.assertEqual(sys.path, saved_path)
 
+    @unittest.skipUnless(
+        (readme_kit.SDK / "tools/site/a11y/node_modules").is_dir(),
+        "build.yml does not install the Node packages of tools/site/a11y; site.yml audits the site",
+    )
+    def test_production_audit_rejects_planted_fault(self):
+        """Runs the pinned production audit.mjs against a mutated site (missing Copy button) and proves prior output stays byte-for-byte intact."""
+        sdk_dir = sdk_tools(BUILD / "Minesweeper.exe").parent
+        commit = json.loads((ROOT / "sdk.json").read_text(encoding="utf-8"))["commit"]
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder, "site")
+            good_files = program_pages.site(ROOT)
+            self.program_site.write(good_files, out)
+            (out / "index.html").write_text((out / "index.html").read_text(encoding="utf-8") + "<!-- prior-prod -->", encoding="utf-8")
+            (out / "docs/start.html").write_text((out / "docs/start.html").read_text(encoding="utf-8") + "<!-- prior-prod-start -->", encoding="utf-8")
+            before = {p.relative_to(out).as_posix(): p.read_bytes() for p in sorted(out.rglob("*")) if p.is_file()}
+            bad_files = dict(good_files)
+            bad_files["index.html"] = bad_files["index.html"].replace('class="copy"', 'class="nocopy"')
+            self.assertNotEqual(bad_files["index.html"], good_files["index.html"])
+            with mock.patch.object(program_pages, "site", return_value=bad_files):
+                code = readme_kit.build_and_audit(ROOT, sdk_dir, commit, out, boundary=Path(folder))
+            self.assertNotEqual(code, 0)
+            after = {p.relative_to(out).as_posix(): p.read_bytes() for p in sorted(out.rglob("*")) if p.is_file()}
+            self.assertEqual(after, before)
+
 
 if __name__ == "__main__":
     unittest.main()

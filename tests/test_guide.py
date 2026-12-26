@@ -295,7 +295,12 @@ COMMANDS = {
 NOT_YET = {"playing": "A Custom board cannot be made yet.", "keys": "The board cannot be zoomed yet.",
            "accessibility": "A screen reader is not told what is on the board yet."}
 # The commands within a sentence, each of which was run as it stands there. No page has another one.
-SPOKEN = ["git -C ../SDK fetch", "python3 tools/measure_input.py --busy 4 --sounds", "python3 -m unittest tests.test_sounds.Played.test_real_program"]
+SPOKEN = [
+    "git -C ../SDK fetch",
+    "python3 tools/measure_input.py --busy 4 --sounds",
+    "python3 -m unittest tests.test_sounds.Played.test_real_program",
+    "python3 -m unittest tests.test_readme.Readme.test_production_audit_rejects_planted_fault",
+]
 # What tiers 0 to 3 of the SDK may use. None of these has a function for a network.
 LIBRARIES = {"kernel32.dll", "user32.dll", "gdi32.dll", "shell32.dll", "winmm.dll", "oleaut32.dll", "uiautomationcore.dll"}
 
