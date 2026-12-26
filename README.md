@@ -27,7 +27,7 @@ A mine-finding puzzle whose boards never need a guess, on squares or hexagons.
 <!-- page:status -->
 
 > [!NOTE]
-> **Status: no release yet today.** It is being built, and parts of it are missing.
+> **Status: no release yet.** It is being built, and parts of it are missing.
 
 <!-- /page:status -->
 
