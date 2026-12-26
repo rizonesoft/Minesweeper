@@ -1,0 +1,108 @@
+{
+  "ref": "D01 T01 \u00a734",
+  "title": "Website",
+  "implementation_sha": "3e5b6c96c09f8802982c5cf9ab08709cad31e051",
+  "date": "2026-12-26",
+  "reviews": [
+    {
+      "round": 1,
+      "report": "docs/reviews/01-minesweeper/D01-T01-s34.md",
+      "verdict": "fixed",
+      "writer_model": "gemini-pro-orchestrator-neon"
+    }
+  ],
+  "checks": [
+    "python3 tools/readme_kit.py site --out build/site --audit && python3 tools/readme_kit.py live same build/site --base https://minesweeper.impossibleos.co/ -> 10 pages, 6 ways each, and heard: no fault; 30 files are live as built (SDK 05cdfbaaac21); mut=3 down=1 404=404",
+    "WSL+Windows unittest & NTFS audit -> WSL 47/47 + 29/29 + 28/28 OK; Windows planted-fault OK + WIN_BUILD_AUDIT_RC=0 WIN_AUDIT_RC=0; s34_live_visit.py LIVE VISIT PASSED; Opus Round 5 DESIGN: clean",
+    "GitHub Build https://github.com/rizonesoft/Minesweeper/actions/runs/51919418553 & Site https://github.com/rizonesoft/Minesweeper/actions/runs/51919418953 on 3e5b6c96c09f8802982c5cf9ab08709cad31e051 -> success"
+  ],
+  "completion": {
+    "report": "docs/reviews/01-minesweeper/D01-T01-s34.md",
+    "verdict": "filed",
+    "candidate": "3e5b6c96c09f8802982c5cf9ab08709cad31e051",
+    "reviewer": "astra",
+    "model": "gpt-6.3-astra",
+    "filed": [
+      "D01 T01 \u00a737",
+      "D01 T01 \u00a738"
+    ],
+    "writer_model": "gemini-pro-orchestrator-neon"
+  },
+  "rounds_spent": 1,
+  "round_cap": 33,
+  "plan": {
+    "report": "docs/reviews/01-minesweeper/D01-T01-s34.md",
+    "candidate": "43990c8bfeace55481b3b60a8e44a41a4bc1301f",
+    "reviewer": "astra",
+    "model": "gpt-6.3-astra",
+    "effort": "medium",
+    "lenses": [
+      "plan"
+    ],
+    "writer_model": "gemini-pro-orchestrator-neon"
+  },
+  "schedule_sha": "43990c8bfeace55481b3b60a8e44a41a4bc1301f",
+  "schedule": {
+    "policy": "three-pass",
+    "pass_cap": 33,
+    "blocking": [
+      "P1",
+      "P2"
+    ],
+    "finding_classes": true,
+    "recurrence_cap": 3,
+    "replan_cap": 2,
+    "threat_model": true,
+    "plan": {
+      "effort": "medium",
+      "lenses": [
+        "plan"
+      ]
+    },
+    "rounds": [
+      {
+        "effort": "medium",
+        "lenses": [
+          "adversarial",
+          "integration",
+          "source-defect",
+          "consistency",
+          "quality",
+          "optimization",
+          "design"
+        ]
+      }
+    ],
+    "completion": {
+      "effort": "low",
+      "lenses": [
+        "plan-delivery",
+        "record",
+        "excellence"
+      ]
+    },
+    "reconciliation": {
+      "effort": "low",
+      "lenses": [
+        "adversarial",
+        "integration",
+        "plan-delivery",
+        "record"
+      ]
+    },
+    "lenses": {
+      "thread-safety": "Which state is reached from two threads (UI, worker, callback, timer) without one lock or atomic owning it, and which lock order, wait, cancellation or teardown can deadlock or run after its owner is gone?",
+      "memory-safety": "Which pointer, reference, view, handle or iterator can outlive what it refers to, and which size, index or cast is trusted unchecked?"
+    }
+  },
+  "passes_spent": 4,
+  "pass_cap": 33,
+  "writer_model": "gemini-pro-orchestrator-neon",
+  "reconciliations": [
+    {
+      "run": "2026-12-26T08:09:11Z",
+      "candidate": "3e5b6c96c09f8802982c5cf9ab08709cad31e051",
+      "writer_model": "gemini-pro-orchestrator-neon"
+    }
+  ]
+}

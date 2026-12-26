@@ -65,9 +65,11 @@ title: "TODO-01 -- Minesweeper"
 | 31 | §31 | README, banner and pictures | §32, §33 | [x] |
 | 32 | §32 | User guide | §19, §20, §21 | [x] |
 | 33 | §33 | Build and tests on GitHub | §9 | [x] |
-| 34 | §34 | Website | §31 | [ ] |
+| 34 | §34 | Website | §31 | [x] |
 | 35 | §35 | Drift checks and repair | §31, §33 | [ ] |
 | 36 | §36 | Show a move before it is saved | §21, §29 | [ ] |
+| 37 | §37 | Direct download from website | §27, §34 | [ ] |
+| 38 | §38 | Site kit inline code wrapping | §34 | [ ] |
 
 ## 1. Board and rules
 > **Started:** 2026-12-17T02:51:41Z
@@ -1568,9 +1570,12 @@ The operator asked for a site of its own at `minesweeper.impossibleos.co`. GitHu
 - [x] Publish the home page (`index.html` with direct link to `docs/building.html` and build commands), `docs/building.html` (from `docs/building.md` with prerequisites and Windows/WSL commands, navigable with scripts disabled), `docs/index.html`, and `docs/<stem>.html` for every file in `docs/guide/` (`start.md`, `playing.md`, `keys.md`, `settings.md`, `files.md`, `accessibility.md`) via `.github/workflows/site.yml` (`needs: repair`, `if: ${{ !failure() && !cancelled() }}`, passing `commit: ${{ github.event_name == 'push' && github.sha || '' }}`). Done when: `https://minesweeper.impossibleos.co/` answers HTTPS with a valid certificate, every built page matches byte for byte (`live.py same` exit 0; 1-byte mutation exits 3 naming the changed file; unreachable host exits 1), an unknown path returns the kit's 404 page, and automated tests prove workflow `commit` and failure guards reject superseded or failed-repair deploys while missing screenshot, unreadable `family.json`, interrupted write, file lock, non-site output folder, and planted `audit.mjs` fault each exit non-zero leaving prior output and published bytes intact. Cheaper substitute: the README as a page.
 - [x] Check it as a visitor. Done when: the kit's `audit.mjs` (contrast, keyboard, screen reader, phone width, 4 malformed search indexes, delayed search response and dismissal, `.copy` clipboard read-back and selection fallback on refusal, JS disabled and `app.js` blocked separately) passes on the built site; a live visit to `https://minesweeper.impossibleos.co/` across Chromium, Firefox, and WebKit verifies direct home-page route to `docs/building.html` (also with JS disabled), `/` search shortcut with visible `<kbd>/</kbd>` guidance, search hits for each guide page plus miss, delayed response, query change, Escape and click-outside dismissal, and missing/malformed `search.json` with polite `aria-live` announcements, phone menu open/close/announcement by keyboard alone, Copy exact clipboard read-back and selection fallback after refusal, reading and system theme with JS disabled and `app.js` blocked (no dead controls), every internal and external link answering, social card matching `identity/social-preview.png`, and `sitemap.xml` listing each page once; plus Claude Opus design check on desktop and mobile light/dark PNG captures of the live site. Cheaper substitute: a look at the desktop.
 - [x] Link it. Done when: `README.md`, the GitHub repository About box (`homepageUrl`), and Impossible SDK `site/family.json` (`"site": "https://minesweeper.impossibleos.co/"`, contributed via `../SDK/tools/contribute.py` after the live site answers, published on `https://sdk.impossibleos.co/`, and pinned in `sdk.json`) all name `https://minesweeper.impossibleos.co/`, each link answers, and regeneration, `audit.mjs`, GitHub Pages deploy, `live.py same`, and family-link checks all re-run and pass on that final SDK pin. Cheaper substitute: the README alone. **Corrected 2026-12-26:** the About box is the GitHub repository About box (`homepageUrl`), and the family list is `site/family.json` of Impossible SDK.
-- [ ] Commit: `site: minesweeper.impossibleos.co`
+- [x] Commit: `site: minesweeper.impossibleos.co`
 
 **Test checkpoint:** `python3 tools/readme_kit.py live same build/site --base https://minesweeper.impossibleos.co/` exits 0 on the final-pin published site, exits 3 naming the mutated file against a copy with one changed byte, and exits 1 against an unreachable host; `python3 tools/readme_kit.py audit build/site` (invoking `audit.mjs build/site program` from the pinned SDK) exits 0 and exits non-zero on a planted program-specific fault; `python3 -m unittest tests.test_readme tests.test_guide tests.test_ci` passes on WSL and Windows (including workflow guard, missing-picture, unreadable-family, symlink/boundary refusal, and interrupted-write preservation tests).
+
+> **Verified:** 2026-12-26 | §34 | 3e5b6c96c09f8802982c5cf9ab08709cad31e051
+> **Review:** `docs/reviews/d01-t01-s34.json`
 
 ## 35. Drift checks and repair
 
@@ -1618,6 +1623,51 @@ A flag and an opening are saved in `event` of `src/session.c` before Windows ask
 - [ ] Commit: `session: a move shows before it is saved`
 
 **Test checkpoint:** `python3 -m unittest tests.test_picture_first` passes and fails for a build that saves before the picture; `python3 tools/measure_input.py --busy 4 --busy-disk 2 --move-limit 12` exits 0, and exits 1 for that build and names a flag or an opening.
+
+## 37. Direct download from website
+
+Filed from D01 T01 §34 completion/reconciliation gap 4 (`docs/reviews/01-minesweeper/D01-T01-s34.md`). Once the first release exists after §27, publish a direct one-action Windows download button on `https://minesweeper.impossibleos.co/` so visitors do not have to clone and build the source first.
+
+**Phase:** 3
+**Needs:** site-kit
+**Surface:** no
+**Threat model:** release URL, SHA-256 checksum, and signature metadata come from `app.json` and GitHub Releases; static pages serve no untrusted third-party scripts; broken or unverified release links must fail the site build before deployment.
+
+**Build order:**
+
+1. Add release download metadata in `app.json` (and SDK site kit support if missing) after §27 publishes a release. Done when: `python3 tools/readme_kit.py check` validates the release metadata.
+2. Render and test the direct download button and SHA-256 link on `index.html`, including with JavaScript disabled. Done when: `audit.mjs` and `live.py same` pass on the published site.
+
+- [ ] Point `app.json` at the published release asset URL, version, and SHA-256 hash after §27 ships a release. Done when: `python3 tools/readme_kit.py check` exits 0 and refuses a mismatched or non-HTTPS URL. Cheaper substitute: a hand-edited link in `README.md`.
+- [ ] Show a single-action download button on `index.html` alongside its checksum and release notes link, working with JavaScript disabled. Done when: `tests/test_readme.py` and a live browser visit verify the link returns HTTP 200 and matches the release SHA-256. Cheaper substitute: linking to the GitHub repository root.
+- [ ] Confirm `audit.mjs` and `live.py same` pass on the rebuilt site with the release download button. Done when: `.github/workflows/site.yml` deploys cleanly and `live.py same` exits 0. Cheaper substitute: skipping live verification.
+- [ ] Commit: `site: link release download`
+
+**Test checkpoint:** `python3 tools/readme_kit.py check && python3 tools/readme_kit.py site --out build/site --audit && python3 tools/readme_kit.py live same build/site --base https://minesweeper.impossibleos.co/` exits 0 with the download link returning HTTP 200 and matching the release SHA-256.
+
+## 38. Site kit inline code wrapping
+
+Filed from D01 T01 §34 completion/reconciliation gap 5 (`docs/reviews/01-minesweeper/D01-T01-s34.md`) and proposal 11 in `docs/design-proposals.md`. Inline `<code>` tokens inside paragraphs and bullet lists can break mid-flag, mid-path, or mid-identifier (`--busy 4 --` / `sounds`, `git -C` / `../SDK fetch`, `tools/ci-` / `requirements.txt`, `...rejects_plan` / `ted_fault`). Changing the shared Impossible SDK site kit look requires operator approval.
+
+**Phase:** 99
+**Needs:** operator
+**Surface:** yes
+**Fidelity:** `docs/design-proposals.md`
+**Job:** Keep inline CLI flags, paths, and identifiers readable without mid-token wrapping on desktop and phone pages.
+**Treatment:** Update shared Impossible SDK `site/style.css` typography rules so inline `<code>` tokens stay unbroken where they fit without horizontal overflow.
+**Chrome:** Impossible SDK shared site kit documentation page (`docs/building.html` and `docs/*.html`).
+**Threat model:** CSS-only typography change in Impossible SDK's shared `site/style.css`; must not introduce horizontal overflow on 390 px mobile viewports across desktop and phone browsers.
+
+**Build order:**
+
+1. Obtain operator approval for the typography update to the shared Impossible SDK site kit (`site/style.css`). Done when: approval is recorded and the SDK change lands on main.
+2. Adopt the new SDK pin and verify desktop and mobile light/dark renders with Claude Opus. Done when: `audit.mjs` passes with zero horizontal overflow and the Opus check returns `DESIGN: clean`.
+
+- [ ] Contribute the approved `site/style.css` inline `<code>` wrapping fix to Impossible SDK via `../SDK/tools/contribute.py` so flags and short tokens stay unbroken where they fit without overflowing narrow mobile viewports. Done when: SDK `site` and `audit.mjs` pass on desktop and 390 px mobile widths. Cheaper substitute: hiding overflow in CSS.
+- [ ] Pin the updated SDK commit in `sdk.json`, rebuild and deploy `https://minesweeper.impossibleos.co/`, and confirm zero mid-flag breaks and zero mobile overflow in Claude Opus desktop/mobile light/dark design checks. Done when: `live.py same` exits 0 and Opus returns `DESIGN: clean`. Cheaper substitute: desktop screenshot only.
+- [ ] Commit: `site: adopt SDK inline code wrapping`
+
+**Test checkpoint:** `python3 tools/readme_kit.py site --out build/site --audit && python3 tools/readme_kit.py live same build/site --base https://minesweeper.impossibleos.co/` exits 0, mobile 390 px has zero horizontal overflow, and Claude Opus visual check returns `DESIGN: clean`.
 
 ## Verification
 
