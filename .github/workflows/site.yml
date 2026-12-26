@@ -28,34 +28,37 @@ jobs:
     timeout-minutes: 35
     permissions:
       contents: read
+      actions: read
     outputs:
       commit: ${{ steps.check.outputs.commit }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: main
           fetch-depth: 0
           path: program
           persist-credentials: false
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: rizonesoft/ImpossibleSDK
           ref: main
           fetch-depth: 0
           path: SDK
           persist-credentials: false
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
-          python-version: "3.13"
+          python-version: "3.14"
       - name: Install Python test dependencies
         run: python -m pip install --disable-pip-version-check -r program/tools/ci-requirements.txt
-      - name: Check pages, guide, drift suite, and push build
+      - name: Check pages, guide, drift suite, and build proof
         id: check
         working-directory: program
         env:
           EVENT_NAME: ${{ github.event_name }}
           EVENT_SHA: ${{ github.sha }}
+          REPAIR_RESULT: ${{ needs.repair.result }}
           GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = "push" ]; then
@@ -64,7 +67,14 @@ jobs:
           COMMIT=$(git rev-parse HEAD)
           python3 tools/readme_kit.py check --no-pictures
           python3 -m unittest tests.test_guide tests.test_drift
-          if [ "$EVENT_NAME" = "push" ]; then
+          require_build=1
+          if [ "$EVENT_NAME" != "push" ] && [ "$REPAIR_RESULT" = "success" ]; then
+            committer=$(gh api "repos/${REPOSITORY}/commits/${COMMIT}" --jq '.committer.login // ""')
+            if [ "$committer" = "github-actions[bot]" ]; then
+              require_build=0
+            fi
+          fi
+          if [ "$require_build" -eq 1 ]; then
             passed=0
             for try in $(seq 1 30); do
               code=0

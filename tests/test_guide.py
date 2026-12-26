@@ -332,7 +332,7 @@ class Guide:
 
     def holds(self, name, sentence):
         if sentence not in re.sub(r"\s+", " ", self.page(name)):
-            self.fault(f"{name}.md does not say: {sentence}")
+            self.fault(f"docs/guide/{name}.md does not say: {sentence}")
 
     def acted_on(self, name):
         """The keys that a source compares with, in the words of the guide. Spaces between the parts do not matter."""
@@ -404,7 +404,7 @@ class Guide:
 
     def rows(self, place, rows, tables, code):
         shown = [(", ".join(f"`{key}`" for key in keys.split(", ")) if code else keys, when, what) for keys, when, what, *_ in rows]
-        self.exact("keys.md", place, shown, tables.get(place, []))
+        self.exact("docs/guide/keys.md", place, shown, tables.get(place, []))
         for keys, _, _, source, line, program, part, checks in rows:
             if line not in self.source(source):
                 self.fault(f"{place}, {keys}: src/{source}.c no longer has {line}")
@@ -417,7 +417,7 @@ class Guide:
         self.rows("Mouse, touch and pen", POINTER, tables, False)
         for place in tables:
             if place not in KEYS and place != "Mouse, touch and pen":
-                self.fault(f"keys.md: this test knows no table {place}")
+                self.fault(f"docs/guide/keys.md: this test knows no table {place}")
         named = {key.split("+")[-1] for rows in KEYS.values() for keys, *_ in rows for key in keys.split(", ")}
         acted = set(MENU_KEYS)
         for source in KEY_SOURCES:
@@ -426,7 +426,7 @@ class Guide:
                 self.fault(f"src/{source}.c acts on {key}, and keys.md has no row for it")
             acted |= keys
         for key in sorted(named - acted):
-            self.fault(f"keys.md has {key}, and no source acts on it")
+            self.fault(f"docs/guide/keys.md has {key}, and no source acts on it")
         self.holds("keys", NOT_YET["keys"])
 
     def playing(self):
@@ -447,7 +447,7 @@ class Guide:
         for name, hint in levels:
             size, _, mines = hint.partition(" · ")
             if (name, size, mines.removesuffix(" mines")) not in rows:
-                self.fault(f"playing.md has no row {name} | {hint}")
+                self.fault(f"docs/guide/playing.md has no row {name} | {hint}")
         for text in ("The board is hidden while you are away.",):
             if text not in self.source("pause"):
                 self.fault(f"src/pause.c no longer says: {text}")
@@ -474,9 +474,9 @@ class Guide:
             value = int(first[0].get(fields.get(title), 0))
             row = (title, caption, themes[value] if title == "App theme" else "On" if value else "Off")
             if row not in rows:
-                self.fault(f"settings.md has no row {' | '.join(row)}")
+                self.fault(f"docs/guide/settings.md has no row {' | '.join(row)}")
         if len(rows) != len(cards):
-            self.fault("settings.md has a row that src/settings.c has no card for")
+            self.fault("docs/guide/settings.md has a row that src/settings.c has no card for")
         for theme in themes:
             self.holds("settings", f"**{theme}**")
         self.holds("settings", RESET)
@@ -524,9 +524,9 @@ class Guide:
         for notice, happened, buttons in NOTICES:
             block = f"### {notice}\n\n{happened}\n\n" + "".join(f"- **{button}** {does}\n" for button, does in buttons) + "\n"
             if block not in page:
-                self.fault(f"files.md does not say of {notice} what the program does")
+                self.fault(f"docs/guide/files.md does not say of {notice} what the program does")
         if re.findall(r"^### (.+)$", page, re.M) != [notice for notice, *_ in NOTICES]:
-            self.fault("files.md has a notice twice, or one that the program does not have")
+            self.fault("docs/guide/files.md has a notice twice, or one that the program does not have")
         shown = self.buttons(session)
         if shown != {notice: [button for button, _ in buttons] for notice, _, buttons in NOTICES}:
             self.fault(f"src/session.c shows other notices or buttons: {shown}")
@@ -548,7 +548,7 @@ class Guide:
         if '"Not saved"' not in self.source("window"):
             self.fault("src/window.c no longer says Not saved")
         if not re.search(r"^impossible_add_program\(Minesweeper WINDOW TIER 3 ", self.read("CMakeLists.txt"), re.M):
-            self.fault("Minesweeper is no longer built at tier 3, so what files.md says of a network has to be looked at again")
+            self.fault("Minesweeper is no longer built at tier 3, so what docs/guide/files.md says of a network has to be looked at again")
         try:
             pin, tiers = (json.loads(self.read(path)) for path in ("sdk.json", "tests/sdk_tiers.json"))
         except json.JSONDecodeError as error:
@@ -557,18 +557,18 @@ class Guide:
             self.fault("tests/sdk_tiers.json is of another SDK than sdk.json: python3 tests/test_sdk_facts.py --write")
         for tier in range(4):
             for more in sorted(set(tiers["libraries"][tier]) - LIBRARIES):
-                self.fault(f"tier {tier} of the SDK has {more} now, so what files.md says of a network has to be looked at again")
+                self.fault(f"tier {tier} of the SDK has {more} now, so what docs/guide/files.md says of a network has to be looked at again")
 
     def accessibility(self):
         rows = [row for table in self.tables("accessibility").values() for row in table]
-        self.exact("accessibility.md", "claims", [(claim, f"`{part}` of `{program}-tests`") for claim, program, part, _ in ACCESS], rows)
+        self.exact("docs/guide/accessibility.md", "claims", [(claim, f"`{part}` of `{program}-tests`") for claim, program, part, _ in ACCESS], rows)
         for claim, program, part, checks in ACCESS:
             self.proved(claim, program, part, checks)
         self.holds("accessibility", "Larger text in Windows enlarges the title bar alone.")
         self.holds("accessibility", NOT_YET["accessibility"])
         scaled = [path.name for path in sorted((self.root / "src").glob("*.c")) if "text_scale_percent" in path.read_text(encoding="utf-8")]
         if scaled != ["session.c"]:
-            self.fault(f"the text size of Windows is read in {scaled}, so accessibility.md has to be looked at again")
+            self.fault(f"the text size of Windows is read in {scaled}, so docs/guide/accessibility.md has to be looked at again")
 
     def building(self):
         page = self.read("docs/building.md")
@@ -628,7 +628,7 @@ class Guide:
         flow = self.read(".github/workflows/build.yml")
         jobs = re.findall(r"^    name: ([^\n($]+?)(?: \([^\n]*)?\n(?:    (?!name:|steps:)[^\n]*\n)*?    runs-on: (\w+)-", flow, re.M)
         if len(jobs) != len(re.findall(r"^  [\w-]+:\n    name:", flow, re.M)) or not jobs:
-            self.fault("build.yml: its jobs were not found")
+            self.fault(".github/workflows/build.yml: its jobs were not found")
         jobs = [(name, {"windows": "Windows", "ubuntu": "Linux"}.get(system, system)) for name, system in jobs]
         there = [row[:2] for row in rows if len(row) == 3 and row[1] in ("Windows", "Linux")]
         for job in jobs:

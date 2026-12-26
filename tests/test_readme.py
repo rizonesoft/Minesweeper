@@ -455,12 +455,17 @@ class Readme(unittest.TestCase):
         self.assertEqual(look["if"], "${{ !failure() && !cancelled() }}")
         self.assertEqual(look["runs-on"], "ubuntu-latest")
         self.assertEqual(look["timeout-minutes"], 35)
-        self.assertEqual(look["permissions"], {"contents": "read"})
+        self.assertEqual(look["permissions"], {"contents": "read", "actions": "read"})
         self.assertEqual(look["outputs"]["commit"], "${{ steps.check.outputs.commit }}")
+        for step in look["steps"]:
+            if "uses" in step:
+                self.assertRegex(step["uses"], r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$")
         check_step = next(s for s in look["steps"] if s.get("id") == "check")
         self.assertIn("python3 tools/readme_kit.py check --no-pictures", check_step["run"])
         self.assertIn("python3 -m unittest tests.test_guide tests.test_drift", check_step["run"])
         self.assertIn('python3 tools/ci_tests.py of "$COMMIT"', check_step["run"])
+        self.assertIn('if [ "$require_build" -eq 1 ]', check_step["run"])
+        self.assertIn('github-actions[bot]', check_step["run"])
         self.assertEqual(site["needs"], "look")
         self.assertEqual(site["if"], "${{ !cancelled() && needs.look.result == 'success' }}")
         self.assertEqual(site["with"]["commit"], "${{ needs.look.outputs.commit }}")
