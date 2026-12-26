@@ -425,6 +425,7 @@ class Readme(unittest.TestCase):
             self.assertTrue((out / "docs/building.html").is_file())
 
     def test_site_workflow_guards(self):
+        import textwrap
         import yaml
         wf = yaml.safe_load((ROOT / ".github/workflows/site.yml").read_text(encoding="utf-8"))
         triggers = wf.get("on", wf.get(True))
@@ -436,11 +437,116 @@ class Readme(unittest.TestCase):
         self.assertEqual(site["needs"], "repair")
         self.assertEqual(site["if"], "${{ !failure() && !cancelled() }}")
         self.assertEqual(site["with"]["commit"], "${{ github.event_name == 'push' && github.sha || '' }}")
+        # Exercise the pinned SDK program-site.yml PASSED and git ls-remote CHECKED guards in a temp git repo.
+        sdk_dir = sdk_tools(BUILD / "Minesweeper.exe").parent
+        reusable = (sdk_dir / ".github/workflows/program-site.yml").read_text(encoding="utf-8")
+        build_py = textwrap.dedent(reusable.split("        env:\n          PASSED: ${{ inputs.commit }}\n        run: |\n          python3 - <<'PY'\n")[1].split("\n          PY\n")[0])
+        deploy_sh = textwrap.dedent(reusable.split("        id: newest\n")[1].split("        run: |\n")[1].split("\n      - id: deployment\n")[0])
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            git = lambda *args: subprocess.run(["git", "-C", str(folder), "-c", "user.name=t", "-c", "user.email=t@e", *args], check=True, capture_output=True, text=True).stdout.strip()
+            git("init", "-q", "-b", "main")
+            prog = folder / "program"
+            prog.mkdir()
+            (prog / "app.json").write_text(json.dumps({"page": {"address": "https://minesweeper.impossibleos.co/"}}), encoding="utf-8")
+            (prog / "sdk.json").write_text(json.dumps({"commit": "a" * 40}), encoding="utf-8")
+            git("add", "-A")
+            git("commit", "-qm", "one")
+            first = git("rev-parse", "HEAD")
+            # Subprocess checks use program/.git when standalone; create a tiny git repo inside program.
+            pgit = lambda *args: subprocess.run(["git", "-C", str(prog), "-c", "user.name=t", "-c", "user.email=t@e", *args], check=True, capture_output=True, text=True).stdout.strip()
+            pgit("init", "-q", "-b", "main")
+            pgit("add", "-A")
+            pgit("commit", "-qm", "prog")
+            phead = pgit("rev-parse", "HEAD")
+            for passed, want_addr in ((phead, "https://minesweeper.impossibleos.co/"), ("b" * 40, "")):
+                out = folder / "gh_out"
+                out.write_text("", encoding="utf-8")
+                subprocess.run([sys.executable, "-c", build_py], cwd=folder, env={**os.environ, "PASSED": passed, "GITHUB_OUTPUT": str(out)}, check=True, capture_output=True)
+                self.assertIn(f"address={want_addr}\n", out.read_text(encoding="utf-8"))
+            if os.name != "nt":
+                out = folder / "dep_out"
+                out.write_text("", encoding="utf-8")
+                r_match = subprocess.run(["bash", "-eo", "pipefail", "-c", deploy_sh], env={**os.environ, "CHECKED": first, "REPOSITORY": str(folder), "GITHUB_OUTPUT": str(out)}, capture_output=True)
+                self.assertEqual((r_match.returncode, out.read_text(encoding="utf-8")), (0, "is=yes\n"))
+                git("commit", "-q", "--allow-empty", "-m", "newer")
+                out.write_text("", encoding="utf-8")
+                r_moved = subprocess.run(["bash", "-eo", "pipefail", "-c", deploy_sh], env={**os.environ, "CHECKED": first, "REPOSITORY": str(folder), "GITHUB_OUTPUT": str(out)}, capture_output=True)
+                self.assertEqual((r_moved.returncode, out.read_text(encoding="utf-8")), (0, ""))
+                out.write_text("", encoding="utf-8")
+                r_down = subprocess.run(["bash", "-eo", "pipefail", "-c", deploy_sh], env={**os.environ, "CHECKED": first, "REPOSITORY": str(folder / "none"), "GITHUB_OUTPUT": str(out)}, capture_output=True)
+                self.assertNotEqual(r_down.returncode, 0)
+
+    def test_readme_kit_wrapper_guards(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            # External --out rejected by both site --out --audit and site --out.
+            outside = folder / "outside-site"
+            for argv in (["site", "--out", str(outside), "--audit"], ["site", "--out", str(outside)]):
+                with self.subTest(argv=argv), self.assertRaises(SystemExit) as raised:
+                    readme_kit.main(argv)
+                self.assertIn("outside", str(raised.exception).lower() + "") if isinstance(raised.exception.code, str) else self.assertNotEqual(raised.exception.code, 0)
+            self.assertFalse(outside.exists())
+            # Surplus audit argument rejected.
+            with self.assertRaises(SystemExit) as raised:
+                readme_kit.main(["audit", str(folder / "a"), str(folder / "b")])
+            self.assertIn("usage:", str(raised.exception))
+            # Pinned a11y package version mismatch and missing package rejected.
+            fake_sdk = folder / "fake-sdk"
+            (fake_sdk / "tools/site/a11y").mkdir(parents=True)
+            (fake_sdk / "tools/site/a11y/audit.mjs").write_text("", encoding="utf-8")
+            (fake_sdk / "tools/site/a11y/package.json").write_text(json.dumps({"dependencies": {"axe-core": "4.13.0"}}), encoding="utf-8")
+            nm = folder / "sdk-checkout/tools/site/a11y/node_modules"
+            (nm / "axe-core").mkdir(parents=True)
+            (nm / "axe-core/package.json").write_text(json.dumps({"version": "4.12.0"}), encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "requires 4.13.0"):
+                readme_kit.run_audit(fake_sdk, folder, sdk=folder / "sdk-checkout")
+            (nm / "axe-core/package.json").unlink()
+            with self.assertRaisesRegex(SystemExit, "missing"):
+                readme_kit.run_audit(fake_sdk, folder, sdk=folder / "sdk-checkout")
+            # site --out --audit --links accepted and calls program_pages.outward.
+            sdk_dir = sdk_tools(BUILD / "Minesweeper.exe").parent
+            target = ROOT / "build" / "test-site-links-tmp"
+            if target.exists():
+                shutil.rmtree(target)
+            try:
+                with mock.patch.object(readme_kit, "run_audit", return_value=0), \
+                        mock.patch.object(program_pages, "outward", return_value=([], [])) as outward_mock, \
+                        self.assertRaises(SystemExit) as raised:
+                    readme_kit.main(["site", "--out", str(target), "--audit", "--links"])
+                self.assertEqual(raised.exception.code, 0)
+                outward_mock.assert_called_once()
+            finally:
+                if target.exists():
+                    shutil.rmtree(target)
+                prev = target.parent / f".{target.name}.prev"
+                lock = target.parent / f".{target.name}.lock"
+                if prev.exists():
+                    shutil.rmtree(prev)
+                if lock.exists():
+                    lock.unlink()
+
+    @unittest.skipIf(os.name == "nt", "Windows makes a link only for an administrator")
+    def test_site_symlink_refusal_via_wrapper(self):
+        sdk_dir = sdk_tools(BUILD / "Minesweeper.exe").parent
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            real = folder / "real"
+            real.mkdir()
+            link = folder / "link-out"
+            os.symlink(real, link)
+            code = readme_kit.build_and_audit(ROOT, sdk_dir, "a" * 40, link, boundary=folder)
+            self.assertEqual(code, 1)
+            self.assertEqual(list(real.iterdir()), [])
 
     def test_site_failure_modes_and_local_recovery(self):
         import http.server
         import threading
         import program_site
+
+        def snapshot(root):
+            return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
+
         # Unreadable family.json raises NotLooked.
         with mock.patch.object(program_pages, "family", side_effect=program_pages.NotLooked("unreadable")):
             with self.assertRaises(program_pages.NotLooked):
@@ -467,21 +573,55 @@ class Readme(unittest.TestCase):
             # Out-of-boundary output refused.
             with self.assertRaisesRegex(program_site.SiteError, "outside"):
                 program_site.write(program_pages.site(ROOT), folder / "outside", boundary=copy)
-            # Failed audit in readme_kit.build_and_audit keeps prior site intact.
+            # Distinguishable previous site is preserved byte-for-byte across the full tree when audit fails.
             out = folder / "site"
             files = program_pages.site(ROOT)
             program_site.write(files, out)
-            before = (out / "index.html").read_bytes()
+            (out / "index.html").write_text((out / "index.html").read_text(encoding="utf-8") + "<!-- prior -->", encoding="utf-8")
+            (out / "docs/start.html").write_text((out / "docs/start.html").read_text(encoding="utf-8") + "<!-- prior-start -->", encoding="utf-8")
+            before = snapshot(out)
             sdk_dir = sdk_tools(BUILD / "Minesweeper.exe").parent
             with mock.patch.object(readme_kit, "run_audit", return_value=1):
-                code = readme_kit.build_and_audit(ROOT, sdk_dir, "a" * 40, out)
+                code = readme_kit.build_and_audit(ROOT, sdk_dir, "a" * 40, out, boundary=folder)
             self.assertEqual(code, 1)
-            self.assertEqual((out / "index.html").read_bytes(), before)
-            # Backup recovery restores interrupted swap and refuses unrelated backup.
+            self.assertEqual(snapshot(out), before)
+            # Interrupted write (disk full during staging) leaves full previous site intact.
+            with mock.patch.object(Path, "write_bytes", side_effect=OSError(28, "No space left")), self.assertRaises(OSError):
+                readme_kit.build_and_audit(ROOT, sdk_dir, "a" * 40, out, boundary=folder)
+            self.assertEqual(snapshot(out), before)
+            # Sharing violation during promote() keeps backup intact and recover() restores full previous site.
             backup = program_site._backup_of(out)
-            out.rename(backup)
+            real_rename = Path.rename
+
+            def fail_swap(path, to):
+                if Path(path) == backup or (Path(to) == out and Path(path) != backup):
+                    raise PermissionError(13, "sharing violation")
+                return real_rename(path, to)
+            with mock.patch.object(readme_kit, "run_audit", return_value=0), \
+                    mock.patch.object(Path, "rename", fail_swap), \
+                    self.assertRaises(PermissionError):
+                readme_kit.build_and_audit(ROOT, sdk_dir, "a" * 40, out, boundary=folder)
+            self.assertTrue(backup.exists())
             self.assertTrue(program_site.recover(out, expected_origin="<loc>https://minesweeper.impossibleos.co/"))
-            self.assertEqual((out / "index.html").read_bytes(), before)
+            self.assertEqual(snapshot(out), before)
+            # Unrelated backup alongside unrelated out is refused leaving both intact.
+            unrelated = folder / "unrelated"
+            unrelated.mkdir()
+            (unrelated / "keep.txt").write_text("user data", encoding="utf-8")
+            unrelated_prev = program_site._backup_of(unrelated)
+            unrelated_prev.mkdir()
+            (unrelated_prev / "prev.txt").write_text("manual backup", encoding="utf-8")
+            with self.assertRaisesRegex(program_site.SiteError, "does not belong"):
+                program_site.recover(unrelated, expected_origin="<loc>https://minesweeper.impossibleos.co/")
+            self.assertEqual((unrelated / "keep.txt").read_text(encoding="utf-8"), "user data")
+            self.assertEqual((unrelated_prev / "prev.txt").read_text(encoding="utf-8"), "manual backup")
+            # Real planted audit fault through readme_kit.run_audit exits non-zero.
+            bad = folder / "bad-audit"
+            shutil.copytree(out, bad)
+            idx_bad = bad / "index.html"
+            idx_bad.write_text(idx_bad.read_text(encoding="utf-8").replace('class="copy"', 'class="nocopy"'), encoding="utf-8")
+            r_planted = readme_kit.run_audit(sdk_dir, bad, commit="a" * 40)
+            self.assertNotEqual(r_planted, 0)
             # Local HTTP server post-publish drill via pinned live.py same: clean -> 0, 1-byte mutation -> 3, restore -> 0, unreachable -> 1.
             served = folder / "served"
             shutil.copytree(out, served)

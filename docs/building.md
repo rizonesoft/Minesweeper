@@ -111,9 +111,11 @@ The build refuses a README that says something else than `app.json`, and `tests/
 
 ## Look at the website
 
-Impossible SDK makes [minesweeper.impossibleos.co](https://minesweeper.impossibleos.co/) from `page` of `app.json`, `docs/screenshots`, `docs/building.md` and `docs/guide`. `.github/workflows/site.yml` publishes it after each push to `main` and compares it with what was built. To build, audit and compare it from the pinned SDK commit:
+Impossible SDK makes [minesweeper.impossibleos.co](https://minesweeper.impossibleos.co/) from `page` of `app.json`, `docs/screenshots`, `docs/building.md` and `docs/guide`. `.github/workflows/site.yml` publishes it after each push to `main` and compares it with what was built. The audit uses the Node packages and browser pinned in the SDK's `tools/site/a11y/package.json`:
 
 ```sh
+npm ci --prefix ../SDK/tools/site/a11y
+npx --prefix ../SDK/tools/site/a11y playwright-core install chromium-headless-shell
 python3 tools/readme_kit.py site --out build/site --audit
 python3 tools/readme_kit.py audit build/site
 python3 tools/readme_kit.py live same build/site --base https://minesweeper.impossibleos.co/

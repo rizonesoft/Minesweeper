@@ -284,6 +284,8 @@ COMMANDS = {
         "python3 tools/readme_kit.py screenshots",
         "python3 tools/readme_kit.py readme",
         "python3 tools/readme_kit.py check",
+        "npm ci --prefix ../SDK/tools/site/a11y",
+        "npx --prefix ../SDK/tools/site/a11y playwright-core install chromium-headless-shell",
         "python3 tools/readme_kit.py site --out build/site --audit",
         "python3 tools/readme_kit.py audit build/site",
         "python3 tools/readme_kit.py live same build/site --base https://minesweeper.impossibleos.co/",
@@ -576,7 +578,7 @@ class Guide:
         perf_commands = [line for body in perf_blocks for line in body.splitlines() if line.strip()]
         capture = self.read("src/capture.c")
         scenes = re.findall(r'\{"([^"]+)",', capture)
-        known = {"app_build.py": {"--no-test": (), "--only-limits": ()}, "Minesweeper-capture.exe": {"--design-state": scenes, "--theme": ("dark", "light"), "--out": ("build/frames",)}, "readme_kit.py": {"--out": ("build/site",), "--audit": (), "--base": ("https://minesweeper.impossibleos.co/",), "--live": ()}, "requirements": {"-r": ("tools/ci-requirements.txt",)}, "mkdir": {"-p": ()}, "python3 -m": {"-m": ()}, "python -m": {"-m": ()}}
+        known = {"app_build.py": {"--no-test": (), "--only-limits": ()}, "Minesweeper-capture.exe": {"--design-state": scenes, "--theme": ("dark", "light"), "--out": ("build/frames",)}, "readme_kit.py": {"--out": ("build/site",), "--audit": (), "--links": (), "--base": ("https://minesweeper.impossibleos.co/",), "--live": ()}, "npm": {"--prefix": ("../SDK/tools/site/a11y",)}, "npx": {"--prefix": ("../SDK/tools/site/a11y",)}, "requirements": {"-r": ("tools/ci-requirements.txt",)}, "mkdir": {"-p": ()}, "python3 -m": {"-m": ()}, "python -m": {"-m": ()}}
         for tool in ("measure_input.py", "measure_use.py"):
             known[tool] = {option: () for option in re.findall(r'add_argument\("(--[\w-]+)"', self.read(f"tools/{tool}"))}
         for option in known["Minesweeper-capture.exe"]:

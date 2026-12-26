@@ -2,7 +2,7 @@
 
     python3 tools/readme_kit.py screenshots      the pictures of docs/screenshots, from the capture build
     python3 tools/readme_kit.py readme           the parts of README.md that app.json says
-    python3 tools/readme_kit.py site --out DIR   the website; add --audit to audit before promoting
+    python3 tools/readme_kit.py site --out DIR   the website inside the repo; add --audit and --links as needed
     python3 tools/readme_kit.py audit DIR        runs the pinned SDK's audit.mjs against DIR
     python3 tools/readme_kit.py live ...         runs the pinned SDK's live.py
     python3 tools/readme_kit.py check [--live]   everything, with --live what GitHub says too
@@ -11,6 +11,7 @@ The SDK beside this repository can be a newer one, whose pages look different. E
 works here as well.
 """
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -35,12 +36,17 @@ def pinned_sdk(root=ROOT, sdk=SDK):
 
 def kit(root=ROOT, sdk=SDK):
     """tools/program_pages.py of the pinned commit, copied out of the history of the SDK as the build does it."""
-    if not (sdk / "tools/app_build.py").is_file():
-        raise SystemExit(f"readme_kit: Impossible SDK is not in {sdk}: docs/building.md says how to get it")
-    if str(sdk / "tools") not in sys.path:
-        sys.path.append(str(sdk / "tools"))
-    import app_build
-    return app_build.sdk_at(app_build.pinned(root), sdk) / "tools/program_pages.py"
+    return pinned_sdk(root, sdk)[1] / "tools/program_pages.py"
+
+
+def _load_sdk_modules(sdk_dir):
+    sys.dont_write_bytecode = True
+    tools_dir = str(sdk_dir / "tools")
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    import program_pages
+    import program_site
+    return program_pages, program_site
 
 
 def _link_dir(target, link_path):
@@ -67,14 +73,31 @@ def _unlink_dir(link_path):
         link_path.unlink()
 
 
+def _check_a11y_deps(sdk_dir, node_modules):
+    """Verify node_modules matches the exact versions declared in the pinned SDK's tools/site/a11y/package.json."""
+    pkg_file = sdk_dir / "tools/site/a11y/package.json"
+    if not pkg_file.is_file():
+        return
+    wanted = json.loads(pkg_file.read_text(encoding="utf-8")).get("dependencies") or {}
+    install_hint = f"npm ci --prefix {node_modules.parent}"
+    for name, expected in sorted(wanted.items()):
+        installed_file = node_modules / name / "package.json"
+        if not installed_file.is_file():
+            raise SystemExit(f"readme_kit: {name} {expected} is missing in {node_modules}: run {install_hint}")
+        got = json.loads(installed_file.read_text(encoding="utf-8")).get("version")
+        if got != expected:
+            raise SystemExit(f"readme_kit: {name} is {got}, pinned SDK requires {expected}: run {install_hint}")
+
+
 def run_audit(sdk_dir, target, commit="", sdk=SDK):
-    """Run audit.mjs from the pinned SDK copy using node_modules from sdk without touching either folder."""
+    """Run audit.mjs from the pinned SDK copy using version-checked node_modules from sdk without touching either folder."""
     audit_src = sdk_dir / "tools/site/a11y/audit.mjs"
     if not audit_src.is_file():
         raise SystemExit(f"readme_kit: pinned SDK does not contain {audit_src}")
     node_modules = sdk / "tools/site/a11y/node_modules"
     if not node_modules.is_dir():
         raise SystemExit(f"readme_kit: {node_modules} is missing: run npm ci --prefix {node_modules.parent}")
+    _check_a11y_deps(sdk_dir, node_modules)
     if commit:
         print(f"audit: sdk {commit}")
     with tempfile.TemporaryDirectory(prefix="minesweeper-audit-") as tmp:
@@ -88,25 +111,15 @@ def run_audit(sdk_dir, target, commit="", sdk=SDK):
             _unlink_dir(nm_link)
 
 
-def build_and_audit(root, sdk_dir, commit, out_dir, sdk=SDK):
-    """Build with the pinned SDK into a sibling staging dir, audit it, and promote only on exit 0."""
-    sys.dont_write_bytecode = True
-    tools_dir = str(sdk_dir / "tools")
-    if tools_dir not in sys.path:
-        sys.path.insert(0, tools_dir)
-    import program_pages
-    import program_site
-
+def build_and_audit(root, sdk_dir, commit, out_dir, sdk=SDK, links=False, boundary=None):
+    """Build with the pinned SDK into a sibling staging dir inside boundary (default: root), audit, and promote only on exit 0."""
+    program_pages, program_site = _load_sdk_modules(sdk_dir)
     out_path = Path(out_dir)
-    out_raw = out_path.absolute()
-    root_raw = Path(root).absolute()
-    out_norm = Path(os.path.abspath(out_path))
-    root_norm = Path(os.path.abspath(root))
-    boundary = root if (out_raw.is_relative_to(root_raw) or out_norm.is_relative_to(root_norm)) else None
+    effective_boundary = root if boundary is None else boundary
     try:
         files = program_pages.site(root)
         state = {}
-        staged = program_site.stage(files, out_path, boundary=boundary, _state=state)
+        staged = program_site.stage(files, out_path, boundary=effective_boundary, _state=state)
         try:
             code = run_audit(sdk_dir, staged, commit=commit, sdk=sdk)
             if code:
@@ -118,6 +131,17 @@ def build_and_audit(root, sdk_dir, commit, out_dir, sdk=SDK):
             if staged.exists():
                 shutil.rmtree(staged, ignore_errors=True)
             raise
+        if links:
+            fact = program_pages.facts(root)
+            gone, unknown = program_pages.outward(files, fact["address"], fact["repository"])
+            for text in unknown:
+                print(f"not known: {text}")
+            if gone:
+                for fault in gone:
+                    print(f"error: {fault}", file=sys.stderr)
+                return 1
+            if unknown:
+                return 1
     except (program_pages.PageError, program_site.SiteError) as error:
         for fault in error.faults:
             print(f"error: {fault}", file=sys.stderr)
@@ -134,6 +158,7 @@ def parse_args(argv):
     parser.add_argument("command", choices=("screenshots", "readme", "site", "check", "audit", "live"))
     parser.add_argument("--out")
     parser.add_argument("--audit", action="store_true")
+    parser.add_argument("--links", action="store_true")
     parser.add_argument("--base")
     parser.add_argument("--live", action="store_true")
     return parser.parse_known_args(argv)
@@ -145,7 +170,7 @@ def main(argv=None):
         raise SystemExit(__doc__.strip())
     args, rest = parse_args(argv)
     if args.command == "audit":
-        if not rest:
+        if len(rest) != 1:
             raise SystemExit("usage: python3 tools/readme_kit.py audit DIR")
         commit, sdk_dir = pinned_sdk()
         raise SystemExit(run_audit(sdk_dir, Path(rest[0]), commit=commit))
@@ -157,13 +182,21 @@ def main(argv=None):
         print(f"live: sdk {commit}")
         forwarded = [*rest, *(["--base", args.base] if args.base is not None else [])]
         raise SystemExit(subprocess.run([sys.executable, "-B", str(live_script), *forwarded]).returncode)
-    if args.command == "site" and args.audit:
-        if not args.out:
-            raise SystemExit("error: site --audit requires --out DIR")
-        if rest:
-            raise SystemExit(f"error: site --audit does not accept extra arguments: {' '.join(rest)}")
+    if args.command == "site" and args.out:
         commit, sdk_dir = pinned_sdk()
-        raise SystemExit(build_and_audit(ROOT, sdk_dir, commit, args.out))
+        if args.audit:
+            if rest:
+                raise SystemExit(f"error: site --audit does not accept extra arguments: {' '.join(rest)}")
+            raise SystemExit(build_and_audit(ROOT, sdk_dir, commit, args.out, links=args.links, boundary=ROOT))
+        _, program_site = _load_sdk_modules(sdk_dir)
+        try:
+            program_site._check_out(Path(args.out), boundary=ROOT)
+        except program_site.SiteError as error:
+            raise SystemExit("\n".join(f"error: {fault}" for fault in error.faults))
+        forwarded = list(argv[1:])
+        raise SystemExit(subprocess.run([sys.executable, "-B", str(sdk_dir / "tools/program_pages.py"), "site", str(ROOT), *forwarded]).returncode)
+    if args.command == "site" and args.audit:
+        raise SystemExit("error: site --audit requires --out DIR")
     forwarded = list(argv[1:])
     raise SystemExit(subprocess.run([sys.executable, "-B", str(kit()), args.command, str(ROOT), *forwarded]).returncode)
 
