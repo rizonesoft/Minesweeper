@@ -455,7 +455,7 @@ static im_fixed scale_px(im_fixed dip, im_fixed scale) {
 static uint32_t fade_argb(uint32_t argb, im_fixed opacity) {
     im_fixed op = clamp_fixed(opacity,0,IM_ONE);
     uint32_t alpha = (uint32_t)(((int64_t)(argb>>24)*op+IM_ONE/2)>>16);
-    return (argb & 0x00ffffffu) | (alpha<<24);
+    return (argb<<8>>8) | (alpha<<24);
 }
 
 static bool draw_board_bar(const View *v, const im_scroll_bar *bar, im_surface *s, im_allocator alloc, uint32_t now) {
