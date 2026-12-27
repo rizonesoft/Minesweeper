@@ -81,7 +81,7 @@ This plays a kept Hard game on hexagons, the heaviest view of the three levels, 
 | 900 more times of one act | 256 KB, 4 handles, no other object | the next table | `measure_use.py` |
 | Private memory as the window opens | 13332 KB | 11996 | `program_limits.py` |
 | Private memory with that game | 16600 KB | 14928 | `measure_use.py` |
-| Size of `Minesweeper.exe` | 2301 KB | 2257 | `program_limits.py` |
+| Size of `Minesweeper.exe` | 2649 KB | 2408 (2026-12-27) | `program_limits.py` |
 
 The limits of the SDK's tool are in `app.json`, and every build holds them. The others are in `tools/measure_use.py`, and `tests/test_use.py` holds them with series of 100 and a limit in proportion: 28 KB and no handle, drawing object or window object.
 
