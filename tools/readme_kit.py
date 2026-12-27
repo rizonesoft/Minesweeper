@@ -24,11 +24,22 @@ ROOT = Path(__file__).resolve().parents[1]
 SDK = ROOT.parent / "SDK"
 
 
-def pinned_sdk(root=ROOT, sdk=SDK):
+def pinned_sdk(root=ROOT, sdk=None):
     """(commit, folder) for the pinned SDK commit copied out of the history of sdk without modifying sdk."""
-    if not (sdk / "tools/app_build.py").is_file():
-        raise SystemExit(f"readme_kit: Impossible SDK is not in {sdk}: docs/building.md says how to get it")
-    tools = str(sdk / "tools")
+    explicit = sdk is not None
+    if not explicit:
+        sdk = SDK
+    env_sdk = None if explicit else os.environ.get("IMPOSSIBLE_SDK_DIR")
+    use_staged = (
+        not explicit
+        and bool(env_sdk)
+        and not (sdk / ".git").exists()
+        and (Path(env_sdk) / "tools/app_build.py").is_file()
+    )
+    source = Path(env_sdk) if use_staged else sdk
+    if not (source / "tools/app_build.py").is_file():
+        raise SystemExit(f"readme_kit: Impossible SDK is not in {source}: docs/building.md says how to get it")
+    tools = str(source / "tools")
     inserted = False
     if tools not in sys.path:
         sys.path.insert(0, tools)
@@ -39,10 +50,12 @@ def pinned_sdk(root=ROOT, sdk=SDK):
         if inserted:
             sys.path.remove(tools)
     commit = app_build.pinned(root)
+    if use_staged:
+        return commit, source
     return commit, app_build.sdk_at(commit, sdk)
 
 
-def kit(root=ROOT, sdk=SDK):
+def kit(root=ROOT, sdk=None):
     """tools/program_pages.py of the pinned commit, copied out of the history of the SDK as the build does it."""
     return pinned_sdk(root, sdk)[1] / "tools/program_pages.py"
 

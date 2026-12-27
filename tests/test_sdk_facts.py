@@ -17,6 +17,10 @@ RECORD = ROOT / "tests/sdk_tiers.json"
 
 def sdk_at(commit, **where):
     """The SDK at that commit, copied out of its history and compared with it file by file. No build folder has a say in which SDK this is."""
+    if not where and not (ROOT.parent / "SDK/.git").exists():
+        env_sdk = os.environ.get("IMPOSSIBLE_SDK_DIR")
+        if env_sdk and (Path(env_sdk) / "abi/tiers.json").is_file() and commit == ci_tests.pinned():
+            return Path(env_sdk)
     return ci_tests.sdk_module("app_build").sdk_at(commit, **where)
 
 
@@ -58,6 +62,23 @@ class SdkFacts(unittest.TestCase):
             finally:
                 # app_build.sdk_at() holds sdk-<commit>.used open until process exit or give_back(), causing WinError 32 on Windows temp cleanup.
                 ci_tests.sdk_module("app_build").give_back()
+
+    def test_staged_sdk_without_git_uses_env_for_pinned_commit(self):
+        """prove.py stages a non-git copy of the pinned SDK in IMPOSSIBLE_SDK_DIR."""
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder, "Minesweeper")
+            staged = Path(folder, "staged-sdk")
+            (staged / "abi").mkdir(parents=True)
+            (staged / "abi/tiers.json").write_text("{}", encoding="utf-8")
+            fake_build = mock.Mock(sdk_at=mock.Mock(return_value=Path(folder, "archive-sdk")))
+            with mock.patch.dict(globals(), ROOT=root), \
+                    mock.patch.object(ci_tests, "pinned", return_value="a" * 40), \
+                    mock.patch.dict(os.environ, IMPOSSIBLE_SDK_DIR=str(staged)), \
+                    mock.patch.object(ci_tests, "sdk_module", return_value=fake_build):
+                self.assertEqual(sdk_at("a" * 40), staged)
+                fake_build.sdk_at.assert_not_called()
+                self.assertEqual(sdk_at("b" * 40), Path(folder, "archive-sdk"))
+                fake_build.sdk_at.assert_called_once_with("b" * 40)
 
     def test_the_build_takes_its_options(self):
         """docs/building.md builds with tools/app_build.py of the SDK, a folder and --no-test."""

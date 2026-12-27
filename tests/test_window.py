@@ -448,6 +448,13 @@ class Window(unittest.TestCase):
         self.custom(launch, target, user)
         self.offset_hard(launch, target, user, work_area, expected_tile_size, board_size_dip, levels, saved, marks, opened)
 
+    # Display-mode testing boundary:
+    # Inside: live menu-selected Hard and Custom 40x24 fitting within the host monitor's rcWork and opening
+    # both first and last squares by pointer and keyboard (offset_hard), plus exact 1920x1080 at 150% DPI
+    # (Hard) and 1280x720 at 100% DPI (Custom 40x24) driven through the real Level menu / Custom dialog ->
+    # fit() -> im_window_set_placement pipeline (tests/zoom_tests.c:open_corners_matrix).
+    # Outside: mutating the host OS display mode or system DPI (ChangeDisplaySettings), because Windows CI
+    # and shared desktop sessions run at fixed display settings.
     def offset_hard(self, launch, target, user, work_area, expected_tile_size, board_size_dip, levels, saved, marks, opened):
         """Offset Easy window placed bottom-right chooses Hard and stays inside rcWork with reachable corners and zoom."""
         import ctypes as ct

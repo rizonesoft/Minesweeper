@@ -205,6 +205,43 @@ class Readme(unittest.TestCase):
             with mock.patch.dict(sys.modules, app_build=build), mock.patch.object(sys, "path", sys.path[:]):
                 self.assertEqual(readme_kit.kit(root, sdk), sdk / "pin of program/tools/program_pages.py")
 
+    def test_the_kit_uses_staged_sdk_when_no_git_checkout_is_beside(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder, "program")
+            missing_sdk = Path(folder, "SDK")
+            staged = Path(folder, "staged")
+            root.mkdir()
+            (root / "sdk.json").write_text(json.dumps({"commit": "a" * 40}) + "\n", encoding="utf-8")
+            (staged / "tools").mkdir(parents=True)
+            (staged / "tools/app_build.py").write_text(
+                "def pinned(program):\n    return 'a' * 40\n"
+                "def sdk_at(commit, sdk):\n    raise AssertionError('should not invoke git archive')\n",
+                encoding="utf-8",
+            )
+            (staged / "tools/program_pages.py").write_text("", encoding="utf-8")
+            saved_app_build = sys.modules.pop("app_build", None)
+            try:
+                with mock.patch.object(readme_kit, "SDK", missing_sdk), \
+                        mock.patch.dict(os.environ, IMPOSSIBLE_SDK_DIR=str(staged)), \
+                        mock.patch.object(sys, "path", sys.path[:]):
+                    self.assertEqual(readme_kit.pinned_sdk(root), ("a" * 40, staged))
+                    self.assertEqual(readme_kit.kit(root), staged / "tools/program_pages.py")
+            finally:
+                sys.modules.pop("app_build", None)
+                if saved_app_build is not None:
+                    sys.modules["app_build"] = saved_app_build
+            (missing_sdk / ".git").mkdir(parents=True)
+            (missing_sdk / "tools").mkdir(parents=True)
+            (missing_sdk / "tools/app_build.py").write_text("", encoding="utf-8")
+            archive_sdk = Path(folder, "archive-sdk")
+            build = mock.Mock(pinned=lambda program: "a" * 40, sdk_at=mock.Mock(return_value=archive_sdk))
+            with mock.patch.object(readme_kit, "SDK", missing_sdk), \
+                    mock.patch.dict(os.environ, IMPOSSIBLE_SDK_DIR=str(staged)), \
+                    mock.patch.dict(sys.modules, app_build=build), \
+                    mock.patch.object(sys, "path", sys.path[:]):
+                self.assertEqual(readme_kit.pinned_sdk(root), ("a" * 40, archive_sdk))
+                build.sdk_at.assert_called_once_with("a" * 40, missing_sdk)
+
     def test_what_github_says(self):
         """The words of the About box: right, other ones, and no answer."""
         fact = program_pages.facts(ROOT)
