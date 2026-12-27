@@ -700,7 +700,7 @@ void custom_fail_show(View *v) {
 }
 
 void offer_layout(View *v) {
-    im_fixed y = PX(BOARD_TOP+10)+v->board_height;
+    im_fixed y = v->wrap_box.bottom > v->wrap_box.top ? v->wrap_box.bottom+PX(10) : PX(BOARD_TOP+10)+v->board_height;
     Element *card = view_button(v,NO_CONTROL,"msg",PX(14),PX(v->width-28),false);
     card->y = y;
     card->fill = MS_CardBackgroundFillColorDefault;

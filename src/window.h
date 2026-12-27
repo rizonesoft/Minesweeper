@@ -155,8 +155,8 @@ typedef struct {
     const char *explanation;
     int line_count, scroll, growth, client_height;
     int ungrown; /* the window's height that growth came on top of */
-    int ungrown_top, ungrown_outer_h;
-    bool message_shifted;
+    int ungrown_top, ungrown_outer_w, ungrown_outer_h;
+    bool message_shifted, resizing;
     bool resized; /* by the player, since the message came */
     im_scroll_pane board_pane;
     im_palette pane_palette;

@@ -21,6 +21,7 @@ int zoom_base_side(const View *v);
 im_fixed zoom_scale(const View *v);
 void zoom_content_origin(const View *v, im_fixed *out_x, im_fixed *out_y);
 im_rect zoom_tile_viewport(const View *v);
+bool zoom_point_in_tiles(const View *v, im_fixed cx, im_fixed cy);
 bool zoom_scrollable(const View *v);
 bool zoom_has_bars(const View *v);
 bool zoom_bar_held(const View *v);

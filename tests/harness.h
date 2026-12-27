@@ -66,6 +66,10 @@ bool test_placement(const im_window *w, im_window_placement *p) {
     *p = (im_window_placement){100,100,400,placement_height,placement_dpi,placement_state};
     return true;
 }
+bool test_no_monitor(unsigned index, im_monitor *out) {
+    (void)index; (void)out;
+    return false;
+}
 static inline int64_t sample(void) { return ms*1000000; }
 
 FileStatus file_load(Game *game) {

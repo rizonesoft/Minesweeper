@@ -39,6 +39,24 @@ def read_saved(path):
             time.sleep(.005)
 
 
+def board_size_dip(shape, columns, rows, side):
+    if shape:
+        pitch = side + 2
+        return columns*pitch + pitch//2 + 16, 16 + 2*rows + side*(866*rows + 300)/1000
+    step = side + 3
+    return step*columns - 3 + 12, step*rows - 3 + 12
+
+
+def expected_tile_size(shape, columns, rows, room_w, room_h, maximized):
+    floor_s = 24 if columns >= 16 else 28
+    ceil_s = 52 if maximized else 36
+    for side in range(ceil_s, floor_s - 1, -1):
+        bw, bh = board_size_dip(shape, columns, rows, side)
+        if bw <= room_w and bh <= room_h:
+            return side
+    return floor_s
+
+
 class Kept(unittest.TestCase):
     def test_a_file_that_is_being_replaced_is_read_again(self):
         path = mock.Mock(read_bytes=mock.Mock(side_effect=[PermissionError(13, "Permission denied")]*3 + [b"MSWP"]))
@@ -303,22 +321,6 @@ class Window(unittest.TestCase):
             r = info.rcWork
             return r.left, r.top, r.right, r.bottom, dpi
 
-        def board_size_dip(shape, columns, rows, side):
-            if shape:
-                pitch = side + 2
-                return columns*pitch + pitch//2 + 16, 16 + 2*rows + side*(866*rows + 300)/1000
-            step = side + 3
-            return step*columns - 3 + 12, step*rows - 3 + 12
-
-        def expected_tile_size(shape, columns, rows, room_w, room_h, maximized):
-            floor_s = 24 if columns >= 16 else 28
-            ceil_s = 52 if maximized else 36
-            for side in range(ceil_s, floor_s - 1, -1):
-                bw, bh = board_size_dip(shape, columns, rows, side)
-                if bw <= room_w and bh <= room_h:
-                    return side
-            return floor_s
-
         def fits(copy, size):
             """Whether the board fits inside the monitor's work area."""
             wl, wt, wr, wb, dpi = work_area(copy)
@@ -447,14 +449,17 @@ class Window(unittest.TestCase):
         def ctrl_key(game, vk):
             mine = ct.WinDLL("kernel32").GetCurrentThreadId()
             its = user.GetWindowThreadProcessId(game.window, None)
+            old = (ct.c_ubyte*256)()
             state = (ct.c_ubyte*256)()
             state[0x11] = 0x80
             self.assertTrue(user.AttachThreadInput(mine, its, True))
             try:
+                user.GetKeyboardState(old)
                 self.assertTrue(user.SetKeyboardState(state))
                 user.SendMessageW(game.window, 0x100, vk, 1)
                 user.SendMessageW(game.window, 0x101, vk, ct.c_ssize_t(0xC0000001))
             finally:
+                user.SetKeyboardState(old)
                 user.AttachThreadInput(mine, its, False)
             game.paint()
 
@@ -494,7 +499,7 @@ class Window(unittest.TestCase):
             game.click(left + side/2, top + side/2)
             game.click(left + side/2, top + side/2)
             self.assertEqual(marks(), [])
-            # Last square reached & marked by key, then by pointer when visible.
+            # Last square reached & marked by key and by pointer (scrolling if needed).
             game.key(35)  # End
             game.key(34)  # Page Down
             game.key(ord("F"))
@@ -504,18 +509,42 @@ class Window(unittest.TestCase):
             self.assertEqual(marks(), [])
             if bh <= height - 174 and bw <= width - 28:
                 lx, ly = left + step*(columns - 1) + side/2, top + step*(rows - 1) + side/2
-                game.click(lx, ly)
-                self.assertEqual(marks(), [rows*columns - 1])
-                game.click(lx, ly)
-                game.click(lx, ly)
-                self.assertEqual(marks(), [])
-            game.click(width - 110, 52)
-            # Forward and reverse zoom / reset leaves window size & counters intact.
+            else:
+                # Viewport clips overflowing axes with a 14-DIP scrollbar gutter.
+                pad_r = 14 if bh > height - 174 else 0
+                pad_b = 14 if bw > width - 28 else 0
+                lx = (width - 14 - pad_r) - 6 - side/2
+                ly = (height - 40 - pad_b) - 6 - side/2
+            game.click(lx, ly)
+            self.assertEqual(marks(), [rows*columns - 1])
+            game.click(lx, ly)
+            game.click(lx, ly)
+            self.assertEqual(marks(), [])
+            # Forward and reverse zoom changes tile positions while keeping window size intact.
             before = game.size()
+            game.key(36)  # Home
+            game.key(33)  # Page Up
+            tx, ty = left + 5*step + side/2, top + side/2
+            game.click(tx, ty)
+            self.assertEqual(marks(), [5])
+            game.click(tx, ty)
+            game.click(tx, ty)
+            self.assertEqual(marks(), [])
             ctrl_key(game, 0xBB)
+            ctrl_key(game, 0xBB)
+            game.click(tx, ty)
+            self.assertNotEqual(marks(), [5])
             ctrl_key(game, 0xBD)
             ctrl_key(game, ord("0"))
             self.assertEqual(game.size(), before)
+            game.key(113)  # F2 clears any mark left while zoomed
+            self.assertEqual(marks(), [])
+            game.click(tx, ty)
+            self.assertEqual(marks(), [5])
+            game.click(tx, ty)
+            game.click(tx, ty)
+            self.assertEqual(marks(), [])
+            game.click(width - 110, 52)
 
     def custom(self, launch, target, user):
         """Custom board menu-to-edit-to-Start-to-preset-to-restart walk."""
@@ -984,6 +1013,7 @@ class Window(unittest.TestCase):
                     rect = w.RECT()
                     self.assertTrue(user.GetClientRect(hwnd, ct.byref(rect)))
                     width = rect.right*96/dpi
+                    height = rect.bottom*96/dpi
 
                     def click(x, y):
                         pt = round(x*dpi/96) | (round(y*dpi/96) << 16)
@@ -993,7 +1023,15 @@ class Window(unittest.TestCase):
                     # Start each pass with flag mode off and an untouched Ready board.
                     # The first hex centre is 26 DIPs into a centred 415 DIP board.
                     click(width-110, 52)
-                    x, y = (width/2-181.5, 163) if shape else (width/2-175.5, 158)
+                    if user.IsZoomed(hwnd):
+                        room_w, room_h = width - 28, height - 174
+                        side = expected_tile_size(shape, 10, 10, room_w, room_h, True)
+                        bw, bh = board_size_dip(shape, 10, 10, side)
+                        wrap_x = (width - bw)/2
+                        wrap_y = 134 + max(0.0, (room_h - bh)/2)
+                        x, y = (wrap_x + 8 + (side + 2)/2, wrap_y + 8 + side*0.577) if shape else (wrap_x + 6 + side/2, wrap_y + 6 + side/2)
+                    else:
+                        x, y = (width/2-181.5, 163) if shape else (width/2-175.5, 158)
                     click(x, y)
                     data = read_saved(target)
                     self.assertEqual((data[4], data[6], data[12], data[352] & 12), (5, shape, 0, 4),

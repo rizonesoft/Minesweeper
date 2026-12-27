@@ -402,15 +402,16 @@ static bool render(View *v, im_canvas *canvas, bool active, bool backdrop, int t
     }
     int client = (int)(((int64_t)h*IM_ONE+scale/2)/scale);
     /* The player has sized it. The size of a maximized window is not theirs. */
-    if (v->client_height && client != v->client_height && !v->away) {
+    if (v->client_height && client != v->client_height && !v->away && !v->resizing) {
         v->growth = 0;
         v->resized = v->message != 0;
     }
     v->client_height = client;
     view_layout(v);
-    int excess = v->height-title-v->client_height;
+    int used_h = zoom_scrollable(v) ? (int)((v->wrap_box.bottom+IM_ONE/2)/IM_ONE)+v->message+40 : v->height;
+    int excess = used_h-title-v->client_height;
     /* In pause the buttons of a message are off, and Resume has to be seen. */
-    int scroll = !v->notice && !v->game.board.paused && v->message && !v->maximized && !zoom_scrollable(v) && excess > 0 ? excess : 0;
+    int scroll = !v->notice && !v->game.board.paused && v->message && !v->maximized && excess > 0 ? excess : 0;
     if (scroll != v->scroll) {
         v->scroll = scroll;
         if (v->menu.open || zoom_scrollable(v)) view_layout(v); /* it hangs below a button that scrolls */
@@ -460,7 +461,10 @@ static Control hit(View *v, int x, int y) {
         Element *e = &v->items[i];
         if (!e->control || e->state == IM_DISABLED) continue;
         im_rect r = view_bounds(e,v->scale,32);
-        if (PX(x) >= r.left && PX(x) < r.right && PX(y) >= r.top && PX(y) < r.bottom) return e->control;
+        if (PX(x) >= r.left && PX(x) < r.right && PX(y) >= r.top && PX(y) < r.bottom) {
+            if (e->control == GRID && !zoom_point_in_tiles(v,PX(x)+IM_ONE/2,PX(y)+IM_ONE/2)) continue;
+            return e->control;
+        }
     }
     return NO_CONTROL;
 }
@@ -653,7 +657,10 @@ static void fit(im_window *window, View *v) {
     im_window_placement cur;
     bool have_cur = im_window_get_placement(window,&cur);
     if (have_work && have_cur && cur.state == IM_WINDOW_NORMAL) {
-        int fw = 16, fh = 39;
+        int fw = window->width > 0 ? cur.width-px_of_dip(window->width,cur.dpi) : 0;
+        int fh = window->height > 0 ? cur.height-px_of_dip(window->height,cur.dpi) : 0;
+        if (fw < 0 || fw > px_of_dip(64,dpi)) fw = px_of_dip(16,dpi);
+        if (fh < 0 || fh > px_of_dip(120,dpi)) fh = px_of_dip(39,dpi);
         int want_ow = px_of_dip(target_w,dpi)+fw;
         int want_oh = px_of_dip(target_h,dpi)+fh;
         bool outside = cur.left+want_ow > wr || cur.top+want_oh > wb || cur.left < wl || cur.top < wt;
@@ -677,6 +684,9 @@ static void fit(im_window *window, View *v) {
                         if (im_window_set_client_size(window,tight_w,tight_h)) {
                             v->width = tight_w;
                             v->client_height = tight_h-v->caption_height;
+                        } else {
+                            v->width = actual_cw;
+                            v->fit = FIT_ON_RESTORE;
                         }
                     } else {
                         v->width = actual_cw;
@@ -728,7 +738,8 @@ static void resize(im_window *window, View *v, int delta) {
     int growth = v->growth;
     int wl = 0, wt = 0, wr = 0, wb = 0, dpi = 96;
     im_window_placement cur;
-    if (zoom_work_area(window,v,&wl,&wt,&wr,&wb,&dpi) && im_window_get_placement(window,&cur) && cur.state == IM_WINDOW_NORMAL) {
+    if (zoom_work_area(window,v,&wl,&wt,&wr,&wb,&dpi) && im_window_get_placement(window,&cur) &&
+        cur.state == IM_WINDOW_NORMAL && cur.width <= wr-wl) {
         if (delta > 0) {
             int want_h = cur.height+px_of_dip(delta,dpi);
             if (cur.top+want_h > wb) {
@@ -737,13 +748,19 @@ static void resize(im_window *window, View *v, int delta) {
                 if (want_top < wt) want_top = wt;
                 if (!v->message_shifted) {
                     v->ungrown_top = cur.top;
+                    v->ungrown_outer_w = cur.width;
                     v->ungrown_outer_h = cur.height;
                     v->message_shifted = want_top != cur.top;
                 }
                 im_window_placement req = {cur.left,want_top,cur.width,clamped_h,dpi,IM_WINDOW_NORMAL};
-                if (im_window_set_placement(window,&req)) {
-                    int actual_d = (int)(((int64_t)(clamped_h-cur.height)*96)/dpi);
-                    v->client_height = height+actual_d;
+                v->resizing = true;
+                bool ok = im_window_set_placement(window,&req);
+                v->resizing = false;
+                if (ok) {
+                    int new_client = window->height > v->caption_height ? window->height-v->caption_height
+                        : height+(int)(((int64_t)(clamped_h-cur.height)*96)/dpi);
+                    int actual_d = new_client > height ? new_client-height : 0;
+                    v->client_height = new_client;
                     v->growth = growth+actual_d;
                     v->ungrown = height+v->caption_height-growth;
                     return;
@@ -751,17 +768,24 @@ static void resize(im_window *window, View *v, int delta) {
                 v->message_shifted = false;
             }
         } else if (v->message_shifted && growth+delta == 0) {
-            im_window_placement req = {cur.left,v->ungrown_top,cur.width,v->ungrown_outer_h,dpi,IM_WINDOW_NORMAL};
-            if (im_window_set_placement(window,&req)) {
+            int req_w = v->ungrown_outer_w > 0 ? v->ungrown_outer_w : cur.width;
+            im_window_placement req = {cur.left,v->ungrown_top,req_w,v->ungrown_outer_h,dpi,IM_WINDOW_NORMAL};
+            v->resizing = true;
+            bool ok = im_window_set_placement(window,&req);
+            v->resizing = false;
+            if (ok) {
                 v->message_shifted = false;
-                v->client_height = height+delta;
+                v->client_height = window->height > v->caption_height ? window->height-v->caption_height : height+delta;
                 v->growth = 0;
                 v->ungrown = height+v->caption_height-growth;
                 return;
             }
         }
     }
-    if (im_window_set_client_size(window,v->width,height+delta+v->caption_height)) {
+    v->resizing = true;
+    bool ok = im_window_set_client_size(window,v->width,height+delta+v->caption_height);
+    v->resizing = false;
+    if (ok) {
         /* A second input can arrive before the first resized paint. */
         v->client_height = height+delta;
         v->growth = growth+delta;
@@ -923,8 +947,12 @@ void view_paint(im_window *window, im_canvas *canvas) {
                     int anchor = v->tile_focus;
                     im_rect before = tile_box(v,anchor,IM_ONE,0);
                     im_fixed bx = (before.left+before.right)/2, by = (before.top+before.bottom)/2;
+                    v->width = rw;
+                    v->client_height = rh;
                     v->tile_size = want_tile;
                     view_measure(v);
+                    v->width = rw;
+                    view_layout(v);
                     zoom_preserve_anchor(v,anchor,bx,by);
                 }
             }

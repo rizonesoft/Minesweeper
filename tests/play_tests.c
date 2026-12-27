@@ -254,10 +254,22 @@ static int cancellation(void) {
             CHECK(window.event(&window,&down));
             im_event second = point(3,IM_TOUCH_DOWN,1,105);
             second.pointer_id = 90;
-            CHECK(!window.event(&window,&second));
-            second.kind = IM_TOUCH_UP;
-            CHECK(!window.event(&window,&second));
-            CHECK(v.tile_held == 0 && board_tile(&v,0).pressed);
+            if (d == 1) {
+                /* A second touch contact starts a pinch and cancels pending single-touch play. */
+                CHECK(window.event(&window,&second));
+                CHECK(!v.held && v.tile_held == -1 && !board_tile(&v,0).pressed);
+                second.kind = IM_TOUCH_UP;
+                CHECK(window.event(&window,&second));
+                window.event(&window,&up);
+                CHECK(!v.hold_due && !v.pressed && v.game.revision == revision &&
+                      !v.game.entries && v.game.board.left == 14 && !v.game.board.elapsed);
+                CHECK(window.event(&window,&down));
+            } else {
+                CHECK(!window.event(&window,&second));
+                second.kind = IM_TOUCH_UP;
+                CHECK(!window.event(&window,&second));
+                CHECK(v.tile_held == 0 && board_tile(&v,0).pressed);
+            }
             if (n == 5) {
                 im_rect first = tile_box(&v,0,v.scale,32);
                 im_event gap = move;

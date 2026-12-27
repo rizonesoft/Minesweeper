@@ -48,13 +48,7 @@ im_rect tile_box(const View *v, int i, im_fixed scale, int title) {
 }
 
 static bool hit_in_wrap(const View *v, im_fixed cx, im_fixed cy) {
-    im_rect vp = zoom_tile_viewport(v);
-    if (!v->pane_ready || vp.right <= vp.left || vp.bottom <= vp.top) return true;
-    im_rect wr = {device(vp.left,v->scale)-PX(v->left),
-                  device(vp.top-PX(32),v->scale)-PX(v->top),
-                  device(vp.right,v->scale)-PX(v->left),
-                  device(vp.bottom-PX(32),v->scale)-PX(v->top)};
-    return cx >= wr.left && cx < wr.right && cy >= wr.top && cy < wr.bottom;
+    return zoom_point_in_tiles(v,cx,cy);
 }
 
 int tile_hit(const View *v, int x, int y) {

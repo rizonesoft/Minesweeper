@@ -267,7 +267,7 @@ POINTER = [
     ("Pinch", "with two fingers on the board", "Zooms the board around the fingers.",
      "zoom", "im_fixed cx = v->board_pane.view.gesture.pinch_last_cx;", "zoom", "zoom_inputs",
      (r"IM_TOUCH_MOVE",
-      r"CHECK\(zoom_scale\(v\) > IM_ONE\*14/10\)",)),
+      r"CHECK\(peak_z > IM_ONE\*125/100 && zoom_scrollable\(v\)\)",)),
 ]
 # notice, what happened, its buttons in their order and what each does; the test reads which buttons a notice has from `present`
 AGAIN, LEAVE, PLAY_ON = "Tries again.", "Asks once more and then ends the program.", "Goes on with the game."

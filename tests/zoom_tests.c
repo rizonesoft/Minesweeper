@@ -47,7 +47,7 @@ static im_monitor mock_mons[2];
 static unsigned mock_mon_count;
 static im_window_placement mock_place;
 static bool mock_place_active, mock_place_refuse;
-static int mock_place_calls, mock_reduce_w, mock_reduce_h;
+static int mock_place_calls, mock_reduce_w, mock_reduce_h, mock_extra_w;
 
 bool test_monitor(unsigned index, im_monitor *out) {
     if (!mock_mon_count || index >= mock_mon_count || !out) return false;
@@ -60,7 +60,7 @@ static void reset_mocks(void) {
     mock_place_active = false;
     mock_place_refuse = false;
     mock_place_calls = 0;
-    mock_reduce_w = mock_reduce_h = 0;
+    mock_reduce_w = mock_reduce_h = mock_extra_w = 0;
     refuse = false;
     asked = 0;
     placed = false;
@@ -93,6 +93,7 @@ static bool clamp_to_mock_mon(const im_window_placement *req, im_window_placemen
     int w = req->width, h = req->height;
     if (mock_reduce_w > 0 && w > mock_reduce_w) w = mock_reduce_w;
     if (mock_reduce_h > 0 && h > mock_reduce_h) h = mock_reduce_h;
+    if (mock_extra_w > 0) w += mock_extra_w;
     if (w > wr-wl) w = wr-wl;
     if (h > wb-wt) h = wb-wt;
     int l = req->left, t = req->top;
@@ -109,12 +110,17 @@ bool test_set_placement(im_window *w, const im_window_placement *p) {
     if (w != &window || !p || mock_place_refuse) return false;
     im_window_placement clamped;
     if (!clamp_to_mock_mon(p,&clamped)) return false;
+    int old_h = mock_place_active ? mock_place.height : clamped.height;
     mock_place = clamped;
     mock_place_active = true;
     placed = true;
     placement_state = clamped.state;
     placement_dpi = clamped.dpi;
     placement_height = clamped.height;
+    if (w->height > 0 && clamped.height != old_h) {
+        int dh = (int)(((int64_t)(clamped.height-old_h)*96)/clamped.dpi);
+        w->height += dh;
+    }
     return true;
 }
 
@@ -283,15 +289,35 @@ static int zoom_inputs(void) {
     ctrl_key('0',0);
     CHECK(zoom_scale(v) == IM_ONE);
 
-    /* Two-finger touch pinch zooms around the pinch midpoint. */
-    int mx = v->width/2, my = (v->wrap_box.top+v->wrap_box.bottom)/(2*IM_ONE)-32;
+    /* Two-finger touch pinch zooms slowly around a non-centre midpoint (no 3% snap stuck at 1.0x) and reverses. */
+    int p_tile = 4*15+10;
+    im_rect pt0 = tile_box(v,p_tile,IM_ONE,32);
+    int mx = (pt0.left+pt0.right)/(2*IM_ONE), my = (pt0.top+pt0.bottom)/(2*IM_ONE);
     window.event(&window,&(im_event){.kind=IM_TOUCH_DOWN,.pointer_kind=IM_POINTER_KIND_TOUCH,.pointer_id=1,.x=mx-40,.y=my,.timestamp_ms=100});
     window.event(&window,&(im_event){.kind=IM_TOUCH_DOWN,.pointer_kind=IM_POINTER_KIND_TOUCH,.pointer_id=2,.x=mx+40,.y=my,.timestamp_ms=105});
-    window.event(&window,&(im_event){.kind=IM_TOUCH_MOVE,.pointer_kind=IM_POINTER_KIND_TOUCH,.pointer_id=1,.x=mx-90,.y=my,.timestamp_ms=120});
-    window.event(&window,&(im_event){.kind=IM_TOUCH_MOVE,.pointer_kind=IM_POINTER_KIND_TOUCH,.pointer_id=2,.x=mx+90,.y=my,.timestamp_ms=125});
-    CHECK(zoom_scale(v) > IM_ONE*14/10);
-    window.event(&window,&(im_event){.kind=IM_TOUCH_UP,.pointer_kind=IM_POINTER_KIND_TOUCH,.pointer_id=1,.x=mx-90,.y=my,.timestamp_ms=140});
-    window.event(&window,&(im_event){.kind=IM_TOUCH_UP,.pointer_kind=IM_POINTER_KIND_TOUCH,.pointer_id=2,.x=mx+90,.y=my,.timestamp_ms=145});
+    uint32_t ts = 110;
+    for (int step = 1; step <= 20; step++) {
+        window.event(&window,&(im_event){.kind=IM_TOUCH_MOVE,.pointer_kind=IM_POINTER_KIND_TOUCH,.pointer_id=1,.x=mx-40-step,.y=my,.timestamp_ms=ts});
+        ts += 10;
+        window.event(&window,&(im_event){.kind=IM_TOUCH_MOVE,.pointer_kind=IM_POINTER_KIND_TOUCH,.pointer_id=2,.x=mx+40+step,.y=my,.timestamp_ms=ts});
+        ts += 10;
+    }
+    im_fixed peak_z = zoom_scale(v);
+    CHECK(peak_z > IM_ONE*125/100 && zoom_scrollable(v));
+    im_rect pt1 = tile_box(v,p_tile,IM_ONE,32);
+    int pmx1 = (pt1.left+pt1.right)/(2*IM_ONE), pmy1 = (pt1.top+pt1.bottom)/(2*IM_ONE);
+    CASE(iabs(pmx1-mx) <= 4 && iabs(pmy1-my) <= 4,mx,my,pmx1,pmy1);
+    for (int step = 19; step >= 0; step--) {
+        window.event(&window,&(im_event){.kind=IM_TOUCH_MOVE,.pointer_kind=IM_POINTER_KIND_TOUCH,.pointer_id=1,.x=mx-40-step,.y=my,.timestamp_ms=ts});
+        ts += 10;
+        window.event(&window,&(im_event){.kind=IM_TOUCH_MOVE,.pointer_kind=IM_POINTER_KIND_TOUCH,.pointer_id=2,.x=mx+40+step,.y=my,.timestamp_ms=ts});
+        ts += 10;
+    }
+    CHECK(zoom_scale(v) < peak_z*85/100);
+    window.event(&window,&(im_event){.kind=IM_TOUCH_UP,.pointer_kind=IM_POINTER_KIND_TOUCH,.pointer_id=1,.x=mx-40,.y=my,.timestamp_ms=ts});
+    window.event(&window,&(im_event){.kind=IM_TOUCH_UP,.pointer_kind=IM_POINTER_KIND_TOUCH,.pointer_id=2,.x=mx+40,.y=my,.timestamp_ms=ts+5});
+    ctrl_key('0',0);
+    CHECK(zoom_scale(v) == IM_ONE);
 
     /* Zoom is suppressed while paused or under a menu/dialog/notice. */
     v->focus = GRID;
@@ -440,6 +466,20 @@ static int scrolling(void) {
     im_rect first = tile_box(v,0,IM_ONE,0);
     CHECK(first.left >= v->wrap_box.left-PX(2) && first.top >= v->wrap_box.top-PX(2));
 
+    /* Rounded-corner hit testing: scrolled tile behind the clipped top-left corner returns -1. */
+    im_scroll_pane_scroll_to(&v->board_pane,PX(10),PX(10),IM_SCROLLER_PAST_POINTS,(uint32_t)v->now);
+    view_layout(v);
+    CHECK(tile_hit(v,v->wrap_box.left/IM_ONE+1,v->wrap_box.top/IM_ONE-32+1) == -1);
+    im_scroll_pane_scroll_to(&v->board_pane,0,0,IM_SCROLLER_PAST_POINTS,(uint32_t)v->now);
+    view_layout(v);
+
+    /* Non-maximised scrolling board reserves space for messages so action buttons stay reachable. */
+    v->message = 72;
+    view_layout(v);
+    CHECK(v->wrap_box.bottom+PX(v->message+40) <= PX(v->client_height+32+v->scroll+1));
+    v->message = 0;
+    view_layout(v);
+
     /* Scrollbars auto-hide timer sleeps until IM_SCROLL_VIEW_HIDE_MS instead of 16 ms polling. */
     win_look.always_show_scroll_bars = false;
     win_look.reduced_animation = true;
@@ -480,6 +520,30 @@ static int interruptions(void) {
     t = tile_box(v,0,IM_ONE,32);
     tx = (t.left+t.right)/(2*IM_ONE); ty = (t.top+t.bottom)/(2*IM_ONE);
     CHECK(!v->pan_dragging && tile_hit(v,tx,ty) == 0);
+    /* Stationary second touch starts pinch immediately and cancels pending tile press/hold. */
+    window.event(&window,&(im_event){.kind=IM_TOUCH_DOWN,.pointer_kind=IM_POINTER_KIND_TOUCH,.pointer_id=10,.x=tx,.y=ty,.timestamp_ms=200});
+    window.event(&window,&(im_event){.kind=IM_TOUCH_DOWN,.pointer_kind=IM_POINTER_KIND_TOUCH,.pointer_id=11,.x=tx+60,.y=ty,.timestamp_ms=210});
+    ms += 600; window.tick(&window);
+    window.event(&window,&(im_event){.kind=IM_TOUCH_UP,.pointer_kind=IM_POINTER_KIND_TOUCH,.pointer_id=10,.x=tx,.y=ty,.timestamp_ms=820});
+    window.event(&window,&(im_event){.kind=IM_TOUCH_UP,.pointer_kind=IM_POINTER_KIND_TOUCH,.pointer_id=11,.x=tx+60,.y=ty,.timestamp_ms=825});
+    CHECK(!g->cells[0].mark && !g->cells[0].open && g->board.state == READY);
+
+    /* Focus loss cancels a held scrollbar thumb press so subsequent clicks work normally. */
+    Level big = {40,24,180};
+    CHECK(!setup_board(big,CUSTOM,SQUARE,false,1236,522,1,false));
+    win_look.always_show_scroll_bars = true;
+    zoom_sync_style(v,&win_look);
+    ms += 500; v->now = (uint64_t)ms; zoom_step(v); view_layout(v);
+    im_rect vb = v->board_pane.bars[1].bounds;
+    int sx = (int)((vb.left+vb.right)/(2*IM_ONE)), sy = (int)((vb.top+vb.bottom)/(2*IM_ONE));
+    window.event(&window,&(im_event){.kind=IM_POINTER_DOWN,.pointer_kind=IM_POINTER_KIND_MOUSE,.mouse_button=IM_MOUSE_BUTTON_PRIMARY,.mouse_buttons=1,.x=sx,.y=sy,.timestamp_ms=900});
+    window.event(&window,&(im_event){.kind=IM_WINDOW_FOCUS_LOST});
+    CHECK(!zoom_bar_held(v));
+
+    /* Single-finger tap on fresh board still opens tile cleanly. */
+    CHECK(!setup_board(board_level(MEDIUM),MEDIUM,SQUARE,false,500,500,1,false));
+    t = tile_box(v,0,IM_ONE,32);
+    tx = (t.left+t.right)/(2*IM_ONE); ty = (t.top+t.bottom)/(2*IM_ONE);
     window.event(&window,&(im_event){.kind=IM_TOUCH_DOWN,.pointer_kind=IM_POINTER_KIND_TOUCH,.pointer_id=8,.x=tx,.y=ty,.timestamp_ms=500});
     window.event(&window,&(im_event){.kind=IM_TOUCH_UP,.pointer_kind=IM_POINTER_KIND_TOUCH,.pointer_id=8,.x=tx,.y=ty,.timestamp_ms=540});
     CHECK(g->cells[0].open && g->board.state == PLAYING);
@@ -523,6 +587,15 @@ static int screen_fit(void) {
     mock_place.left = 1500;
     CHECK(!pick(KEYS,LEVEL,1));
     CHECK(v->fit == FIT_ON_RESTORE);
+    /* Refused tightening inside the placement branch also records FIT_ON_RESTORE. */
+    mock_place_refuse = false;
+    mock_extra_w = 150;
+    mock_place = (im_window_placement){1400,600,1920,1008,144,IM_WINDOW_NORMAL};
+    refuse = true;
+    CHECK(!pick(KEYS,LEVEL,0));
+    CHECK(v->fit == FIT_ON_RESTORE);
+    mock_extra_w = 0;
+    refuse = false;
     window.state = NULL;
     return 0;
 }
@@ -591,6 +664,71 @@ static int oom_and_nested(void) {
     return 0;
 }
 
+/* 9. Hint message growth and Escape restore on a 1024x768 monitor. */
+static int hint_resize_restore(void) {
+    void *dummy = (void *)1;
+    /* Case 1: Fitted practice Easy near bottom shifts up on hint and restores exact top and height on Escape. */
+    reset_mocks();
+    scale = 1;
+    CHECK(!deal(board_level(EASY),EASY,SQUARE,true,AT_PLAYING));
+    v->scale = IM_ONE;
+    set_single_monitor(1024,768);
+    int pre_cw = v->width, pre_ch = v->height-32;
+    int pre_ow = pre_cw+16, pre_oh = pre_ch+39;
+    window.state = dummy;
+    window.width = pre_cw;
+    window.height = pre_ch;
+    v->client_height = pre_ch;
+    mock_place = (im_window_placement){100,120,pre_ow,pre_oh,96,IM_WINDOW_NORMAL};
+    mock_place_active = true;
+    placed = true;
+    placement_dpi = 96;
+    CHECK(!draw_size(pre_cw,pre_ch));
+    window.event(&window,&(im_event){.kind=IM_KEY_DOWN,.key='H',.timestamp_ms=10});
+    window.event(&window,&(im_event){.kind=IM_KEY_UP,.key='H',.timestamp_ms=20});
+    CHECK(v->hint_open && v->message > 0 && v->message_shifted && mock_place_calls == 1);
+    CHECK(mock_place.top < 120 && mock_place.height > pre_oh);
+    CHECK(!draw_size(pre_cw,mock_place.height-39));
+    CHECK(!v->resized && v->growth > 0);
+    window.event(&window,&(im_event){.kind=IM_KEY_DOWN,.key=ESCAPE,.timestamp_ms=30});
+    window.event(&window,&(im_event){.kind=IM_KEY_UP,.key=ESCAPE,.timestamp_ms=40});
+    CHECK(!v->hint_open && !v->message && v->growth == 0 && !v->resized && !v->message_shifted);
+    CHECK(mock_place.top == 120 && mock_place.height == pre_oh && mock_place.width == pre_ow);
+    CHECK(!draw_size(pre_cw,pre_ch));
+    window.state = NULL;
+
+    /* Case 2: Wide practice Hard hexagon window (> 1024 px) does not call set_placement to clamp width. */
+    reset_mocks();
+    scale = 1;
+    CHECK(!deal(board_level(HARD),HARD,HEXAGON,true,AT_PLAYING));
+    v->scale = IM_ONE;
+    set_single_monitor(1024,768);
+    pre_cw = v->width; pre_ch = v->height-32;
+    pre_ow = 1192; pre_oh = pre_ch+39;
+    window.state = dummy;
+    window.width = pre_cw;
+    window.height = pre_ch;
+    v->client_height = pre_ch;
+    mock_place = (im_window_placement){0,40,pre_ow,pre_oh,96,IM_WINDOW_NORMAL};
+    mock_place_active = true;
+    placed = true;
+    placement_dpi = 96;
+    CHECK(!draw_size(pre_cw,pre_ch));
+    window.event(&window,&(im_event){.kind=IM_KEY_DOWN,.key='H',.timestamp_ms=10});
+    window.event(&window,&(im_event){.kind=IM_KEY_UP,.key='H',.timestamp_ms=20});
+    CHECK(v->hint_open && v->message > 0 && mock_place_calls == 0 && asked == 1);
+    int grown_h = asked_height;
+    CHECK(grown_h > pre_ch);
+    CHECK(!draw_size(pre_cw,grown_h));
+    CHECK(!v->resized && v->growth > 0);
+    window.event(&window,&(im_event){.kind=IM_KEY_DOWN,.key=ESCAPE,.timestamp_ms=30});
+    window.event(&window,&(im_event){.kind=IM_KEY_UP,.key=ESCAPE,.timestamp_ms=40});
+    CHECK(!v->hint_open && !v->message && v->growth == 0 && !v->resized && asked == 2 && asked_height == pre_ch);
+    CHECK(!draw_size(pre_cw,pre_ch));
+    window.state = NULL;
+    return 0;
+}
+
 static bool save_png(const char *folder, const char *name, const char *theme, const im_canvas *c) {
     im_allocator memory = im_host_allocator(&v->host);
     im_png_alloc alloc = {memory.alloc,memory.free,memory.ctx};
@@ -650,7 +788,7 @@ int im_main(void) {
     static const struct { const wchar_t *name; int (*fn)(void); } tests[] = {
         {L"size_table",size_table},{L"zoom_inputs",zoom_inputs},{L"hex_precision",hex_precision},
         {L"scrolling",scrolling},{L"interruptions",interruptions},{L"screen_fit",screen_fit},
-        {L"maximised",maximised},{L"oom_and_nested",oom_and_nested}
+        {L"maximised",maximised},{L"oom_and_nested",oom_and_nested},{L"hint_resize_restore",hint_resize_restore}
     };
     for (size_t i = 0; i < sizeof tests/sizeof *tests; i++) {
         if (tests[i].fn()) {

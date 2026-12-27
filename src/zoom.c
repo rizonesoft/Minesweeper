@@ -217,6 +217,19 @@ void zoom_reset(View *v, bool reset_zoom) {
 void zoom_cancel(View *v) {
     if (!v->pane_ready) return;
     im_scroller_stop(&v->board_pane.view.scroller);
+    for (int i = 0; i < 2; i++) {
+        im_scroll_bar *bar = &v->board_pane.bars[i];
+        if (bar->pressed != IM_SCROLL_BAR_NOTHING) {
+            im_input_event cancel = {.kind=IM_INPUT_POINTER_CANCEL,.device=bar->pressed_touch ? IM_DEVICE_TOUCH : IM_DEVICE_MOUSE,
+                                     .pointer_id=bar->pointer,.dev_x=0,.dev_y=0,.timestamp_ms=(uint32_t)v->now};
+            (void)im_scroll_bar_on_event(bar,&cancel,v->board_pane.scale,(uint32_t)v->now);
+        }
+        bar->pressed = IM_SCROLL_BAR_NOTHING;
+        bar->hot = IM_SCROLL_BAR_NOTHING;
+        bar->over = false;
+        bar->pressed_touch = false;
+    }
+    im_scroll_view_drag_bar(&v->board_pane.view,false,(uint32_t)v->now);
     v->pan_dragging = false;
     im_gesture_init(&v->board_pane.view.gesture,0u);
 }
@@ -286,9 +299,9 @@ void zoom_layout(View *v) {
         clamp = v->maximized || zoomed || shrunk || wide_over || (tall_over && !v->message && v->client_height >= 360);
         if (clamp) {
             int max_h_room = room_h;
-            /* When a message is open inside a maximised window and would push the
-               footer off-screen, clamp the board viewport height so both stay visible. */
-            if (v->maximized && v->message) {
+            /* When a message is open inside a clamped window and would push the
+               footer off-screen, reserve message height so controls stay reachable. */
+            if (v->message) {
                 max_h_room = room_h-v->message;
                 if (max_h_room < 40) max_h_room = 40;
             }
@@ -351,6 +364,43 @@ im_rect zoom_tile_viewport(const View *v) {
     if (vp.right < vp.left) vp.right = vp.left;
     if (vp.bottom < vp.top) vp.bottom = vp.top;
     return vp;
+}
+
+static im_fixed scale_px(im_fixed dip, im_fixed scale);
+
+bool zoom_point_in_tiles(const View *v, im_fixed cx, im_fixed cy) {
+    im_rect vp = zoom_tile_viewport(v);
+    if (!v->pane_ready || vp.right <= vp.left || vp.bottom <= vp.top) return true;
+    im_fixed scale = v->scale >= IM_ONE ? v->scale : IM_ONE;
+    im_fixed wl = scale_px(vp.left,scale)-PX(v->left);
+    im_fixed wt = scale_px(vp.top-PX(32),scale)-PX(v->top);
+    im_fixed wr = scale_px(vp.right,scale)-PX(v->left);
+    im_fixed wb = scale_px(vp.bottom-PX(32),scale)-PX(v->top);
+    if (!zoom_scrollable(v)) return cx >= wl && cx < wr && cy >= wt && cy < wb;
+    bool has_v = v->board_pane.view.padding[2] > 0;
+    bool has_h = v->board_pane.view.padding[3] > 0;
+    im_fixed cl = wl+scale, ct = wt+scale;
+    im_fixed cr = has_v ? wr : wr-scale, cb = has_h ? wb : wb-scale;
+    if (cx < cl || cx >= cr || cy < ct || cy >= cb) return false;
+    im_fixed rad = 7*scale;
+    int64_t r2 = (int64_t)rad*rad;
+    if (cx < cl+rad && cy < ct+rad) {
+        int64_t dx = (int64_t)(cl+rad)-cx, dy = (int64_t)(ct+rad)-cy;
+        if (dx*dx+dy*dy > r2) return false;
+    }
+    if (!has_v && cx > cr-rad && cy < ct+rad) {
+        int64_t dx = (int64_t)cx-(cr-rad), dy = (int64_t)(ct+rad)-cy;
+        if (dx*dx+dy*dy > r2) return false;
+    }
+    if (!has_v && !has_h && cx > cr-rad && cy > cb-rad) {
+        int64_t dx = (int64_t)cx-(cr-rad), dy = (int64_t)cy-(cb-rad);
+        if (dx*dx+dy*dy > r2) return false;
+    }
+    if (!has_h && cx < cl+rad && cy > cb-rad) {
+        int64_t dx = (int64_t)(cl+rad)-cx, dy = (int64_t)cy-(cb-rad);
+        if (dx*dx+dy*dy > r2) return false;
+    }
+    return true;
 }
 
 bool zoom_scrollable(const View *v) {
@@ -443,8 +493,9 @@ uint32_t zoom_next_delay(const View *v) {
 
 bool zoom_step(View *v) {
     if (!v->pane_ready) return false;
+    im_scroll_indicator before = im_scroll_view_indicator(&v->board_pane.view,(uint32_t)v->now);
     bool busy = im_scroll_pane_step(&v->board_pane,(uint32_t)v->now);
-    if (busy || zoom_scrollable(v)) view_layout(v);
+    if (busy || im_scroll_view_indicator(&v->board_pane.view,(uint32_t)v->now) != before) view_layout(v);
     return busy;
 }
 
@@ -593,15 +644,16 @@ static im_fixed client_dip(const View *v, int dev_px) {
     return div_fixed(PX(dev_px),IM_ONE,scale);
 }
 
-bool zoom_apply(View *v, im_fixed new_zoom, im_fixed anchor_page_x, im_fixed anchor_page_y, bool animate) {
+static bool zoom_apply_ex(View *v, im_fixed new_zoom, im_fixed anchor_page_x, im_fixed anchor_page_y, bool animate, bool allow_snap) {
     (void)animate;
     if (!v->pane_ready || !can_zoom_or_pan(v)) return false;
     zoom_update_limits(v);
     im_scroller *s = &v->board_pane.view.scroller;
     im_fixed old_zoom = s->zoom > 0 ? s->zoom : IM_ONE;
     im_fixed target = clamp_fixed(new_zoom,s->min_zoom,s->max_zoom);
-    /* Snap within 3% of 1.0x so repeated zoom in/out returns cleanly to fitted view. */
-    if (target != IM_ONE && target > IM_ONE-IM_ONE*3/100 && target < IM_ONE+IM_ONE*3/100) target = IM_ONE;
+    /* Snap discrete steps approaching 1.0x within 3% so repeated zoom in/out returns cleanly to fitted view. */
+    bool toward_one = (old_zoom > IM_ONE && target < old_zoom) || (old_zoom < IM_ONE && target > old_zoom);
+    if (allow_snap && toward_one && target != IM_ONE && target > IM_ONE-IM_ONE*3/100 && target < IM_ONE+IM_ONE*3/100) target = IM_ONE;
     if (target == old_zoom && !s->zooming) return false;
     abort_pending_play(v);
     im_scroller_stop(s);
@@ -641,6 +693,10 @@ bool zoom_apply(View *v, im_fixed new_zoom, im_fixed anchor_page_x, im_fixed anc
     im_scroll_pane_scroll_to(&v->board_pane,off_x,off_y,IM_SCROLLER_PAST_POINTS,(uint32_t)v->now);
     view_layout(v);
     return true;
+}
+
+bool zoom_apply(View *v, im_fixed new_zoom, im_fixed anchor_page_x, im_fixed anchor_page_y, bool animate) {
+    return zoom_apply_ex(v,new_zoom,anchor_page_x,anchor_page_y,animate,true);
 }
 
 static bool point_in_wrap(const View *v, int dev_x, int dev_y) {
@@ -784,10 +840,11 @@ bool zoom_pointer(View *v, const im_event *event, bool *consumed) {
         (void)im_scroll_pane_on_event(&v->board_pane,&in);
         bool moved = before_z != zoom_scale(v) || before_x != v->board_pane.view.scroller.axis[0].offset ||
                      before_y != v->board_pane.view.scroller.axis[1].offset;
-        if (moved) {
+        bool multi = v->board_pane.view.gesture.active_count > 1 || v->board_pane.view.gesture.pinch_active;
+        if (moved || multi) {
             if (!was_drag) abort_pending_play(v);
             v->pan_dragging = true;
-            /* Enforce unified anchor-aware clamping when pinch changed zoom. */
+            /* Enforce unified anchor-aware clamping when pinch changed zoom without snapping slow increments. */
             if (before_z != zoom_scale(v)) {
                 im_fixed cx = v->board_pane.view.gesture.pinch_last_cx;
                 im_fixed cy = v->board_pane.view.gesture.pinch_last_cy;
@@ -795,7 +852,7 @@ bool zoom_pointer(View *v, const im_event *event, bool *consumed) {
                 v->board_pane.view.scroller.zoom = before_z;
                 v->board_pane.view.scroller.axis[0].offset = before_x;
                 v->board_pane.view.scroller.axis[1].offset = before_y;
-                zoom_apply(v,next_z,cx,cy+PX(32+v->scroll),false);
+                zoom_apply_ex(v,next_z,cx,cy+PX(32+v->scroll),false,false);
             } else {
                 view_layout(v);
             }
