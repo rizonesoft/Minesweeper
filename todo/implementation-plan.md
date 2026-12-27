@@ -42,7 +42,7 @@ Sections: 27 | Checklist items: 238
 | [x]    | D01 T01 §14 | Result under the board                      | display-session                       | 4     |
 | [x]    | D01 T01 §15 | Level and More menus                        | display-session, menus, dialog        | 16    |
 | [x]    | D01 T01 §16 | Pause                                       | display-session, pause-events         | 4     |
-| [ ]    | D01 T01 §17 | Custom board                                | display-session, dialog, number       | 8     |
+| [x]    | D01 T01 §17 | Custom board                                | display-session, dialog, number       | 8     |
 | [x]    | D01 T01 §18 | Practice in the window                      | display-session                       | 19    |
 | [x]    | D01 T01 §19 | Statistics and help                         | display-session, dialog               | 16    |
 | [x]    | D01 T01 §20 | Settings                                    | display-session, settings             | 16    |
@@ -82,6 +82,6 @@ Sections: 2 | Checklist items: 7
 | [ ]    | D01 T01 §28 | The operator's look           | operator | 4     |
 | [ ]    | D01 T01 §38 | Site kit inline code wrapping | operator | 3     |
 
-Progress: 29/41 verified sections, 4 ready to run now.
+Progress: 30/41 verified sections, 6 ready to run now.
 
-Checklist: 250/309 items completed (includes Commit items).
+Checklist: 251/309 items completed (includes Commit items).

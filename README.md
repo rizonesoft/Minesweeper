@@ -113,7 +113,6 @@ A board is dealt when you open your first square, and it is kept only if the pro
 
 ## What is not there yet?
 
-- Boards of your own size. The menu has the entry, and it does nothing so far.
 - A larger view of the board. Until then, raise the scale of the display in Windows.
 - A screen reader is not told what is on the board.
 

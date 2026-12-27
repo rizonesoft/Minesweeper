@@ -48,7 +48,7 @@ title: "TODO-01 -- Minesweeper"
 | 14 | §14 | Result under the board | §13, §6 | [x] |
 | 15 | §15 | Level and More menus | §11 | [x] |
 | 16 | §16 | Pause | §13 | [x] |
-| 17 | §17 | Custom board | §15, §4 | [ ] |
+| 17 | §17 | Custom board | §15, §4 | [x] |
 | 18 | §18 | Practice in the window | §5, §15, §14 | [x] |
 | 19 | §19 | Statistics and help | §6, §15 | [x] |
 | 20 | §20 | Settings | §6, §15, §8 | [x] |
@@ -721,9 +721,12 @@ Any board between the limits.
 - [x] Ask through `game_replace` of §15 when Start would end a running or paused game. Done when: Cancel of the dialog and Cancel of the question each leave the game and the remembered custom numbers as they were, and Start of both begins the custom board. Cheaper substitute: ending the game at once.
 - [x] Remember the last custom board. Done when: it is there after a restart. Cheaper substitute: the defaults.
 - [x] Say in `docs/guide/playing.md` and `docs/guide/keys.md` how a Custom board is made and what the offer with fewer mines means, in place of "not there yet". Done when: `python3 -m unittest tests.test_guide` passes with rows for the dialog and its message. Cheaper substitute: the old sentence.
-- [ ] Commit: `window: custom boards`
+- [x] Commit: `window: custom boards`
 
 **Test checkpoint:** `python3 tools/check_native.py "Custom board" --below-title` exits 0 on frames and layouts of the built program in both themes, and fails when one element is moved by a pixel.
+
+> **Verified:** 2026-12-27 | §17 | 88ce79e525e7cc3d643b2be0fc9a1fac119b2e3b
+> **Review:** `docs/reviews/d01-t01-s17.json`
 
 ## 18. Practice in the window
 

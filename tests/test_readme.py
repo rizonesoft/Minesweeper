@@ -56,7 +56,6 @@ PROOF = {
 }
 # What the README says is missing, and the section that brings it. The words go when that one is finished.
 MISSING = {
-    17: "- Boards of your own size. The menu has the entry, and it does nothing so far.",
     24: "- A larger view of the board. Until then, raise the scale of the display in Windows.",
     25: "- A screen reader is not told what is on the board.",
 }
@@ -353,7 +352,7 @@ class Readme(unittest.TestCase):
             ("README.md", "badge/C23-", "badge/C99-", "the badge of C23 is missing"),
             ("README.md", "blob/main/include/impossible/base.h", "blob/main/README.md", "the badge of C23 is missing"),
             ("README.md", "- A screen reader is not told what is on the board.\n", "", "as long as §25 is open"),
-            ("todo/01-minesweeper/TODO-01-minesweeper.md", "| 17 | §17 | Custom board | §15, §4 | [ ] |", "| 17 | §17 | Custom board | §15, §4 | [x] |", "as long as §17 is open"),
+            ("todo/01-minesweeper/TODO-01-minesweeper.md", "| 24 | §24 | Large boards, zoom and maximise | §12, §17, §21 | [ ] |", "| 24 | §24 | Large boards, zoom and maximise | §12, §17, §21 | [x] |", "as long as §24 is open"),
             ("app.json", '"repository": "https://github.com/rizonesoft/Minesweeper"', '"repository": null', "repository is not"),
             ("app.json", '"name": "cleared"', '"name": "paused"', "the pictures are not"),
             ("app.json", "A Medium game in play", "An Easy game in play", "the text of medium does not say 'Medium'"),
