@@ -13,7 +13,7 @@ Each table is for one place. A menu, a dialog or a notice takes the keys while i
 | `Space`, `Enter` | on a button | Presses it when the key is let go. |
 | `F` | off the board | Turns flag mode on and off. A click or a tap then flags. |
 | `H` | in practice | Shows a hint. |
-| `Escape` | a hint is open | Closes the hint. |
+| `Escape` | a hint or board offer is open | Closes the hint or offer. |
 | `Ctrl+Z` | in practice | Takes the last move back. |
 | `Alt`, `F10` | pressed alone | Goes to the first row of the window, and back to where you were. |
 
@@ -58,6 +58,11 @@ Each table is for one place. A menu, a dialog or a notice takes the keys while i
 | `Alt+Down` | on the theme | Opens the list of themes. |
 | `Up`, `Down` |  | Scrolls the text by a line. |
 | `Page Up`, `Page Down` |  | Scrolls the text by a page. |
+| `Up`, `Down` | in a number box | Steps the number by 1. |
+| `Page Up`, `Page Down` | in a number box | Steps the number by 10. |
+| `Left`, `Right`, `Home`, `End`, `Backspace`, `Delete`, `Insert` | in a number box | Moves the caret or edits the number. |
+| `Ctrl+A`, `Ctrl+C`, `Ctrl+V`, `Ctrl+X`, `Ctrl+Z`, `Ctrl+Y` | in a number box | Selects, copies, pastes, cuts, undoes or redoes text. |
+| `Enter` | in a number box | Applies the value, or starts the board when it is already applied. |
 | `Escape` |  | Closes the dialog, as Cancel or Close does. |
 
 ## In a notice about saving
@@ -78,6 +83,7 @@ Each table is for one place. A menu, a dialog or a notice takes the keys while i
 | Left and right button together | on an open number | Opens the neighbours. |
 | The second button | on another square than the first | Ends both. Nothing happens. |
 | Wheel | over the text of a dialog | Scrolls it. |
+| Wheel | over a number box | Steps the number. |
 | Tap |  | Opens a covered square. |
 | Long press | finger or pen, 470 ms | Goes from flag to question mark to empty. |
 | Pen with its button held |  | Goes from flag to question mark to empty. |

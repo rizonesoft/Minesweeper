@@ -21,7 +21,7 @@ static int entries(void) {
         CHECK(!pick(device,i < 4 ? MORE : LEVEL,i < 4 ? i : 3));
         bool reads = i < 4;
         CHECK(reads ? !v->entry && v->dialog.owner && named(more_names[i]) && v->focus == ALTERNATE :
-                      !v->dialog.owner && im_equal(v->entry,level_names[3]));
+                      !v->entry && v->dialog.owner && v->dialog_kind == CUSTOM_BOARD);
         CHECK(g->board.state == PLAYING && !g->board.paused && !writes);
         CHECK(v->keyboard == (device == KEYS));
     }
@@ -508,7 +508,8 @@ static int unsaved(void) {
         write_status = FILE_SAVED;
         press(ENTER);
         CHECK(!v->notice && !v->unsaved && g->revision == revision);
-        CHECK(!pick(MOUSE,LEVEL,chosen[i]) && v->dialog.owner);
+        if (late) CHECK(!pick(MOUSE,LEVEL,chosen[i]) && v->dialog.owner);
+        else CHECK(v->dialog.owner);
         press(ENTER);
         CHECK(g->board.state == READY && g->revision == revision+1);
     }
@@ -723,7 +724,7 @@ static int small(void) {
             CHECK(!v->menu.open);
             if (more && !i) CHECK(g->practice && !v->entry);
             else if (more) CHECK(v->dialog.owner && named(more_names[i]));
-            else if (i == 3) CHECK(im_equal(v->entry,level_names[3]));
+            else if (i == 3) CHECK(!v->entry && v->dialog.owner && v->dialog_kind == CUSTOM_BOARD);
             else CHECK(i < 3 ? g->level == i : g->board.shape == (Shape)(i-4));
         }
     scale = 1;

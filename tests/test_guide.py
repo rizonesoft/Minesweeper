@@ -17,10 +17,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ("start", "playing", "keys", "settings", "files", "accessibility")
-KEY_SOURCES = ("play", "menus", "window", "dialog", "session", "settings")
+KEY_SOURCES = ("play", "menus", "window", "dialog", "session", "settings", "custom")
 NAMES = {"ENTER": "Enter", "ALT": "Alt", "ESCAPE": "Escape", "SPACE": "Space", "PAGE_UP": "Page Up", "PAGE_DOWN": "Page Down", "END": "End",
          "HOME": "Home", "LEFT": "Left", "UP": "Up", "RIGHT": "Right", "DOWN": "Down", "F2": "F2", "F10": "F10", "TAB": "Tab",
-         "27": "Escape", "9": "Tab"}
+         "BACKSPACE": "Backspace", "DEL": "Delete", "INS": "Insert", "27": "Escape", "9": "Tab"}
 ORDER = ("PAGE_UP", "PAGE_DOWN", "END", "HOME", "LEFT", "UP", "RIGHT", "DOWN")
 MENU_KEYS = ("Up", "Down", "Home", "End", "Enter", "Space", "Escape", "A letter")  # the SDK's menu acts on them
 
@@ -51,8 +51,8 @@ KEYS = {
         ("H", "in practice", "Shows a hint.",
          "play", "if (k == 'H' && !event->mods && v->game.practice", "hint", "focus",
          (r"press\('H'\);\n        CHECK\(v->focus == WHY && v->keyboard\)",)),
-        ("Escape", "a hint is open", "Closes the hint.",
-         "play", "if (k == ESCAPE && v->hint_open", "hint", "focus",
+        ("Escape", "a hint or board offer is open", "Closes the hint or offer.",
+         "play", "if (k == ESCAPE && (v->hint_open || v->offer_open)", "hint", "focus",
          (r"press\(ESCAPE\);\n    CHECK\(v->focus == FLAGS && v->keyboard && silent\(\)\)",)),
         ("Ctrl+Z", "in practice", "Takes the last move back.",
          "play", "if (k == 'Z' && event->mods == IM_MOD_CTRL)", "hint", "keys",
@@ -154,6 +154,23 @@ KEYS = {
          "dialog", "event->key == PAGE_UP || event->key == PAGE_DOWN ? page : PX(LINE)", "reading", "scrolled",
          (("roll", r"way == 2\) press\(down \? 34 : 33\)"),
           r"CASE\(v->dialog\.offset == \(down \? l->limit : 0\)",)),
+        ("Up, Down", "in a number box", "Steps the number by 1.",
+         "custom", "return key == UP || key == DOWN || key == PAGE_UP || key == PAGE_DOWN;", "custom", "editing",
+         (r"press\(UP\);\n    CHECK\(im_equal\(custom_field_text\(v,CUSTOM_WIDTH\),\"19\"\)\)",
+          r"press\(DOWN\);\n    CHECK\(im_equal\(custom_field_text\(v,CUSTOM_WIDTH\),\"18\"\)\)")),
+        ("Page Up, Page Down", "in a number box", "Steps the number by 10.",
+         "custom", "return key == UP || key == DOWN || key == PAGE_UP || key == PAGE_DOWN;", "custom", "editing",
+         (r"press\(PAGE_UP\);\n    CHECK\(im_equal\(custom_field_text\(v,CUSTOM_WIDTH\),\"28\"\)\)",
+          r"press\(PAGE_DOWN\);\n    CHECK\(im_equal\(custom_field_text\(v,CUSTOM_WIDTH\),\"18\"\)\)")),
+        ("Left, Right, Home, End, Backspace, Delete, Insert", "in a number box", "Moves the caret or edits the number.",
+         "custom", "if (key == LEFT || key == RIGHT || key == HOME || key == END || key == BACKSPACE || key == DEL || key == INS) return true;", "custom", "editing",
+         (r"press\(BACKSPACE\)", r"press\(DEL\)", r"press\(INS\)")),
+        ("Ctrl+A, Ctrl+C, Ctrl+V, Ctrl+X, Ctrl+Z, Ctrl+Y", "in a number box", "Selects, copies, pastes, cuts, undoes or redoes text.",
+         "custom", "return key == 'A' || key == 'C' || key == 'V' || key == 'X' || key == 'Z' || key == 'Y';", "custom", "clipboard",
+         (r"chord\('A'\)", r"chord\('C'\)", r"chord\('V'\)", r"chord\('X'\)", r"chord\('Z'\)", r"chord\('Y'\)")),
+        ("Enter", "in a number box", "Applies the value, or starts the board when it is already applied.",
+         "custom", "if (cur >= 0 && event->kind == IM_INPUT_KEY_DOWN && event->key == ENTER)", "custom", "editing",
+         (r"press\(ENTER\);\n    CHECK\(v->dialog\.owner && v->dialog_kind == CUSTOM_BOARD",)),
         ("Escape", "", "Closes the dialog, as Cancel or Close does.",
          "dialog", "im_content_dialog_input(d,&input,false)", "menu", "question",
          (r"way == 0\) press\(ESCAPE\)",
@@ -196,6 +213,9 @@ POINTER = [
      "dialog", "input.kind == IM_INPUT_POINTER_WHEEL", "reading", "scrolled",
      (("roll", r"e\.kind = IM_POINTER_WHEEL"),
       r"CASE\(v->dialog\.offset == \(down \? l->limit : 0\)",)),
+    ("Wheel", "over a number box", "Steps the number.",
+     "custom", "if (event->kind == IM_INPUT_POINTER_WHEEL && cur >= 0)", "custom", "editing",
+     (("wheel_at", r"IM_POINTER_WHEEL"),)),
     ("Tap", "", "Opens a covered square.",
      "play", "v->gesture = v->flag_mode ? MARK : OPEN;", "reading", "ways",
      (r"way < 2\) tap\(way \? TOUCH : MOUSE,x,y\)",
@@ -228,9 +248,11 @@ NOTICES = [
      [("Continue", "Closes the notice.")]),
 ]
 # the line of src/session.c that does what a button says
-BUTTONS = ("if (choice == CONTINUE_GAME && v->allow_play) {", "if (v->loading || s->confirming) {\n            im_window_close(w);", "s->confirming = true;",
+BUTTONS = ("if (choice == CONTINUE_GAME && v->allow_play) {",
+           "if (v->loading || s->confirming) {\n            v->pending_replace = false;\n            v->pending_question = NULL;\n            im_window_close(w);",
+           "s->confirming = true;",
            "else if (s->archived) s->archived = false;", "else if (s->confirming) s->confirming = false;", "else if (v->loading) { load(w); return; }",
-           "else { save(s,true); return; }")
+           "else {\n        if (!save(s,true)) return;")
 # claim, test program, its part, and what in that part checks the claim
 ACCESS = [
     ("Menus work with the keyboard alone.", "menu", "keyboard",
@@ -294,7 +316,7 @@ COMMANDS = {
         "python3 tools/readme_kit.py live same build/site --base https://minesweeper.impossibleos.co/",
     ],
 }
-NOT_YET = {"playing": "A Custom board cannot be made yet.", "keys": "The board cannot be zoomed yet.",
+NOT_YET = {"keys": "The board cannot be zoomed yet.",
            "accessibility": "A screen reader is not told what is on the board yet."}
 # The commands within a sentence, each of which was run as it stands there. No page has another one.
 SPOKEN = [
@@ -452,7 +474,8 @@ class Guide:
             if text not in self.source("pause"):
                 self.fault(f"src/pause.c no longer says: {text}")
             self.holds("playing", text)
-        self.holds("playing", NOT_YET["playing"])
+        self.holds("playing", "Choose **Custom…** in the level menu to pick a board from 8 to 40 squares wide, 8 to 24 high and 5 up to 22 percent mines.")
+        self.holds("playing", "No board with ... mines can be solved here without a guess.")
 
     def settings(self):
         source = self.source("settings")

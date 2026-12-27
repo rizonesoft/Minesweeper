@@ -28,7 +28,7 @@ static Session session;
 static View *const v = &session.view;
 static Game *const g = &session.view.game;
 static im_window window;
-static uint8_t disk[SAVE_WITH_PLACEMENT];
+static uint8_t disk[SAVE_MAX];
 static int length, writes;
 static FileStatus write_status = FILE_SAVED;
 static bool write_unread; /* the new file cannot be read back */
@@ -251,7 +251,7 @@ static inline int repaint(im_window_state_kind state, void *handle) {
     return 0;
 }
 
-static uint8_t before[SAVE_WITH_PLACEMENT], after[SAVE_WITH_PLACEMENT];
+static uint8_t before[SAVE_MAX], after[SAVE_MAX];
 static inline int follow(void) {
     int n = game_encode(g,ms,before,sizeof before);
     CHECK(n && game_decode(&twin,before,n) == SAVE_OK);

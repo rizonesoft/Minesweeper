@@ -170,6 +170,7 @@ void view_layout(View *v) {
     if (b->paused) pause_layout(v,wrap);
     else wrap->control = GRID;
     if (b->state >= CLEARED && *v->headline) result_layout(v);
+    else if (v->offer_open) offer_layout(v);
     else if (v->hint_open) hint_layout(v);
     v->height = BOARD_TOP+(v->board_height+IM_ONE/2)/IM_ONE+v->message+40;
     im_fixed y = PX(BOARD_TOP+v->message)+v->board_height;
@@ -246,7 +247,8 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
         im_radii radii = {a,a,a,a};
         bool primary = view_primary(e->control);
         if (primary || e->control == REVERSE || e->control == ALTERNATE ||
-            e->control == CONTINUE_GAME || e->control == CLOSE_HINT || e->control == FORGET) {
+            e->control == CONTINUE_GAME || e->control == CLOSE_HINT || e->control == FORGET ||
+            e->control == OFFER_CHANGE) {
             if (primary && e->state != IM_DISABLED) {
                 if (v->style.palette.theme == IM_CONTRAST) {
                     im_fill_argb(&s,r,radii,v->style.colour[e->fill]);
@@ -485,6 +487,7 @@ static bool dispatch(im_window *window, const im_event *event) {
         v->tap = 0;
         if (event->kind == IM_DPI_CHANGED) {
             if (event->scale >= 1 && event->scale <= 6) v->scale = (im_fixed)(event->scale*IM_ONE);
+            view_layout(v);
         } else {
             v->keyboard = false;
             memset(v->key_down,0,sizeof v->key_down);
@@ -711,7 +714,8 @@ bool view_event(im_window *window, const im_event *event) {
 void view_tick(im_window *window) {
     View *v = window->user;
     v->now = (uint64_t)v->clock_ns()/1000000;
-    bool other = v->hold_due || v->resize_due || v->taller || v->menu.open || v->fit == FIT_NOW || v->motion.length != 0;
+    bool other = v->hold_due || v->resize_due || v->taller || v->menu.open || v->fit == FIT_NOW || v->motion.length != 0 ||
+                 (v->dialog.owner && v->dialog_kind == CUSTOM_BOARD);
     int message = v->message;
     play_hold(v);
     resize(window,v,v->message-message);
@@ -720,6 +724,7 @@ void view_tick(im_window *window) {
         if (v->growth > v->message) resize(window,v,v->message-v->growth);
     }
     if (v->menu.open) im_menu_tick(&v->menu,v->menu.generation,(uint32_t)v->now);
+    if (v->dialog.owner && v->dialog_kind == CUSTOM_BOARD) custom_step(v);
     if (v->fit == FIT_NOW) fit(window,v);
     const Board *b = &v->game.board;
     bool timing = v->game.settings.timer && b->state == PLAYING && !b->paused && board_seconds(b,v->now) < 999;
@@ -764,6 +769,7 @@ void view_paint(im_window *window, im_canvas *canvas) {
     im_appearance system;
     im_appearance_read_window(window,&system);
     style_update(&v->style,&system,(ThemeChoice)v->game.settings.theme);
+    if (v->dialog.owner && v->dialog_kind == CUSTOM_BOARD) custom_sync_style(v,system.reduced_animation);
     Board *b = &v->game.board;
     bool timing = v->game.settings.timer && b->state == PLAYING && !b->paused && board_seconds(b,v->now) < 999;
     uint32_t delay = timing ? 1000-(uint32_t)(board_elapsed(b,v->now)%1000) : 0;
@@ -779,6 +785,10 @@ void view_paint(im_window *window, im_canvas *canvas) {
         if (!delay || resize < delay) delay = resize;
     }
     if (v->menu.open && v->menu.edge && (!delay || delay > 60)) delay = 60;
+    if (v->dialog.owner && v->dialog_kind == CUSTOM_BOARD) {
+        uint32_t box_delay = custom_next_delay(v);
+        if (box_delay && (!delay || box_delay < delay)) delay = box_delay;
+    }
     im_window_placement placement;
     if (im_window_get_placement(window,&placement)) {
         bool away = placement.state != IM_WINDOW_NORMAL;
@@ -810,6 +820,7 @@ void view_paint(im_window *window, im_canvas *canvas) {
 }
 
 bool view_init(View *v, im_window *window, int level, Shape shape, bool practice) {
+    custom_close(v);
     if (!faces_init(&v->faces) || !game_ready(&v->game,board_level((Difficulty)level),level,shape,practice)) return false;
     v->clock_ns = im_clock_monotonic_ns;
     v->scale = IM_ONE;

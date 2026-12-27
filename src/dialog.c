@@ -7,7 +7,8 @@ enum { ENTER = 13, ALT = 18, SPACE = 32, PAGE_UP = 33, PAGE_DOWN = 34, UP = 38, 
 
 /* Only the start of a game is the button that goes on. */
 static Control control(const View *v, im_dialog_button b) {
-    return b == IM_DIALOG_PRIMARY ? v->dialog_kind == ASKING ? ACCEPT : FORGET : b == IM_DIALOG_CLOSE ? ALTERNATE : NO_CONTROL;
+    return b == IM_DIALOG_PRIMARY ? (v->dialog_kind == ASKING || v->dialog_kind == CUSTOM_BOARD ? ACCEPT : FORGET) :
+           b == IM_DIALOG_CLOSE ? ALTERNATE : NO_CONTROL;
 }
 
 static im_dialog_response note(im_content_dialog *d, im_dialog_event event, im_dialog_result result,
@@ -19,14 +20,14 @@ static im_dialog_response note(im_content_dialog *d, im_dialog_event event, im_d
 }
 
 static bool show(View *v, DialogKind kind, const char *title, const char *content) {
-    static const char *const first[] = {"Start","Reset…",NULL,"Reset",NULL},
-                      *const last[] = {"Cancel","Close","Close","Cancel","Close"};
+    static const char *const first[] = {"Start","Reset…",NULL,"Reset",NULL,"Start"},
+                      *const last[] = {"Cancel","Close","Close","Cancel","Close","Cancel"};
     const Score *all = &v->game.scores[v->game.board.shape][ALL_LEVELS];
     im_dialog_options options = {
         .title=title,.content=content,
         .buttons={[IM_DIALOG_PRIMARY]={.label=first[kind],.disabled=kind == STATISTICS && !all->games},
                   [IM_DIALOG_CLOSE]={.label=last[kind]}},
-        .default_button=kind == ASKING ? IM_DIALOG_DEFAULT_PRIMARY : IM_DIALOG_DEFAULT_CLOSE,
+        .default_button=kind == ASKING || kind == CUSTOM_BOARD ? IM_DIALOG_DEFAULT_PRIMARY : IM_DIALOG_DEFAULT_CLOSE,
         .reduced_motion=true,.notify=note,.ctx=v
     };
     if (im_content_dialog_show(&v->dialog,&v->dialog_owner,&options) != IM_DIALOG_OK) return false;
@@ -52,11 +53,33 @@ bool dialog_ask(View *v, const char *question) {
     return open(v,ASKING,question,"This board and its time will be lost.");
 }
 
+bool dialog_open_custom(View *v, int initial_field, const Level *prefill) {
+    Control back = v->offer_open ? (v->offer_back ? v->offer_back : GRID) : v->focus;
+    if (!custom_open_at(v,initial_field,prefill)) {
+        if (!v->offer_open || v->custom_error) custom_fail_show(v);
+        return false;
+    }
+    if (!show(v,CUSTOM_BOARD,"Custom board",NULL)) {
+        custom_close(v);
+        if (!v->offer_open || v->custom_error) custom_fail_show(v);
+        return false;
+    }
+    play_cancel(v);
+    v->held = v->hover = NO_CONTROL;
+    v->tile_held = v->tile_hover = -1;
+    v->dialog_back = back;
+    if (initial_field >= 0 && initial_field < 3) v->inside.focus = (Control)(CUSTOM_WIDTH+initial_field);
+    view_layout(v);
+    return true;
+}
+
 bool dialog_open(View *v, DialogKind kind) {
+    if (kind == CUSTOM_BOARD) return dialog_open_custom(v,0,NULL);
     return open(v,kind,kind == STATISTICS ? "Statistics" : kind == RULES ? "How to play" : "Settings",NULL);
 }
 
 static void closed(View *v) {
+    if (v->dialog_kind == CUSTOM_BOARD) custom_close(v);
     v->focus = v->dialog_back;
     v->hover = v->pressed = NO_CONTROL;
     v->last_down = ACCEPT;
@@ -64,7 +87,11 @@ static void closed(View *v) {
 }
 
 void dialog_cancel(View *v) {
-    if (!v->dialog.owner) return;
+    if (!v->dialog.owner) {
+        custom_close(v);
+        return;
+    }
+    custom_close(v);
     im_content_dialog_destroy(&v->dialog);
     v->dialog_answer = 0;
     closed(v);
@@ -86,13 +113,16 @@ void dialog_layout(View *v) {
     v->focus = control(v,d->focus);
     v->hover = control(v,d->hover);
     v->pressed = d->space_pressed ? v->focus : d->captured && d->hover == d->pressed ? v->hover : NO_CONTROL;
-    if (v->dialog_kind == SETTINGS) {
+    if (v->dialog_kind == SETTINGS || v->dialog_kind == CUSTOM_BOARD) {
         Inside *in = &v->inside;
-        if (d->captured && d->pressed == IM_DIALOG_CLOSE) in->focus = NO_CONTROL;
+        if (d->captured && (d->pressed == IM_DIALOG_CLOSE || (v->dialog_kind == CUSTOM_BOARD && d->pressed == IM_DIALOG_PRIMARY)))
+            in->focus = NO_CONTROL;
         if (in->focus) v->focus = in->focus;
         if (in->hover) v->hover = in->hover;
-        if (in->key) v->pressed = in->focus;
-        else if (in->held) v->pressed = in->over ? in->held : NO_CONTROL;
+        if (v->dialog_kind == SETTINGS) {
+            if (in->key) v->pressed = in->focus;
+            else if (in->held) v->pressed = in->over ? in->held : NO_CONTROL;
+        }
     }
     v->text_width = inner;
     Element *smoke = view_box(v,"smoke",0,up,PX(v->width),PX(client),ink);
@@ -124,6 +154,7 @@ void dialog_layout(View *v) {
         .commands={x,row-PX(pad)-up,x+PX(width),y+h-up}};
     scroll(d,offset);
     for (int i = v->text_first; i < v->text_end; i++) v->items[i].y += text-d->offset;
+    if (v->dialog_kind == CUSTOM_BOARD) custom_place_boxes(v);
     const im_dialog_action *first = &d->options.buttons[IM_DIALOG_PRIMARY];
     im_fixed button = first->label ? (inner-PX(8))/2 : inner;
     if (first->label) {
@@ -201,7 +232,11 @@ bool dialog_event(View *v, const im_event *event) {
     im_fixed offset = d->offset;
     bool captured = d->captured;
     im_fixed page = d->layout.content.bottom-d->layout.content.top-PX(LINE), notch = page < PX(NOTCH) ? page : PX(NOTCH);
-    if (v->dialog_kind == SETTINGS && settings_input(v,&input,&chosen)) {
+    bool start_now = false, custom_repaint = false;
+    if (v->dialog_kind == CUSTOM_BOARD && custom_input(v,&input,&start_now,&custom_repaint)) {
+        scroll(d,d->offset);
+        if (start_now) v->dialog_answer = 1;
+    } else if (v->dialog_kind == SETTINGS && settings_input(v,&input,&chosen)) {
         scroll(d,d->offset);
     } else if (event->kind == IM_KEY_DOWN && (event->key == PAGE_UP || event->key == PAGE_DOWN || event->key == UP || event->key == DOWN)) {
         /* A line of the page before stays, so that each is whole at one time. */
@@ -221,7 +256,7 @@ bool dialog_event(View *v, const im_event *event) {
     v->dialog_answer = 0;
     if (!answer) {
         /* A pointer that goes over the same place changes nothing. */
-        if ((event->kind == IM_POINTER_MOVE || event->kind == IM_TOUCH_MOVE) && hover == d->hover && offset == d->offset &&
+        if (!custom_repaint && (event->kind == IM_POINTER_MOVE || event->kind == IM_TOUCH_MOVE) && hover == d->hover && offset == d->offset &&
             captured == d->captured && in.hover == v->inside.hover && in.held == v->inside.held && in.over == v->inside.over) return false;
         view_layout(v);
         if (v->dialog_kind == SETTINGS && settings_hover(v)) view_layout(v);
@@ -229,6 +264,20 @@ bool dialog_event(View *v, const im_event *event) {
     }
     if (event->kind == IM_POINTER_UP || event->kind == IM_TOUCH_UP) v->chosen = *event;
     DialogKind kind = v->dialog_kind;
+    if (kind == CUSTOM_BOARD && answer > 0) {
+        Control back = v->dialog_back;
+        Setup next = custom_commit(v);
+        custom_close(v);
+        im_content_dialog_destroy(&v->dialog);
+        v->dialog_answer = 0;
+        game_replace(v,next,"Start a Custom game?");
+        if (v->dialog.owner) v->dialog_back = back;
+        else {
+            v->focus = back;
+            view_layout(v);
+        }
+        return true;
+    }
     if (kind == FORGETTING || (kind == STATISTICS && answer > 0)) {
         static const char *const lost[] = {"Best times, games and streaks with square tiles will be lost.",
                                            "Best times, games and streaks with hexagon tiles will be lost."};

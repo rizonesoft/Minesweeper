@@ -52,12 +52,12 @@ int im_main(void) {
     im_add(&path,dir);
     im_add(&path,"\\game.bin");
     im_free(dir);
-    CHECK(!path.failed && im_read(path.data,SAVE_WITH_PLACEMENT,&before,&old_size) == IM_OK);
+    CHECK(!path.failed && im_read(path.data,SAVE_MAX,&before,&old_size) == IM_OK);
     game.settings.theme = 0;
     im_file_test_fail_next(IM_FILE_FAULT_DISK_FULL,0);
     CHECK(file_save(&game,0,&work) == FILE_WRITE_ERROR && !work.unverified);
     CHECK(im_file_test_get_stats().disk_full_partial_bytes > 0);
-    CHECK(im_read(path.data,SAVE_WITH_PLACEMENT,&after,&new_size) == IM_OK);
+    CHECK(im_read(path.data,SAVE_MAX,&after,&new_size) == IM_OK);
     CHECK(new_size == old_size && !memcmp(before,after,old_size));
     im_free(before);
     im_free(after);
@@ -79,14 +79,37 @@ int im_main(void) {
     im_file_test_reset();
     CHECK(file_save(&game,0,&work) == FILE_SAVED && file_load(&loaded) == FILE_LOADED);
     CHECK(loaded.level == MEDIUM && loaded.board.shape == HEXAGON && loaded.board.count == 195);
+    /* Maximum-size practice save with CST1, WND1, and full extensions through real file faults. */
+    CHECK(game_ready(&game,(Level){40,24,211},CUSTOM,HEXAGON,true));
+    for (int i = 0; i < HISTORY_LIMIT; i++) CHECK(game_move(&game,0,MARK,i));
+    game.extra_length = EXTRA_LIMIT;
+    game.extra[0] = 1;
+    game.extra[1] = (EXTRA_LIMIT-3) & 255;
+    game.extra[2] = (EXTRA_LIMIT-3) >> 8;
+    game.extra[EXTRA_LIMIT-1] = 23;
+    game.custom = (Level){26,18,77};
+    game.placement = (SavedWindow){12,24,640,480,96,false,false};
+    CHECK(file_save(&game,5000,&work) == FILE_SAVED);
+    CHECK(file_load(&loaded) == FILE_LOADED && loaded.custom.width == 26 && loaded.custom.height == 18 &&
+          loaded.custom.mines == 77 && loaded.placement.width == 640 && loaded.extra[EXTRA_LIMIT-1] == 23);
+    game.custom = (Level){12,10,20};
+    im_file_test_fail_next(IM_FILE_FAULT_DISK_FULL,0);
+    CHECK(file_save(&game,5000,&work) == FILE_WRITE_ERROR && !work.unverified);
+    CHECK(file_load(&loaded) == FILE_LOADED && loaded.custom.width == 26 && loaded.custom.height == 18 &&
+          loaded.custom.mines == 77);
+    im_file_test_fail_next(IM_FILE_FAULT_REPLACE,0);
+    CHECK(file_save(&game,5000,&work) == FILE_WRITE_ERROR && !work.unverified);
+    CHECK(file_load(&loaded) == FILE_LOADED && loaded.custom.width == 26 && loaded.custom.height == 18 &&
+          loaded.custom.mines == 77);
     im_file_test_set_observer(fail_verification,NULL);
     game.settings.theme = 2;
-    CHECK(file_save(&game,0,&work) == FILE_NO_MEMORY && work.unverified);
+    CHECK(file_save(&game,5000,&work) == FILE_NO_MEMORY && work.unverified);
     im_file_test_set_observer(NULL,NULL);
-    CHECK(file_load(&loaded) == FILE_LOADED && loaded.settings.theme == 2);
+    CHECK(file_load(&loaded) == FILE_LOADED && loaded.settings.theme == 2 && loaded.custom.width == 12 &&
+          loaded.custom.height == 10 && loaded.custom.mines == 20);
     loaded.settings.theme = 0;
-    CHECK(file_save(&loaded,0,&work) == FILE_SAVED);
-    CHECK(file_save(&game,0,&work) == FILE_SAVED && !work.unverified);
+    CHECK(file_save(&loaded,5000,&work) == FILE_SAVED);
+    CHECK(file_save(&game,5000,&work) == FILE_SAVED && !work.unverified);
     CHECK(file_load(&loaded) == FILE_LOADED && loaded.settings.theme == 2);
     return 0;
 }

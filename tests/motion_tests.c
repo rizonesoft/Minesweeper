@@ -424,7 +424,7 @@ static int frame_size(void) { return row_length*(int)((v->height-32)*scale); }
 static int unhindered(void) {
     for (int shape = 0; shape < 2; shape++) for (int device = 0; device < 4; device++) for (int late = 0; late <= 250; late += 25) {
         int64_t at = ms;
-        static uint8_t one[SAVE_WITH_PLACEMENT];
+        static uint8_t one[SAVE_MAX];
         int size = 0;
         for (int animated = 0; animated < 2; animated++) {
             ms = at;

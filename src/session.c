@@ -112,7 +112,7 @@ static bool sample_placement(Session *s) {
     SavedWindow *saved = &s->view.game.placement;
     /* The next start shows no hint, so the height that it took is left out,
        also while a maximized window still has to give it back. */
-    if ((s->view.hint_open || !s->view.message) && s->view.growth) {
+    if ((s->view.hint_open || s->view.offer_open || !s->view.message) && s->view.growth) {
         int base = s->view.ungrown;
         p.height -= pixels(base+s->view.growth,p.dpi)-pixels(base,p.dpi);
     }
@@ -159,6 +159,8 @@ static void choose(im_window *w, Control choice) {
     View *v = &s->view;
     if (choice == CONTINUE_GAME && v->allow_play) {
         s->continuing = true;
+        v->pending_replace = false;
+        v->pending_question = NULL;
         v->notice = NULL;
         v->focus = s->prior;
         play_cancel(v);
@@ -169,6 +171,8 @@ static void choose(im_window *w, Control choice) {
         view_pause(v,true);
     } else if (choice == ALTERNATE) {
         if (v->loading || s->confirming) {
+            v->pending_replace = false;
+            v->pending_question = NULL;
             im_window_close(w);
             return;
         }
@@ -176,7 +180,18 @@ static void choose(im_window *w, Control choice) {
     } else if (s->archived) s->archived = false;
     else if (s->confirming) s->confirming = false;
     else if (v->loading) { load(w); return; }
-    else { save(s,true); return; }
+    else {
+        if (!save(s,true)) return;
+        if (v->pending_replace) {
+            const char *q = v->pending_question;
+            uint64_t before = v->game.revision;
+            v->pending_replace = false;
+            v->pending_question = NULL;
+            game_replace(v,v->next,q ? q : "Start a new game?");
+            if (v->game.revision != before) save(s,true);
+        }
+        return;
+    }
     present(s);
 }
 

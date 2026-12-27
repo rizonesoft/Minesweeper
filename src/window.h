@@ -9,11 +9,13 @@
 #include "practice.h"
 #include "controls/content_dialog.h"
 #include "controls/menu.h"
+#include "controls/number_box.h"
 
 #define PX(x) ((x)*IM_ONE)
 
 typedef enum { NO_CONTROL, LEVEL, BACK, HINT, FLAGS, PAUSE, MORE, NEW_GAME, GRID, AGAIN, REVERSE, RESUME, ACCEPT, ALTERNATE, CONTINUE_GAME, CLOSE_HINT, WHY, DO_HINT, FORGET,
-               THEME, QUESTIONS, TIMER, SOUNDS, ANIMATIONS } Control;
+               THEME, QUESTIONS, TIMER, SOUNDS, ANIMATIONS,
+               CUSTOM_WIDTH, CUSTOM_HEIGHT, CUSTOM_MINES, OFFER_PLAY, OFFER_CHANGE, CUSTOM_RETRY } Control;
 typedef struct {
     const char *name;
     im_fixed x, y, width, height;
@@ -29,7 +31,7 @@ typedef struct {
 
 /* The button that goes on. */
 static inline bool view_primary(Control id) {
-    return id == AGAIN || id == RESUME || id == ACCEPT || id == WHY || id == DO_HINT;
+    return id == AGAIN || id == RESUME || id == ACCEPT || id == WHY || id == DO_HINT || id == OFFER_PLAY || id == CUSTOM_RETRY;
 }
 
 /* What a new game is made of. */
@@ -40,7 +42,7 @@ typedef struct {
 } Setup;
 
 /* What the open dialog is. */
-typedef enum { ASKING, STATISTICS, RULES, FORGETTING, SETTINGS } DialogKind;
+typedef enum { ASKING, STATISTICS, RULES, FORGETTING, SETTINGS, CUSTOM_BOARD } DialogKind;
 
 /* Squares on their way from one picture to the next. */
 typedef struct {
@@ -67,7 +69,7 @@ typedef struct {
 enum { LOOKS = 128, PARTS = 256 };
 typedef struct {
     Element element;
-    uint64_t text;
+    uint64_t text, detail;
     bool ring, lit, sunk, over;
 } Look;
 typedef struct {
@@ -171,6 +173,18 @@ typedef struct {
     bool asked; /* statistics were cleared or a setting changed, and it is not saved yet */
     im_event chosen; /* what brought up or closed a dialog, or asked for the reason of a hint */
     Setup next;
+    bool pending_replace;
+    const char *pending_question;
+    im_number_box custom_boxes[3];
+    bool custom_ready, custom_syncing, custom_swallow_enter;
+    int custom_mines_wanted, custom_captured;
+    uint32_t custom_pointer_id;
+    im_pointer_device custom_pointer_device;
+    char custom_range[24], custom_text[3][24];
+    bool offer_open, custom_error;
+    int offer_asked;
+    Control offer_back;
+    char offer_text[96], offer_action[24];
     Fit fit;
     bool away, bar, bar_keyboard;
     bool taller; /* back from away with a height that a message no longer needs */
@@ -244,6 +258,26 @@ bool settings_input(View *v, const im_input_event *event, Control *chosen);
 bool settings_hover(View *v);
 void settings_choose(View *v, Control id);
 void settings_theme(View *v, int choice);
+bool custom_open_at(View *v, int initial_field, const Level *prefill);
+void custom_focus_field(View *v, int field);
+void custom_blur(View *v);
+void custom_close(View *v);
+void custom_sync_style(View *v, bool reduced_motion);
+im_fixed custom_layout(View *v, im_fixed x, im_fixed width);
+void custom_place_boxes(View *v);
+void custom_draw(View *v, im_surface *s, int title);
+bool custom_input(View *v, const im_input_event *event, bool *start_now, bool *repaint);
+bool custom_step(View *v);
+uint32_t custom_next_delay(const View *v);
+const char *custom_field_text(const View *v, Control id);
+uint64_t custom_field_mark(const View *v, Control id);
+Setup custom_commit(View *v);
+void custom_fail_show(View *v);
+void offer_show(View *v, int asked, bool has_offer);
+void offer_close(View *v);
+void offer_layout(View *v);
+void offer_act(View *v, Control id);
+bool dialog_open_custom(View *v, int initial_field, const Level *prefill);
 void theme_apply(im_window *window, const View *v);
 int view_flow(View *v, const Element *e, im_fixed indent, im_surface *s, int title);
 void clock_text(char *digits, unsigned seconds);

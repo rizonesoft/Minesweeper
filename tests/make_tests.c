@@ -1,5 +1,6 @@
 #include "make.h"
 #include "fixture.h"
+#include "checksum.h"
 
 #define CHECK(x) do { if (!(x)) return __LINE__; } while (0)
 static Maker work;
@@ -53,7 +54,7 @@ static int verify(Level l, int level, int shape, int first) {
 
 static Opening offer;
 static Game loaded;
-static uint8_t bytes[SAVE_WITH_PLACEMENT];
+static uint8_t bytes[SAVE_MAX];
 
 static uint32_t hash(int n) {
     uint32_t h = 2166136261u;
@@ -127,9 +128,50 @@ static int safety(void) {
         game.placement.unfitted = state>>1;
         CHECK(game_encode(&game,5000,bytes,sizeof bytes) == n && bytes[n-5] == state);
         CHECK(game_decode(&loaded,bytes,n) == SAVE_OK);
-        CHECK(loaded.placement.maximized == (state & 1) && loaded.placement.unfitted == state>>1);
+        CHECK(loaded.placement.maximized == (state & 1) && loaded.placement.unfitted == (state>>1));
     }
+    /* Remembered custom board (CST1) alongside max history, extensions, and placement. */
+    game.custom = (Level){7,8,5};
+    CHECK(!game_encode(&game,5000,bytes,sizeof bytes));
+    game.custom = (Level){30,20,110};
+    CHECK(!game_encode(&game,5000,bytes,SAVE_WITH_PLACEMENT));
+    n = game_encode(&game,5000,bytes,sizeof bytes);
+    CHECK(n == SAVE_MAX && game_decode(&loaded,bytes,n) == SAVE_OK);
+    CHECK(loaded.custom.width == 30 && loaded.custom.height == 20 && loaded.custom.mines == 110);
+    CHECK(loaded.extra_length == EXTRA_LIMIT && loaded.extra[EXTRA_LIMIT-1] == 23 && loaded.entries == HISTORY_LIMIT);
+    CHECK(loaded.placement.width == 640 && loaded.placement.height == 450);
+    for (int cut = SAVE_WITH_PLACEMENT+1; cut < n; cut++) CHECK(game_decode(&loaded,bytes,cut) == SAVE_DAMAGED);
+    /* Invalid CST1 payload returns SAVE_UNSUPPORTED without overwriting loaded. */
+    bytes[n-4-PLACEMENT_BYTES-CUSTOM_BYTES+7] = 7;
+    {
+        uint32_t crc = im_crc32(bytes,n-4);
+        for (int i = 0; i < 4; i++) bytes[n-4+i] = (uint8_t)(crc >> (8*i));
+    }
+    CHECK(game_decode(&loaded,bytes,n) == SAVE_UNSUPPORTED && loaded.custom.width == 30);
+    /* Record-win TLV, CST1, WND1, and full unknown extensions coexist cleanly. */
     game.placement = (SavedWindow){0};
+    game.custom = (Level){0};
+    game.extra_length = 0;
+    game.scores[SQUARE][EASY] = (Score){0};
+    CHECK(fixture_start(&game,board_level(EASY),EASY,SQUARE,0,
+                        (const uint8_t[100]){1,1,1,1,1,1,1,1,1,1,1,1,1,1},100));
+    for (int i = 14; i < 100 && game.board.state <= PLAYING; i++)
+        if (!game.cells[i].open) CHECK(game_move(&game,i,OPEN,5000));
+    CHECK(game.board.state == CLEARED && game.new_best);
+    game.custom = (Level){18,12,38};
+    game.placement = (SavedWindow){10,20,427,573,96,false,false};
+    game.extra_length = EXTRA_LIMIT;
+    game.extra[0] = 1;
+    game.extra[1] = (EXTRA_LIMIT-3)%256;
+    game.extra[2] = (EXTRA_LIMIT-3)/256;
+    game.extra[EXTRA_LIMIT-1] = 42;
+    n = game_encode(&game,5000,bytes,sizeof bytes);
+    CHECK(n && game_decode(&loaded,bytes,n) == SAVE_OK && loaded.new_best);
+    CHECK(loaded.custom.width == 18 && loaded.custom.height == 12 && loaded.custom.mines == 38);
+    CHECK(loaded.placement.width == 427 && loaded.placement.height == 573);
+    CHECK(loaded.extra_length == EXTRA_LIMIT && loaded.extra[EXTRA_LIMIT-1] == 42);
+    game.placement = (SavedWindow){0};
+    game.custom = (Level){0};
     game.extra_length = 0;
     return 0;
 }

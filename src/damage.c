@@ -15,12 +15,13 @@ static bool look_add(View *v, Picture *p, int from, int to, bool over) {
         const Element *e = &v->items[i];
         Look *look = &p->looks[p->count++];
         uint64_t text = text_mark(0,e->name);
+        uint64_t detail = e->control >= CUSTOM_WIDTH && e->control <= CUSTOM_MINES ? custom_field_mark(v,e->control) : 0;
         if (e->name && e->name == v->body) for (int line = 0; line < v->line_count; line++) text = text_mark(text,v->lines[line]);
         size_t row = 0;
         for (int j = v->menu_first+1; j < i; j++) row += !v->items[j].size && !v->items[j].icon;
         bool menu = v->menu.open && i > v->menu_first && !e->size && !e->icon;
         /* The board has no ring of its own. That of a square is the square's. */
-        *look = (Look){.element=*e,.text=text,.over=over,
+        *look = (Look){.element=*e,.text=text,.detail=detail,.over=over,
             .ring=menu ? v->menu.keyboard && v->menu.focus == row :
                   v->keyboard && !v->menu.open && e->control && e->control != GRID && e->control == v->focus && e->state != IM_DISABLED,
             .lit=menu && (v->menu.hover == row || v->menu.pressed == row),
@@ -31,7 +32,7 @@ static bool look_add(View *v, Picture *p, int from, int to, bool over) {
 
 static bool look_same(const Look *a, const Look *b) {
     const Element *x = &a->element, *y = &b->element;
-    return a->text == b->text && a->ring == b->ring && a->lit == b->lit && a->sunk == b->sunk && a->over == b->over &&
+    return a->text == b->text && a->detail == b->detail && a->ring == b->ring && a->lit == b->lit && a->sunk == b->sunk && a->over == b->over &&
         x->x == y->x && x->y == y->y && x->width == y->width && x->height == y->height && x->radius == y->radius &&
         x->size == y->size && x->weight == y->weight && x->ink == y->ink && x->fill == y->fill && x->icon == y->icon &&
         x->variant == y->variant && x->faint == y->faint && x->control == y->control && x->state == y->state && x->inset == y->inset;

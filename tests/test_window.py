@@ -109,6 +109,9 @@ class Window(unittest.TestCase):
     def test_settings(self):
         self.native("settings-tests.exe", 600)
 
+    def test_custom(self):
+        self.native("custom-tests.exe", 600)
+
     def test_motion(self):
         self.native("motion-tests.exe", 900)
 
@@ -142,7 +145,7 @@ class Window(unittest.TestCase):
         for args in (["Ready", "Playing", "Medium", "Hexagon tiles"],
                      ["Lost", "Cleared", "Paused"],
                      ["Difficulty menu", "More menu", "Practice hint", "--below-title"],
-                     ["Statistics", "How to play", "Settings", "--below-title"]):
+                     ["Statistics", "How to play", "Settings", "Custom board", "--below-title"]):
             subprocess.run([sys.executable, ROOT / "tools/check_native.py", "--program", exe, *args], check=True)
 
     def test_launch_and_capture(self):
@@ -391,6 +394,47 @@ class Window(unittest.TestCase):
         self.read(launch, target)
         self.turn(launch, target, user)
         self.move(launch, target, user)
+        self.custom(launch, target, user)
+
+    def custom(self, launch, target, user):
+        """Custom board menu-to-edit-to-Start-to-preset-to-restart walk."""
+        import struct
+
+        def type_chars(game, text):
+            for ch in text:
+                user.SendMessageW(game.window, 0x102, ord(ch), 1)
+
+        def board_info():
+            data = read_saved(target)
+            return data[5], data[6], data[8], data[9], struct.unpack_from("<H", data, 10)[0], data[12]
+
+        with launch() as game:
+            was_playing = board_info()[5] == 1
+            game.choose(3)
+            type_chars(game, "20")
+            game.key(9)
+            type_chars(game, "14")
+            game.key(9)
+            type_chars(game, "42")
+            game.key(9)
+            game.key(13)
+            if was_playing:
+                game.key(13)
+            game.paint()
+            self.assertEqual(board_info()[:5], (3, 0, 20, 14, 42))
+            game.choose(0)
+            if board_info()[5] == 1:
+                game.key(13)
+            self.assertEqual(board_info()[:5], (0, 0, 10, 10, 14))
+        with launch() as game:
+            self.assertEqual(board_info()[:5], (0, 0, 10, 10, 14))
+            game.choose(3)
+            game.key(9)
+            game.key(9)
+            game.key(9)
+            game.key(13)
+            game.paint()
+            self.assertEqual(board_info()[:5], (3, 0, 20, 14, 42))
 
     def practise(self, launch, measure, target, user):
         """Practice on the narrowest board: its width, its message and what a relaunch keeps."""

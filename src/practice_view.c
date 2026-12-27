@@ -58,6 +58,7 @@ static void open(View *v) {
 void hint_ask(View *v) {
     Game *g = &v->game;
     if (!g->practice || g->board.paused || g->board.state >= CLEARED) return;
+    offer_close(v);
     hint_close(v);
     int stage = practice_ask(g,&v->practice,v->hint_budget,&v->hint);
     /* The page has one sentence for every board that gives no answer. */
@@ -68,6 +69,7 @@ void hint_ask(View *v) {
 /* A move that the history has no room for, by hand or by a hint. */
 void hint_full(View *v) {
     static const char text[] = "The history of moves is full. Undo some to play on.";
+    offer_close(v);
     hint_close(v);
     v->hint = (Hint){.stage=HINT_DISABLED};
     memcpy(v->hint.text,text,sizeof text);

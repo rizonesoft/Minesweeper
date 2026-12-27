@@ -180,7 +180,8 @@ class Native(unittest.TestCase):
 
     def test_dialogs(self):
         for state, names in (("statistics", ("41 (64%)", "Reset\u2026")), ("how-to-play", ("Flag", "Close")),
-                             ("settings", ("Sounds", "card", "knob"))):
+                             ("settings", ("Sounds", "card", "knob")),
+                             ("custom-board", ("Width", "5 to 47", "Start"))):
             self.check(state, "--below-title", target="*", success=True)
             for name in names:
                 output = self.check(state, "--below-title", fault="move:" + name, target="*", ready=state)

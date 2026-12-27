@@ -8,7 +8,7 @@
 #define CHECK(test) do { if (!(test)) { im_print(#test "\n"); return 1; } } while (0)
 static Session session;
 static im_window window;
-static uint8_t disk[SAVE_WITH_PLACEMENT];
+static uint8_t disk[SAVE_MAX];
 static int length, writes;
 static FileStatus read_status, write_status = FILE_SAVED;
 static bool archive, uncertain;

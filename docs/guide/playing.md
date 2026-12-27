@@ -26,7 +26,9 @@ The name at the top left opens the menu with the levels and the two tile shapes.
 
 Each level can be played with square tiles or hexagon tiles.
 
-A Custom board cannot be made yet. The menu has the entry, and choosing it does nothing so far.
+Choose **Custom…** in the level menu to pick a board from 8 to 40 squares wide, 8 to 24 high and 5 up to 22 percent mines. Starting a custom board asks first when it would end a game that you have started, and the program remembers the size you chose across restarts.
+
+If no board with that many mines can be solved without a guess, a message says "No board with ... mines can be solved here without a guess." Choose **Play with** to start the same first square with fewer mines, or **Change** to reopen the dialog focused on Mines.
 
 ## The clock and pause
 

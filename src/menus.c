@@ -291,7 +291,7 @@ static void choose(View *v, int i) {
         return;
     }
     if (i == CUSTOM) {
-        v->entry = v->menu_items[i].label;
+        dialog_open(v,CUSTOM_BOARD);
         return;
     }
     if (i < CUSTOM) {

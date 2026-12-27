@@ -123,6 +123,7 @@ im_fixed reading_layout(View *v, im_fixed x, im_fixed width) {
     im_fixed y = 0;
     if (v->dialog_kind == STATISTICS) y = statistics(v,x,width);
     else if (v->dialog_kind == SETTINGS) y = settings_layout(v,x,width);
+    else if (v->dialog_kind == CUSTOM_BOARD) y = custom_layout(v,x,width);
     else if (v->dialog_kind == RULES)
         for (int i = 0; i < 3; i++) y += paragraph(v,rules[i],x,y,width)+PX(PARAGRAPH);
     else y = paragraph(v,v->dialog.options.content,x,0,width);
@@ -133,6 +134,10 @@ im_fixed reading_layout(View *v, im_fixed x, im_fixed width) {
 static void words(View *v, im_surface *s, int title) {
     if (v->dialog_kind == SETTINGS) {
         settings_draw(v,s,title);
+        return;
+    }
+    if (v->dialog_kind == CUSTOM_BOARD) {
+        custom_draw(v,s,title);
         return;
     }
     for (int i = v->text_first; i < v->text_end; i++) {

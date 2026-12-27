@@ -35,7 +35,9 @@ static void begin(View *v, Setup s) {
         view_layout(v);
         return;
     }
+    if (s.level == CUSTOM) v->game.custom = s.size;
     game_decline(&v->offer);
+    offer_close(v);
     play_cancel(v);
     square_release(v);
     motion_end(v);
@@ -68,7 +70,13 @@ void game_begin(View *v) {
 /* The question names what was chosen, so that a slip in the menu shows. */
 void game_replace(View *v, Setup next, const char *question) {
     v->next = next;
-    if (v->unsaved || v->game.board.state != PLAYING) game_begin(v);
+    if (v->unsaved) {
+        v->pending_replace = true;
+        v->pending_question = question;
+        v->choice = NEW_GAME;
+        return;
+    }
+    if (v->game.board.state != PLAYING) game_begin(v);
     else dialog_ask(v,question);
 }
 
@@ -107,6 +115,8 @@ static void act(View *v, Control control, int tile, Move move) {
         return;
     }
     if (control == HINT) { hint_ask(v); return; }
+    if (control == OFFER_PLAY || control == OFFER_CHANGE || control == CUSTOM_RETRY ||
+        (control == CLOSE_HINT && v->custom_error)) { offer_act(v,control); return; }
     if (control == CLOSE_HINT || control == WHY || control == DO_HINT) { hint_act(v,control); return; }
     if (control == FLAGS) { v->flag_mode = !v->flag_mode; return; }
     if (control != GRID || tile < 0 || tile >= g->board.count || g->board.paused ||
@@ -122,13 +132,20 @@ static void act(View *v, Control control, int tile, Move move) {
         v->seed = v->seed*1664525u+1013904223u;
         /* Only MADE installs the proved board. Keep OFFER for the custom
            board dialog. All other refusals leave Ready available for retry. */
-        if (game_first(g,&v->maker,&v->offer,tile,v->seed,MAKE_LIMIT,v->now) != MADE) return;
+        Made made = game_first(g,&v->maker,&v->offer,tile,v->seed,MAKE_LIMIT,v->now);
+        if (made == OFFER || made == UNPROVED) {
+            offer_show(v,g->board.count-g->board.safe,made == OFFER);
+            if (made == UNPROVED) v->tile_hint[tile] = TILE_CLUE;
+            return;
+        }
+        if (made != MADE) return;
         /* The player cannot move while the solver proves the first deal. */
         v->now = (uint64_t)v->clock_ns()/1000000;
         if (g->board.state == PLAYING) g->board.resumed = v->now;
     } else if (!game_move(g,tile,move,v->now)) return;
     play_moved(v,&(int16_t){(int16_t)tile},1,safe);
     game_decline(&v->offer);
+    offer_close(v);
     hint_close(v);
 }
 
@@ -239,9 +256,12 @@ bool play_key(View *v, const im_event *event) {
         }
         return true;
     }
-    if (k == ESCAPE && v->hint_open && !v->game.board.paused) {
+    if (k == ESCAPE && (v->hint_open || v->offer_open) && !v->game.board.paused) {
         v->keyboard = true;
-        if (!repeat) hint_close(v);
+        if (!repeat) {
+            if (v->offer_open) offer_close(v);
+            else hint_close(v);
+        }
         return true;
     }
     if (v->focus == GRID && k >= PAGE_UP && k <= DOWN) {

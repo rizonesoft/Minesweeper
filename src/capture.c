@@ -18,7 +18,7 @@ static const Scene scenes[] = {
     {"difficulty-menu",PLAYING,42,4}, {"more-menu",PLAYING,42,4}, {"custom-board",PLAYING,42,4},
     {"statistics",PLAYING,42,4}, {"how-to-play",PLAYING,42,4}, {"settings",PLAYING,42,4},
     /* The two questions, which have no frame in the design. */
-    {"end-game",PLAYING,42,4}, {"reset-statistics",PLAYING,42,4}
+    {"end-game",PLAYING,42,4}, {"reset-statistics",PLAYING,42,4}, {"custom-offer",READY,0,0}
 };
 
 static void number(im_text *s, int n) { im_add_number(s,n,1); }
@@ -107,7 +107,8 @@ static void elements(im_text *s, const View *v) {
         im_rect r = {e->x,e->y,e->x+e->width,e->y+e->height};
         properties(s,&v->style,r,e->radius,e->ink,e->fill);
         if (e->size) {
-            im_add(s,",\"text\":\""); im_add(s,e->name); im_add(s,"\",\"type\":[");
+            const char *shown = e->control >= CUSTOM_WIDTH && e->control <= CUSTOM_MINES ? custom_field_text(v,e->control) : e->name;
+            im_add(s,",\"text\":\""); im_add(s,shown); im_add(s,"\",\"type\":[");
             number(s,e->size); im_add(s,","); number(s,e->weight); im_add(s,"]");
         }
         im_add(s,"}");
@@ -228,6 +229,19 @@ static bool capture(const Scene *scene, const char *theme, int percent, const ch
     }
     if (im_equal(name,"how-to-play") && !dialog_open(&v,RULES)) return false;
     if (im_equal(name,"settings") && !dialog_open(&v,SETTINGS)) return false;
+    if (im_equal(name,"custom-board")) {
+        if (!dialog_open(&v,CUSTOM_BOARD)) return false;
+        custom_blur(&v);
+    }
+    if (im_equal(name,"custom-offer")) {
+        Level crowded = {40,24,211};
+        if (!game_ready(&v.game,crowded,CUSTOM,SQUARE,false)) return false;
+        view_measure(&v);
+        v.offer.owner = &v.game;
+        v.offer.layout.size = (Level){40,24,180};
+        v.offer.layout.first = 480;
+        offer_show(&v,211,true);
+    }
     if (im_equal(name,"practice-hint")) {
         hint_ask(&v);
         hint_act(&v,WHY);
@@ -247,10 +261,12 @@ static bool capture(const Scene *scene, const char *theme, int percent, const ch
     im_appearance_defaults(&system);
     system.transparency_enabled = false;
     style_update(&v.style,&system,im_equal(theme,"dark") ? FORCE_DARK : FORCE_LIGHT);
+    if (v.dialog.owner && v.dialog_kind == CUSTOM_BOARD) custom_sync_style(&v,system.reduced_animation);
     im_canvas canvas = {.width=(int)(v.width*percent/100),.height=(int)(v.height*percent/100),.scale=(float)percent/100};
     canvas.pixels = im_alloc((size_t)canvas.width*(size_t)canvas.height*sizeof(uint32_t));
     if (!canvas.pixels) return false;
     bool ok = view_draw(&v,&canvas,true,false,0) && save(&v,scene,theme,folder,&canvas);
+    custom_close(&v);
     im_free(canvas.pixels);
     return ok;
 }

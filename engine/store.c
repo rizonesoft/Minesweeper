@@ -211,9 +211,23 @@ int game_undo(Game *g, uint64_t now) {
 enum { RECORD_BYTES = 7 };
 static const uint64_t record_tag = 0x54534542000442ull;
 
-/* Final optional TLV: tag 80, length 19, WND1 and 15 bytes of
-   normal outer bounds, source DPI and a byte of state: 1 maximized, 2 unfitted. */
+/* Optional terminal TLVs before the CRC: CST1 (tag 67, len 8, last custom board),
+   then WND1 (tag 80, len 19, normal outer bounds, source DPI, and state byte). */
+static const uint64_t custom_tag = 0x31545343000843ull;
 static const uint64_t window_tag = 0x31444e57001350ull;
+
+static int valid_custom(Level l) {
+    if (!l.width && !l.height && !l.mines) return 0;
+    Level fixed = board_custom(l.width,l.height,l.mines);
+    return l.width == fixed.width && l.height == fixed.height && l.mines == fixed.mines;
+}
+
+static void encode_custom(uint8_t *p, Level c) {
+    put(p,custom_tag,7);
+    p[7] = (uint8_t)c.width;
+    p[8] = (uint8_t)c.height;
+    put(p+9,c.mines,2);
+}
 
 static int valid_window(SavedWindow w) {
     return w.width && w.width <= 32767 && w.height && w.height <= 32767 && w.dpi >= 96 && w.dpi <= 480;
@@ -251,10 +265,14 @@ int game_encode(const Game *g, uint64_t now, uint8_t *p, int capacity) {
         !settings_ok(g->settings) || !extensions(g->extra,g->extra_length,EXTRA_LIMIT)) return 0;
     const Board *b = &g->board;
     if ((g->entries && !g->practice) || ((g->entries || g->needs_layout) && !room(g,0))) return 0;
+    bool has_custom = valid_custom(g->custom);
+    if ((g->custom.width || g->custom.height || g->custom.mines) && !has_custom) return 0;
     int offset = FIXED+((g->entries || g->needs_layout) ? 2+b->count+ENTRY_SIZE*g->entries : 0);
     int n = offset+b->count+g->extra_length+4;
     if (g->new_best) n += RECORD_BYTES;
-    int end = n-4;
+    int record_end = n-4;
+    if (has_custom) n += CUSTOM_BYTES;
+    int custom_end = n-4;
     if (valid_window(g->placement)) n += PLACEMENT_BYTES;
     if (capacity < n) return 0;
     p[0]='M'; p[1]='S'; p[2]='W'; p[3]='P'; p[4]=g->needs_layout == 2 ? 5 : g->needs_layout ? 4 : g->entries ? 3 : 2;
@@ -283,8 +301,9 @@ int game_encode(const Game *g, uint64_t now, uint8_t *p, int capacity) {
         put(p+at+16,r->best,4); put(p+at+20,r->seconds,8);
     }
     for (int i = 0; i < g->extra_length; i++) p[offset+b->count+i] = g->extra[i];
-    if (g->new_best) put(p+end-RECORD_BYTES,record_tag,RECORD_BYTES);
-    if (valid_window(g->placement)) encode_window(p+end,g->placement);
+    if (g->new_best) put(p+record_end-RECORD_BYTES,record_tag,RECORD_BYTES);
+    if (has_custom) encode_custom(p+custom_end-CUSTOM_BYTES,g->custom);
+    if (valid_window(g->placement)) encode_window(p+custom_end,g->placement);
     put(p+n-4,im_crc32(p,n-4),4);
     return n;
 }
@@ -388,7 +407,7 @@ static int valid_streaks(const Score *levels, Score total) {
 }
 
 Decode game_decode(Game *g, const uint8_t *p, int n) {
-    if (n > SAVE_WITH_PLACEMENT) return SAVE_UNSUPPORTED;
+    if (n > SAVE_MAX) return SAVE_UNSUPPORTED;
     if (!g || !p || n < 5 || p[0]!='M' || p[1]!='S' || p[2]!='W' || p[3]!='P')
         return n > SAVE_LIMIT ? SAVE_UNSUPPORTED : SAVE_DAMAGED;
     if (p[4] > 5) return SAVE_UNSUPPORTED;
@@ -419,15 +438,25 @@ Decode game_decode(Game *g, const uint8_t *p, int n) {
     if (extra < 0) return SAVE_DAMAGED;
     const uint8_t *fields = p+offset+count;
     SavedWindow placement = {0};
+    Level custom = {0};
     /* Consume only complete terminal fields. A matching byte sequence
        inside an unknown value must remain part of that value. */
     if (extra >= PLACEMENT_BYTES) {
         const uint8_t *field = fields+extra-PLACEMENT_BYTES;
         int prefix = extra-PLACEMENT_BYTES;
-        if (get(field,7) == window_tag && extensions(fields,prefix,EXTRA_LIMIT+RECORD_BYTES)) {
+        if (get(field,7) == window_tag && extensions(fields,prefix,EXTRA_LIMIT+RECORD_BYTES+CUSTOM_BYTES)) {
             placement = (SavedWindow){(int32_t)get(field+7,4),(int32_t)get(field+11,4),
                 get(field+15,2),get(field+17,2),get(field+19,2),field[21] & 1,field[21]>>1 & 1};
             if (!valid_window(placement) || field[21] > 3) return SAVE_UNSUPPORTED;
+            extra = prefix;
+        }
+    }
+    if (extra >= CUSTOM_BYTES) {
+        const uint8_t *field = fields+extra-CUSTOM_BYTES;
+        int prefix = extra-CUSTOM_BYTES;
+        if (get(field,7) == custom_tag && extensions(fields,prefix,EXTRA_LIMIT+RECORD_BYTES)) {
+            custom = (Level){field[7],field[8],(int)get(field+9,2)};
+            if (!valid_custom(custom)) return SAVE_UNSUPPORTED;
             extra = prefix;
         }
     }
@@ -465,6 +494,7 @@ Decode game_decode(Game *g, const uint8_t *p, int n) {
     g->level=p[5]; g->practice=p[7]; g->settings=settings;
     for (int s = 0; s < 2; s++) for (int k = 0; k < 4; k++) g->scores[s][k] = scores[s][k];
     g->placement = placement;
+    g->custom = custom;
     g->new_best = record_win && scores[p[6]][p[5]].best == (uint32_t)board_seconds(&g->board,0);
     g->extra_length = (uint16_t)extra;
     for (int i = 0; i < extra; i++) g->extra[i] = p[offset+count+i];
