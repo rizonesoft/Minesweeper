@@ -106,17 +106,18 @@ static void act(View *v, Control control, int tile, Move move) {
         view_pause(v,control == PAUSE && !g->board.paused);
         return;
     }
+    if (control == CUSTOM_RETRY || (control == CLOSE_HINT && v->custom_error)) { offer_act(v,control); return; }
     if (g->board.paused) return;
     if (control == BACK || control == REVERSE) {
         if (!game_undo(g,v->now)) return;
+        offer_close(v);
         hint_close(v);
         view_layout(v);
         if (control == REVERSE || v->focus == REVERSE || v->focus == AGAIN || !view_enabled(v,v->focus)) v->focus = GRID;
         return;
     }
     if (control == HINT) { hint_ask(v); return; }
-    if (control == OFFER_PLAY || control == OFFER_CHANGE || control == CUSTOM_RETRY ||
-        (control == CLOSE_HINT && v->custom_error)) { offer_act(v,control); return; }
+    if (control == OFFER_PLAY || control == OFFER_CHANGE) { offer_act(v,control); return; }
     if (control == CLOSE_HINT || control == WHY || control == DO_HINT) { hint_act(v,control); return; }
     if (control == FLAGS) { v->flag_mode = !v->flag_mode; return; }
     if (control != GRID || tile < 0 || tile >= g->board.count || g->board.paused ||
@@ -256,7 +257,7 @@ bool play_key(View *v, const im_event *event) {
         }
         return true;
     }
-    if (k == ESCAPE && (v->hint_open || v->offer_open) && !v->game.board.paused) {
+    if (k == ESCAPE && (v->hint_open || v->offer_open) && (v->custom_error || !v->game.board.paused)) {
         v->keyboard = true;
         if (!repeat) {
             if (v->offer_open) offer_close(v);

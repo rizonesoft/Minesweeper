@@ -70,6 +70,9 @@ bool dialog_open_custom(View *v, int initial_field, const Level *prefill) {
     v->dialog_back = back;
     if (initial_field >= 0 && initial_field < 3) v->inside.focus = (Control)(CUSTOM_WIDTH+initial_field);
     view_layout(v);
+    im_fixed off = v->dialog.offset;
+    custom_reveal_focused(v);
+    if (v->dialog.offset != off) view_layout(v);
     return true;
 }
 

@@ -169,7 +169,8 @@ void view_layout(View *v) {
     wrap->radius = 8;
     if (b->paused) pause_layout(v,wrap);
     else wrap->control = GRID;
-    if (b->state >= CLEARED && *v->headline) result_layout(v);
+    if (v->offer_open && v->custom_error) offer_layout(v);
+    else if (b->state >= CLEARED && *v->headline) result_layout(v);
     else if (v->offer_open) offer_layout(v);
     else if (v->hint_open) hint_layout(v);
     v->height = BOARD_TOP+(v->board_height+IM_ONE/2)/IM_ONE+v->message+40;

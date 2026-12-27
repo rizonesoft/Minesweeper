@@ -176,7 +176,8 @@ typedef struct {
     bool pending_replace;
     const char *pending_question;
     im_number_box custom_boxes[3];
-    bool custom_ready, custom_syncing, custom_swallow_enter;
+    im_palette custom_palette;
+    bool custom_ready, custom_syncing, custom_swallow_enter, custom_mines_edited, custom_palette_set, custom_reduced_motion;
     int custom_mines_wanted, custom_captured;
     uint32_t custom_pointer_id;
     im_pointer_device custom_pointer_device;
@@ -260,6 +261,7 @@ void settings_choose(View *v, Control id);
 void settings_theme(View *v, int choice);
 bool custom_open_at(View *v, int initial_field, const Level *prefill);
 void custom_focus_field(View *v, int field);
+void custom_reveal_focused(View *v);
 void custom_blur(View *v);
 void custom_close(View *v);
 void custom_sync_style(View *v, bool reduced_motion);

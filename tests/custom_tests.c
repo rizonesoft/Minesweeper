@@ -60,7 +60,25 @@ static void hear(Sound s) {
     heard_last = s;
 }
 
-/* Mock clipboard and number format attached to v->host. */
+/* Mock clipboard, number format, and allocation fault injector attached to v->host. */
+static void *(*orig_host_alloc)(void *ctx, size_t size);
+static void *(*orig_host_realloc)(void *ctx, void *ptr, size_t old_size, size_t new_size);
+static void *mock_host_alloc(void *ctx, size_t size) {
+    if (!allocations) {
+        refused++;
+        return NULL;
+    }
+    if (allocations > 0) allocations--;
+    return orig_host_alloc(ctx,size);
+}
+static void *mock_host_realloc(void *ctx, void *ptr, size_t old_size, size_t new_size) {
+    if (new_size > 0 && !allocations) {
+        refused++;
+        return NULL;
+    }
+    if (new_size > 0 && allocations > 0) allocations--;
+    return orig_host_realloc(ctx,ptr,old_size,new_size);
+}
 static char clip_buf[64];
 static size_t clip_len;
 static bool clip_fail;
@@ -103,6 +121,10 @@ static void install_mock_host(void) {
     v->host.clipboard_get_utf8 = mock_clip_get;
     v->host.clipboard_set_utf8 = mock_clip_set;
     v->host.number_format = mock_num_fmt;
+    if (v->host.alloc != mock_host_alloc) orig_host_alloc = v->host.alloc;
+    if (v->host.realloc != mock_host_realloc) orig_host_realloc = v->host.realloc;
+    v->host.alloc = mock_host_alloc;
+    v->host.realloc = mock_host_realloc;
 }
 
 static void type_text(const char *s) {
@@ -235,6 +257,34 @@ static int editing(void) {
     press(ENTER);
     CHECK(!is_custom_open() && g->level == CUSTOM);
     CHECK(g->board.width == 25 && g->board.count/g->board.width == 12 && g->board.count-g->board.safe == 38);
+
+    /* Space in a number box must not arm or activate Start/Cancel (Finding 3). */
+    CHECK(!reset_game(EASY,SQUARE,false) && !open_custom(MOUSE));
+    press(SPACE);
+    CHECK(is_custom_open() && g->level == EASY && !v->dialog.space_pressed);
+
+    /* Explicit entry of current clamped mine count persists when restoring Width (Finding 5). */
+    type_text("8");
+    press(TAB); /* commits Width=8, Height=12 -> max mines = 21 */
+    press(TAB); /* focus Mines (clamped to 21) */
+    CHECK(im_equal(custom_field_text(v,CUSTOM_MINES),"21"));
+    type_text("21");
+    shift_key(TAB);
+    shift_key(TAB); /* focus Width */
+    type_text("18");
+    press(TAB); /* commits Width=18 -> max mines = 47; explicit 21 must stick! */
+    CHECK(im_equal(custom_field_text(v,CUSTOM_MINES),"21"));
+    press(ESCAPE);
+    /* Without editing Mines, shrinking 18->8 and restoring 8->18 restores 38. */
+    CHECK(!open_custom(MOUSE));
+    type_text("8");
+    press(TAB);
+    CHECK(im_equal(custom_field_text(v,CUSTOM_MINES),"21"));
+    shift_key(TAB);
+    type_text("18");
+    press(TAB);
+    CHECK(im_equal(custom_field_text(v,CUSTOM_MINES),"38"));
+    press(ESCAPE);
 
     /* Typing '4' then '0' replaces selection and leaves Mines untouched at 38. */
     CHECK(!reset_game(EASY,SQUARE,false) && !open_custom(MOUSE));
@@ -390,6 +440,29 @@ static int appearance(void) {
         im_fixed dx = b.left - e->x;
         im_fixed dy = b.top - (e->y-PX(32));
         CASE(dx >= -IM_ONE && dx <= IM_ONE && dy >= -IM_ONE && dy <= IM_ONE,scales[i],dx,dy,0);
+        /* Verify rendered non-uniform ink pixels inside scaled CUSTOM_WIDTH rect (Finding 7). */
+        int pw = (int)(v->width*scale);
+        int x0 = (int)((int64_t)e->x*v->scale/IM_ONE/IM_ONE)+2;
+        int x1 = (int)((int64_t)(e->x+e->width)*v->scale/IM_ONE/IM_ONE)-2;
+        int y0 = (int)((int64_t)(e->y-PX(32))*v->scale/IM_ONE/IM_ONE)+2;
+        int y1 = (int)((int64_t)(e->y+e->height-PX(32))*v->scale/IM_ONE/IM_ONE)-2;
+        uint32_t first_px = pixels[y0*pw+x0];
+        bool diff = false;
+        for (int py = y0; py < y1 && !diff; py++)
+            for (int px = x0; px < x1; px++)
+                if (pixels[py*pw+px] != first_px) { diff = true; break; }
+        CASE(diff,scales[i],x0,y0,pw);
+        /* Verify real pointer hit targets at scaled center of Height and back to Width (Finding 7). */
+        im_fixed hx, hy, wx, wy;
+        box_center(CUSTOM_HEIGHT,&hx,&hy);
+        box_center(CUSTOM_WIDTH,&wx,&wy);
+        pointer_ev(0,IM_POINTER_KIND_MOUSE,1,hx,hy);
+        pointer_ev(2,IM_POINTER_KIND_MOUSE,1,hx,hy);
+        CASE(v->inside.focus == CUSTOM_HEIGHT,scales[i],1,v->inside.focus,0);
+        pointer_ev(0,IM_POINTER_KIND_MOUSE,1,wx,wy);
+        pointer_ev(2,IM_POINTER_KIND_MOUSE,1,wx,wy);
+        CASE(v->inside.focus == CUSTOM_WIDTH,scales[i],2,v->inside.focus,0);
+        CASE(im_equal(custom_field_text(v,CUSTOM_WIDTH),"23"),scales[i],3,0,0);
     }
     scale = 1;
     press(ESCAPE);
@@ -418,18 +491,30 @@ static int partial_draw(void) {
         for (int x = 0; x < w; x++)
             CASE(pixels[y*w+x] == twin_pixels[y*w+x],x,y,0,0);
 
-    /* Caret blink partial redraw also matches and stays small. */
-    ms += 600;
-    window.tick(&window);
+    /* Caret blink partial redraw also matches and stays small (Finding 9). */
+    CHECK(!paint_full(pixels,NULL,NULL));
+    bool was_visible = v->custom_boxes[0].text.blink.visible;
+    for (int t = 0; t < 200 && v->custom_boxes[0].text.blink.visible == was_visible; t++) {
+        uint32_t blink_ms = custom_next_delay(v);
+        ms += blink_ms ? (int64_t)blink_ms : 50;
+        window.tick(&window);
+    }
+    CHECK(v->custom_boxes[0].text.blink.visible != was_visible);
     im_canvas blink = {.full_redraw=false,.pixels=pixels,.scale=scale,.width=w,.height=h};
     view_paint(&window,&blink);
-    CHECK(!v->failed);
+    CHECK(v->custom_boxes[0].text.blink.visible != was_visible);
+    CHECK(!v->failed && v->partial);
+    int64_t blink_area = 0;
+    for (int i = 0; i < v->part_count; i++)
+        blink_area += (int64_t)(v->parts[i].right-v->parts[i].left)*(v->parts[i].bottom-v->parts[i].top);
+    CASE(blink_area > 0 && blink_area*100 < total*15,(int)blink_area,(int)total,v->part_count,1);
     CHECK(!paint_full(twin_pixels,NULL,NULL));
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++)
             CASE(pixels[y*w+x] == twin_pixels[y*w+x],x,y,1,0);
 
     /* Non-zero (left, top) partial redraw matches full view_draw. */
+    CHECK(!paint_full(pixels,NULL,NULL));
     type_text("2");
     im_canvas shifted = {.full_redraw=false,.pixels=pixels,.scale=scale,.width=w,.height=h};
     v->left = 10;
@@ -491,11 +576,57 @@ static int pointers(void) {
     CHECK(is_custom_open() && v->custom_captured == -1);
     CHECK(v->inside.focus == CUSTOM_WIDTH);
     CHECK(im_equal(custom_field_text(v,CUSTOM_WIDTH),"99"));
+
+    /* Finding 1: focus loss while holding Start clears dialog button capture. */
+    pointer_ev(0,IM_POINTER_KIND_MOUSE,1,sx,sy);
+    CHECK(v->dialog.captured);
+    window.event(&window,&(im_event){.kind=IM_WINDOW_FOCUS_LOST});
+    CHECK(!v->dialog.captured && is_custom_open());
+    pointer_ev(2,IM_POINTER_KIND_MOUSE,1,sx,sy);
+    CHECK(is_custom_open() && g->level == EASY);
+
+    /* Finding 2: second touch on Width while holding Start cannot steal button release. */
+    pointer_ev(0,IM_POINTER_KIND_TOUCH,30,sx,sy);
+    CHECK(v->dialog.captured && v->custom_captured == -1);
+    pointer_ev(0,IM_POINTER_KIND_TOUCH,31,wx,wy);
+    CHECK(v->custom_captured == -1 && v->dialog.captured);
+    pointer_ev(2,IM_POINTER_KIND_TOUCH,30,sx+PX(60),sy+PX(60));
+    CHECK(!v->dialog.captured && is_custom_open());
+    press(ESCAPE);
+
+    /* Findings 10 & 11: at minimum height (360x182), Change reveals Mines and scrolled-out Width ignores wheel. */
+    CHECK(!reset_game(EASY,SQUARE,false));
+    v->client_height = 182;
+    Level small = {8,8,14};
+    CHECK(game_ready(g,small,CUSTOM,SQUARE,false));
+    view_measure(v);
+    v->offer.owner = g;
+    v->offer.layout.size = (Level){8,8,13};
+    offer_show(v,14,true);
+    v->focus = OFFER_CHANGE;
+    press(ENTER);
+    CHECK(is_custom_open() && v->inside.focus == CUSTOM_MINES);
+    Element *me = control(CUSTOM_MINES);
+    const im_rect *part = &v->dialog.layout.content;
+    CHECK(me && me->y-PX(32) >= part->top && me->y-PX(32)+me->height <= part->bottom);
+    /* Focus Width, scroll to bottom so Width is clipped out, wheel over its raw bounds must not change text. */
+    custom_focus_field(v,0);
+    im_rect raw = v->custom_boxes[0].text.bounds;
+    v->dialog.offset = v->dialog.layout.limit;
+    view_layout(v);
+    const char *before_wheel = custom_field_text(v,CUSTOM_WIDTH);
+    char saved_before[24];
+    size_t blen = 0;
+    while (before_wheel[blen] && blen+1 < sizeof saved_before) { saved_before[blen] = before_wheel[blen]; blen++; }
+    saved_before[blen] = 0;
+    wheel_at((raw.left+raw.right)/2,(raw.top+raw.bottom)/2+PX(32),120);
+    CHECK(im_equal(custom_field_text(v,CUSTOM_WIDTH),saved_before));
     press(ESCAPE);
     return 0;
 }
 
 static int alloc_faults(void) {
+    bool saw_fail = false;
     for (int step = 0; step < 12; step++) {
         CHECK(!reset_game(EASY,SQUARE,false));
         allocations = step;
@@ -508,9 +639,34 @@ static int alloc_faults(void) {
             CHECK(!is_custom_open());
             break;
         }
+        saw_fail = true;
         CHECK(refused > 0 && !v->dialog.owner && !v->custom_ready);
         CHECK(v->offer_open && v->custom_error && v->focus == CUSTOM_RETRY);
         CHECK(im_equal(v->offer_text,"Could not open Custom board. Free some memory and try again."));
+        press(ENTER);
+        CHECK(is_custom_open() && !v->offer_open && !v->custom_error);
+        press(ESCAPE);
+    }
+    CHECK(saw_fail);
+    /* Finding 6: memory-failure recovery controls remain usable when paused and completed. */
+    int states[2] = {AT_PAUSED,AT_CLEARED};
+    for (int i = 0; i < 2; i++) {
+        CHECK(!deal(board_level(EASY),EASY,SQUARE,false,states[i]));
+        install_mock_host();
+        allocations = 0;
+        refused = 0;
+        CHECK(!dialog_open(v,CUSTOM_BOARD));
+        allocations = -1;
+        CHECK(v->offer_open && v->custom_error && control(CUSTOM_RETRY) && control(CLOSE_HINT));
+        /* Close/Escape dismisses error and restores result card on AT_CLEARED. */
+        press(ESCAPE);
+        CHECK(!v->offer_open && !v->custom_error);
+        if (states[i] == AT_CLEARED) CHECK(control(AGAIN) != NULL);
+        /* Re-fail and verify Retry opens Custom board even while paused or cleared. */
+        allocations = 0;
+        CHECK(!dialog_open(v,CUSTOM_BOARD));
+        allocations = -1;
+        CHECK(v->offer_open && v->custom_error);
         press(ENTER);
         CHECK(is_custom_open() && !v->offer_open && !v->custom_error);
         press(ESCAPE);
@@ -664,6 +820,15 @@ static int offers(void) {
         CHECK(im_equal(custom_field_text(v,CUSTOM_MINES),"14"));
         press(ESCAPE);
 
+        /* Finding 4: Practice Undo dismisses any open offer. */
+        offer_show(v,crowded.mines,true);
+        CHECK(v->offer_open);
+        CHECK(game_move(g,62,MARK,ms)); /* create undoable entry while keeping board READY */
+        offer_show(v,crowded.mines,true);
+        CHECK(v->offer_open);
+        chord('Z');
+        CHECK(!v->offer_open && !v->offer.owner && g->board.state == READY);
+
         /* Re-show offer, snapshot retained map, test tampered rejection first. */
         m = game_first(g,&v->maker,&v->offer,first,offer_seed,2,ms);
         CHECK(m == OFFER);
@@ -736,9 +901,46 @@ static int offers(void) {
         Game decoded = {0};
         CHECK(game_decode(&decoded,disk,length) == SAVE_OK);
         CHECK(decoded.custom.width == 8 && decoded.custom.height == 8 && decoded.custom.mines == accepted_mines);
-        /* Undo returns to Ready with flag intact. */
+        /* Undo returns to Ready with flag intact, survives restart, and allows next proved opening (Finding 8). */
         chord('Z');
         CHECK(g->board.state == READY && g->cells[63].mark == FLAG);
+        length = game_encode(g,ms,disk,sizeof disk);
+        CHECK(length > 0 && length <= SAVE_MAX);
+        CHECK(!start());
+        CHECK(g->board.state == READY && g->cells[63].mark == FLAG && g->custom.mines == accepted_mines);
+        v->focus = GRID;
+        v->tile_focus = first;
+        press(SPACE);
+        CHECK(g->board.state == PLAYING);
+
+        /* Finding 8: Accept via mouse click, switch to Easy, restart, verify remembered accepted mines. */
+        CHECK(game_ready(g,crowded,CUSTOM,(Shape)shape,true));
+        g->cells[63].mark = FLAG;
+        m = game_first(g,&v->maker,&v->offer,first,offer_seed,2,ms);
+        CHECK(m == OFFER);
+        int ptr_mines = v->offer.layout.size.mines;
+        offer_show(v,crowded.mines,true);
+        im_fixed px, py;
+        box_center(OFFER_PLAY,&px,&py);
+        pointer_ev(0,IM_POINTER_KIND_MOUSE,1,px,py);
+        pointer_ev(2,IM_POINTER_KIND_MOUSE,1,px,py);
+        CHECK(!v->offer_open && g->board.state == PLAYING && g->custom.mines == ptr_mines);
+        CHECK(!pick(MOUSE,LEVEL,0));
+        if (v->dialog.owner) press(ENTER);
+        CHECK(g->level == EASY && g->custom.mines == ptr_mines);
+        length = game_encode(g,ms,disk,sizeof disk);
+        CHECK(length > 0 && length <= SAVE_MAX);
+        CHECK(!start());
+        CHECK(g->level == EASY && g->custom.mines == ptr_mines);
+        CHECK(!open_custom(MOUSE));
+        char exp_m[12];
+        int el = 0, tmp = ptr_mines;
+        char rev_m[12];
+        do rev_m[el++] = (char)('0'+tmp%10); while (tmp /= 10);
+        for (int k = 0; k < el; k++) exp_m[k] = rev_m[el-1-k];
+        exp_m[el] = 0;
+        CHECK(im_equal(custom_field_text(v,CUSTOM_MINES),exp_m));
+        press(ESCAPE);
 
         /* Reduced animation of Windows suppresses wave too (on a fresh 8x8/14 board). */
         CHECK(game_ready(g,crowded,CUSTOM,(Shape)shape,true));

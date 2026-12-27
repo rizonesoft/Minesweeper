@@ -214,7 +214,7 @@ POINTER = [
      (("roll", r"e\.kind = IM_POINTER_WHEEL"),
       r"CASE\(v->dialog\.offset == \(down \? l->limit : 0\)",)),
     ("Wheel", "over a number box", "Steps the number.",
-     "custom", "if (event->kind == IM_INPUT_POINTER_WHEEL && cur >= 0)", "custom", "editing",
+     "custom", "if (event->kind == IM_INPUT_POINTER_WHEEL && cur >= 0 && box_at(v,event) == cur)", "custom", "editing",
      (("wheel_at", r"IM_POINTER_WHEEL"),)),
     ("Tap", "", "Opens a covered square.",
      "play", "v->gesture = v->flag_mode ? MARK : OPEN;", "reading", "ways",

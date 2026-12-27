@@ -128,7 +128,19 @@ static void on_mines_text(im_text_box *tb, void *ctx) {
     (void)tb;
     View *v = ctx;
     if (!v->custom_ready) return;
+    if (!v->custom_syncing) v->custom_mines_edited = true;
     sync_text_cache(v);
+}
+
+static void commit_mines(View *v, uint32_t now_ms) {
+    im_number_box *nb = &v->custom_boxes[2];
+    im_number_box_validate(nb,now_ms);
+    if (v->custom_mines_edited) {
+        int w = committed_field(&v->custom_boxes[0],0,0);
+        int h = committed_field(&v->custom_boxes[1],1,0);
+        v->custom_mines_wanted = committed_field(nb,2,max_mines(w,h));
+        v->custom_mines_edited = false;
+    }
 }
 
 static void on_field_value(im_number_box *nb, im_number from, void *ctx) {
@@ -149,6 +161,7 @@ static void on_field_value(im_number_box *nb, im_number from, void *ctx) {
         int max_m = max_mines(w,h);
         int val = committed_field(nb,2,max_m);
         v->custom_mines_wanted = val;
+        v->custom_mines_edited = false;
         im_number_box_set_value(nb,im_number_make(val,0),now_ms);
         v->custom_syncing = false;
     }
@@ -189,6 +202,8 @@ void custom_close(View *v) {
     for (int i = 0; i < FIELDS; i++) im_number_box_destroy(&v->custom_boxes[i]);
     v->custom_ready = false;
     v->custom_syncing = false;
+    v->custom_mines_edited = false;
+    v->custom_palette_set = false;
     v->custom_captured = -1;
     v->custom_swallow_enter = false;
 }
@@ -209,6 +224,10 @@ bool custom_open_at(View *v, int initial_field, const Level *prefill) {
     }
     v->custom_ready = true;
     v->custom_syncing = false;
+    v->custom_mines_edited = false;
+    v->custom_palette = v->style.palette;
+    v->custom_reduced_motion = true;
+    v->custom_palette_set = true;
     v->custom_captured = -1;
     v->custom_swallow_enter = false;
     v->custom_mines_wanted = vals[2];
@@ -222,8 +241,10 @@ static void focus_field(View *v, int field, bool select_all) {
     if (!v->custom_ready) return;
     uint32_t now_ms = (uint32_t)v->now;
     for (int i = 0; i < FIELDS; i++) {
-        if (i != field && v->custom_boxes[i].text.focused)
+        if (i != field && v->custom_boxes[i].text.focused) {
+            if (i == 2) commit_mines(v,now_ms);
             im_number_box_set_focus(&v->custom_boxes[i],false,now_ms);
+        }
     }
     if (field >= 0 && field < FIELDS) {
         v->inside.focus = (Control)(CUSTOM_WIDTH+field);
@@ -243,13 +264,23 @@ void custom_blur(View *v) {
     custom_focus_field(v,-1);
 }
 
+static bool palette_same(const im_palette *a, const im_palette *b) {
+    return a->theme == b->theme && memcmp(a->slot,b->slot,sizeof a->slot) == 0;
+}
+
 void custom_sync_style(View *v, bool reduced_motion) {
     if (!v->custom_ready) return;
+    bool pal_changed = !v->custom_palette_set || !palette_same(&v->custom_palette,&v->style.palette);
+    bool red_changed = !v->custom_palette_set || v->custom_reduced_motion != reduced_motion;
+    if (!pal_changed && !red_changed) return;
     uint32_t now_ms = (uint32_t)v->now;
     for (int i = 0; i < FIELDS; i++) {
-        im_number_box_set_palette(&v->custom_boxes[i],&v->style.palette,now_ms);
-        im_number_box_set_reduced_motion(&v->custom_boxes[i],reduced_motion,now_ms);
+        if (pal_changed) im_number_box_set_palette(&v->custom_boxes[i],&v->style.palette,now_ms);
+        if (red_changed) im_number_box_set_reduced_motion(&v->custom_boxes[i],reduced_motion,now_ms);
     }
+    v->custom_palette = v->style.palette;
+    v->custom_reduced_motion = reduced_motion;
+    v->custom_palette_set = true;
 }
 
 static const Element *field_element(const View *v, Control id) {
@@ -391,6 +422,10 @@ static int focused_index(const View *v) {
     return -1;
 }
 
+void custom_reveal_focused(View *v) {
+    reveal_field(v,focused_index(v));
+}
+
 static bool step_key(int key) {
     return key == UP || key == DOWN || key == PAGE_UP || key == PAGE_DOWN;
 }
@@ -426,12 +461,16 @@ bool custom_input(View *v, const im_input_event *event, bool *start_now, bool *r
             *repaint = r;
             v->custom_captured = -1;
         }
-        /* Preserve unfinished text, selection, caret, and field focus across focus loss, theme, and DPI changes. */
-        return true;
+        /* Return false so dialog_event forwards focus loss to im_content_dialog_input,
+           clearing held dialog buttons while keeping unfinished text and focus. */
+        return false;
     }
-    if (v->custom_captured >= 0 && (event->kind == IM_INPUT_POINTER_MOVE || event->kind == IM_INPUT_POINTER_UP ||
-        event->kind == IM_INPUT_POINTER_CANCEL || event->kind == IM_INPUT_POINTER_DOWN ||
-        event->kind == IM_INPUT_SECONDARY_DOWN || event->kind == IM_INPUT_SECONDARY_UP)) {
+    bool is_pointer = event->kind == IM_INPUT_POINTER_MOVE || event->kind == IM_INPUT_POINTER_UP ||
+                      event->kind == IM_INPUT_POINTER_CANCEL || event->kind == IM_INPUT_POINTER_DOWN ||
+                      event->kind == IM_INPUT_SECONDARY_DOWN || event->kind == IM_INPUT_SECONDARY_UP;
+    if (v->custom_captured < 0 && v->dialog.captured && is_pointer)
+        return false;
+    if (v->custom_captured >= 0 && is_pointer) {
         if (event->pointer_id != v->custom_pointer_id || event->device != v->custom_pointer_device)
             return true;
         im_number_box *nb = &v->custom_boxes[v->custom_captured];
@@ -463,11 +502,16 @@ bool custom_input(View *v, const im_input_event *event, bool *start_now, bool *r
         return false;
     }
     int cur = focused_index(v);
+    if (cur >= 0 && (event->kind == IM_INPUT_KEY_DOWN || event->kind == IM_INPUT_KEY_UP) && event->key == SPACE) {
+        v->dialog.space_pressed = false;
+        return true;
+    }
     if (cur >= 0 && event->kind == IM_INPUT_KEY_DOWN && event->key == ENTER) {
         im_number_box *nb = &v->custom_boxes[cur];
         char before[24];
         write_text(before,sizeof before,nb->text.edit.text);
-        im_number_box_validate(nb,now_ms);
+        if (cur == 2) commit_mines(v,now_ms);
+        else im_number_box_validate(nb,now_ms);
         sync_text_cache(v);
         if (!im_equal(before,v->custom_text[cur])) {
             v->custom_swallow_enter = true;
@@ -492,18 +536,13 @@ bool custom_input(View *v, const im_input_event *event, bool *start_now, bool *r
         sync_text_cache(v);
         return true;
     }
-    if (event->kind == IM_INPUT_POINTER_WHEEL && cur >= 0) {
+    if (event->kind == IM_INPUT_POINTER_WHEEL && cur >= 0 && box_at(v,event) == cur) {
         im_number_box *nb = &v->custom_boxes[cur];
-        int64_t x = (int64_t)event->dev_x*IM_ONE/scale;
-        int64_t y = (int64_t)event->dev_y*IM_ONE/scale;
-        const im_rect *b = &nb->text.bounds;
-        if (x >= b->left && x < b->right && y >= b->top && y < b->bottom) {
-            bool r = false;
-            im_number_box_on_event(nb,event,*b,scale,NULL,now_ms,&r);
-            *repaint = r;
-            sync_text_cache(v);
-            return true;
-        }
+        bool r = false;
+        im_number_box_on_event(nb,event,nb->text.bounds,scale,NULL,now_ms,&r);
+        *repaint = r;
+        sync_text_cache(v);
+        return true;
     }
     if (event->kind == IM_INPUT_POINTER_DOWN) {
         int hit = box_at(v,event);
@@ -520,6 +559,7 @@ bool custom_input(View *v, const im_input_event *event, bool *start_now, bool *r
             return true;
         }
         if (cur >= 0) {
+            if (cur == 2) commit_mines(v,now_ms);
             im_number_box_set_focus(&v->custom_boxes[cur],false,now_ms);
             v->inside.focus = NO_CONTROL;
             *repaint = true;
@@ -595,6 +635,7 @@ Setup custom_commit(View *v) {
     Setup next = game_setup(v);
     if (!v->custom_ready) return next;
     uint32_t now_ms = (uint32_t)v->now;
+    commit_mines(v,now_ms);
     im_number_box_validate(&v->custom_boxes[0],now_ms);
     im_number_box_validate(&v->custom_boxes[1],now_ms);
     sync_mines_from_dims(v,now_ms);
