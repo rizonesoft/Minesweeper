@@ -733,7 +733,7 @@ static void resize(im_window *window, View *v, int delta) {
     if (!v->message) v->resized = false;
     if (theirs) return; /* the size that the player chose stays */
     if (delta < -v->growth) delta = -v->growth;
-    if (!window->state || !delta) return;
+    if (!window->state || (!delta && !(v->message_shifted && !v->message))) return;
     int height = v->client_height ? v->client_height : window->height-v->caption_height;
     int growth = v->growth;
     int wl = 0, wt = 0, wr = 0, wb = 0, dpi = 96;
@@ -741,9 +741,11 @@ static void resize(im_window *window, View *v, int delta) {
     if (zoom_work_area(window,v,&wl,&wt,&wr,&wb,&dpi) && im_window_get_placement(window,&cur) &&
         cur.state == IM_WINDOW_NORMAL && cur.width <= wr-wl) {
         if (delta > 0) {
+            if (cur.height >= wb-wt) return;
             int want_h = cur.height+px_of_dip(delta,dpi);
             if (cur.top+want_h > wb) {
                 int clamped_h = want_h > wb-wt ? wb-wt : want_h;
+                if (clamped_h <= cur.height) return;
                 int want_top = wb-clamped_h;
                 if (want_top < wt) want_top = wt;
                 if (!v->message_shifted) {

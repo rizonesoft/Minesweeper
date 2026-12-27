@@ -73,6 +73,7 @@ title: "TODO-01 -- Minesweeper"
 | 39 | §39 | Report omitted fault counts in repair issues | §35 | [ ] |
 | 40 | §40 | Issue action to request repair rerun | §35 | [ ] |
 | 41 | §41 | Percentage-based mine density in Custom board | §17 | [ ] |
+| 42 | §42 | Fullscreen board presentation | §24 | [ ] |
 
 ## 1. Board and rules
 > **Started:** 2026-12-17T02:51:41Z
@@ -1790,6 +1791,32 @@ Filed from D01 T01 §17 completion gap 5 (`docs/reviews/01-minesweeper/D01-T01-s
 - [ ] Commit: `window: custom board mine density percentage`
 
 **Test checkpoint:** `IMPOSSIBLE_BUILD=build/linux python3 -m unittest tests.test_window.Window.test_custom tests.test_guide` and `python3 tools/check_native.py "Custom board" --below-title` exit 0 in both themes, and Claude Opus visual check returns `DESIGN: clean`.
+
+## 42. Fullscreen board presentation
+
+Filed from D01 T01 §24 completion review gap 5 (`docs/reviews/01-minesweeper/D01-T01-s24.md`). Minesweeper Online offers a direct fullscreen mode to devote more of the display to the board. Because a distraction-free fullscreen toggle changes the operator-approved window presentation, it needs design approval before code changes.
+
+**Phase:** 3
+**Needs:** display-session
+**Surface:** yes
+**Fidelity:** `design/SPEC.md` "Layout", `design/minesweeper.html`, `design/frames/`, `design/layout.json` (update approved before implementation).
+**Job:** devote the whole display to the board with one reversible command while preserving zoom and viewport position.
+**Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
+**Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale, focus and monitor changes while entering or leaving fullscreen; interrupted writes when persisting normal placement bounds.
+
+**Build order:**
+
+1. Obtain operator approval and update `design/SPEC.md`, `design/minesweeper.html`, `design/frames/`, and `design/layout.json` for fullscreen board presentation. Done when: approval is recorded in `docs/design-proposals.md` and `design/check_design.py` passes on light and dark frames.
+2. Add one reversible fullscreen command preserving zoom, scroll offset, and normal restored placement bounds. Done when: `zoom-tests` and live `tests/test_window.py` verify entry, exit, `Escape` handling, and exact viewport preservation across both shapes.
+3. Update `docs/guide/keys.md`, `docs/guide/accessibility.md`, and `tests/test_guide.py` and pass Claude Opus visual check. Done when: `tests.test_guide` passes and Opus returns `DESIGN: clean`.
+
+- [ ] Obtain operator approval and update `design/SPEC.md`, `design/minesweeper.html`, `design/frames/`, and `design/layout.json` for a fullscreen board mode. Done when: the operator decision is recorded in `docs/design-proposals.md` and `design/check_design.py` passes on light and dark frames. Cheaper substitute: changing window presentation without updating the approved design.
+- [ ] Implement one reversible fullscreen command (menu item and keyboard shortcut) that preserves zoom scale, scroll offset, and normal restored bounds while keeping pause, dialogs, and recovery notices reachable. Done when: `zoom-tests` and live `tests/test_window.py` verify entry, exit, and preserved viewport state on both shapes and across DPI/monitor changes. Cheaper substitute: losing zoom or normal placement bounds on exit.
+- [ ] Document the fullscreen command in `docs/guide/keys.md`, `docs/guide/accessibility.md`, and `tests/test_guide.py` and verify light and dark renders with Claude Opus. Done when: `python3 -m unittest tests.test_guide` exits 0 and Opus returns `DESIGN: clean`. Cheaper substitute: undocumented shortcut or skipping dark-mode checks.
+- [ ] Commit: `window: fullscreen board presentation`
+
+**Test checkpoint:** `IMPOSSIBLE_BUILD=build/linux python3 -m unittest tests.test_window tests.test_guide` exits 0 on WSL and Windows, and Claude Opus visual check returns `DESIGN: clean`.
 
 ## Verification
 

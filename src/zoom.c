@@ -903,6 +903,12 @@ void zoom_reveal_tile(View *v, int index, bool animate) {
     if (im_scroll_view_bring_into_view(&v->board_pane.view,target,&opts,(uint32_t)v->now)) view_layout(v);
 }
 
+static bool tile_in_view(const View *v, int index) {
+    im_rect r = tile_box(v,index,IM_ONE,0);
+    im_rect vp = zoom_tile_viewport(v);
+    return r.left >= vp.left && r.top >= vp.top && r.right <= vp.right && r.bottom <= vp.bottom;
+}
+
 void zoom_reveal_hint(View *v, bool cycle) {
     if (!v->hint_open || !zoom_scrollable(v)) return;
     const Hint *h = &v->hint;
@@ -915,7 +921,24 @@ void zoom_reveal_hint(View *v, bool cycle) {
         for (int i = 0; i < h->targets && n < 16; i++) list[n++] = h->target[i];
     }
     if (!n) return;
-    if (cycle) v->hint_cycle = (v->hint_cycle+1)%n;
-    else v->hint_cycle = 0;
-    zoom_reveal_tile(v,list[v->hint_cycle],false);
+    if (!cycle) {
+        for (int i = 0; i < n; i++) {
+            if (!tile_in_view(v,list[i])) {
+                v->hint_cycle = i;
+                zoom_reveal_tile(v,list[i],false);
+                return;
+            }
+        }
+        v->hint_cycle = 0;
+        return;
+    }
+    for (int step = 1; step <= n; step++) {
+        int idx = (v->hint_cycle+step)%n;
+        if (!tile_in_view(v,list[idx])) {
+            v->hint_cycle = idx;
+            zoom_reveal_tile(v,list[idx],false);
+            return;
+        }
+    }
+    v->hint_cycle = (v->hint_cycle+1)%n;
 }

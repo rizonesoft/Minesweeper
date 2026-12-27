@@ -303,6 +303,13 @@ class Window(unittest.TestCase):
             data = read_saved(target)
             return data[5], data[6], data[8], data[9], data[12]
 
+        def opened():
+            data = read_saved(target)
+            count = data[8]*data[9]
+            entries = int.from_bytes(data[250:252], "little") if data[4] in (3, 4, 5) else 0
+            offset = 252 + count + 10*entries if data[4] in (3, 4, 5) else 250
+            return [i for i in range(count) if data[offset+i] & 2]
+
         def marks():
             data = read_saved(target)
             count = data[8]*data[9]
@@ -439,9 +446,9 @@ class Window(unittest.TestCase):
         self.turn(launch, target, user)
         self.move(launch, target, user)
         self.custom(launch, target, user)
-        self.offset_hard(launch, target, user, work_area, expected_tile_size, board_size_dip, levels, saved, marks)
+        self.offset_hard(launch, target, user, work_area, expected_tile_size, board_size_dip, levels, saved, marks, opened)
 
-    def offset_hard(self, launch, target, user, work_area, expected_tile_size, board_size_dip, levels, saved, marks):
+    def offset_hard(self, launch, target, user, work_area, expected_tile_size, board_size_dip, levels, saved, marks, opened):
         """Offset Easy window placed bottom-right chooses Hard and stays inside rcWork with reachable corners and zoom."""
         import ctypes as ct
         from ctypes import wintypes as w
@@ -545,6 +552,71 @@ class Window(unittest.TestCase):
             game.click(tx, ty)
             self.assertEqual(marks(), [])
             game.click(width - 110, 52)
+            # Live 8-combination opening matrix: Hard and Custom 40x24, first & last squares, key & pointer.
+            def open_matrix(cols, rows, fx, fy, clx, cly):
+                last = cols*rows - 1
+                game.key(113)
+                game.key(36)
+                game.key(33)
+                game.click(fx, fy)
+                self.assertEqual(saved()[4], 1)
+                self.assertIn(0, opened())
+                game.key(113)
+                game.key(36)
+                game.key(33)
+                game.key(32)
+                self.assertEqual(saved()[4], 1)
+                self.assertIn(0, opened())
+                game.key(113)
+                game.key(35)
+                game.key(34)
+                game.key(32)
+                self.assertEqual(saved()[4], 1)
+                self.assertIn(last, opened())
+                game.key(113)
+                game.key(35)
+                game.key(34)
+                game.click(clx, cly)
+                self.assertEqual(saved()[4], 1)
+                self.assertIn(last, opened())
+                game.key(113)
+
+            open_matrix(columns, rows, left + side/2, top + side/2, lx, ly)
+            # Custom 40x24 with 180 mines inside <= 1280x720 viewport.
+            game.choose(3)
+            for text, tab in (("40", True), ("24", True), ("180", True)):
+                for ch in text:
+                    user.SendMessageW(game.window, 0x102, ord(ch), 1)
+                if tab:
+                    game.key(9)
+            game.key(13)
+            game.paint()
+            self.assertEqual(saved()[:4], (3, 0, 40, 24))
+            w_fit, h_fit = game.size()
+            side2 = expected_tile_size(0, 40, 24, w_fit - 28, h_fit - 174, False)
+            wl, wt, wr, wb, dpi = work_area(game)
+            want_w = min(wr - wl, round(1280*dpi/96))
+            want_h = min(wb - wt, round(720*dpi/96))
+            user.SetWindowPos(game.window, None, wl, wt, want_w, want_h, 0x14)
+            game.paint()
+            w2, h2 = game.size()
+            bw2, bh2 = board_size_dip(0, 40, 24, side2)
+            step2 = side2 + 3
+            over_x2 = bw2 > w2 - 28
+            over_y2 = bh2 > h2 - 174
+            pad_r2 = 14 if over_y2 else 0
+            pad_b2 = 14 if over_x2 else 0
+            wrap_w2 = min(w2 - 28, bw2 + pad_r2)
+            wrap_h2 = min(h2 - 174, bh2 + pad_b2)
+            fx2 = (w2 - wrap_w2)/2 + 6 + side2/2
+            fy2 = 134 + 6 + side2/2
+            if not over_x2 and not over_y2:
+                lx2 = (w2 - wrap_w2)/2 + 6 + 39*step2 + side2/2
+                ly2 = 134 + 6 + 23*step2 + side2/2
+            else:
+                lx2 = (w2 + wrap_w2)/2 - pad_r2 - 6 - side2/2
+                ly2 = 134 + wrap_h2 - pad_b2 - 6 - side2/2
+            open_matrix(40, 24, fx2, fy2, lx2, ly2)
 
     def custom(self, launch, target, user):
         """Custom board menu-to-edit-to-Start-to-preset-to-restart walk."""

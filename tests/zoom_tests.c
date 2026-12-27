@@ -726,6 +726,243 @@ static int hint_resize_restore(void) {
     CHECK(!v->hint_open && !v->message && v->growth == 0 && !v->resized && asked == 2 && asked_height == pre_ch);
     CHECK(!draw_size(pre_cw,pre_ch));
     window.state = NULL;
+
+    /* Case 3: 24x16 Hard hexagons on 1024x768 where window height (747) already exceeds work area (720):
+       do not shrink on hint open; scroll message into view and restore exact pixels on Escape. */
+    reset_mocks();
+    scale = 1;
+    CHECK(!deal(board_level(HARD),HARD,HEXAGON,true,AT_PLAYING));
+    v->scale = IM_ONE;
+    set_single_monitor(1024,768);
+    pre_cw = v->width; pre_ch = 747-39;
+    pre_ow = 991; pre_oh = 747;
+    window.state = dummy;
+    window.width = pre_cw;
+    window.height = pre_ch;
+    v->client_height = pre_ch;
+    v->keyboard = true;
+    v->focus = GRID;
+    mock_place = (im_window_placement){0,0,pre_ow,pre_oh,96,IM_WINDOW_NORMAL};
+    mock_place_active = true;
+    placed = true;
+    placement_dpi = 96;
+    CHECK(!draw_size(pre_cw,pre_ch));
+    size_t frame_bytes = (size_t)pre_cw*(size_t)pre_ch*sizeof(uint32_t);
+    uint32_t *before = im_alloc(frame_bytes);
+    CHECK(before);
+    memcpy(before,pixels,frame_bytes);
+    window.event(&window,&(im_event){.kind=IM_KEY_DOWN,.key='H',.timestamp_ms=10});
+    window.event(&window,&(im_event){.kind=IM_KEY_UP,.key='H',.timestamp_ms=20});
+    CHECK(v->hint_open && v->message > 0 && mock_place_calls == 0 && asked == 0);
+    CHECK(mock_place.height == 747 && v->growth == 0 && !v->message_shifted);
+    CHECK(!draw_size(pre_cw,pre_ch));
+    CHECK(!v->resized && v->scroll > 0);
+    window.event(&window,&(im_event){.kind=IM_KEY_DOWN,.key=ESCAPE,.timestamp_ms=30});
+    window.event(&window,&(im_event){.kind=IM_KEY_UP,.key=ESCAPE,.timestamp_ms=40});
+    CHECK(!v->hint_open && !v->message && v->growth == 0 && !v->resized && mock_place.height == 747);
+    CHECK(!draw_size(pre_cw,pre_ch));
+    CHECK(v->scroll == 0);
+    int diff_px = 0, first_diff = -1;
+    for (size_t i = 0; i < (size_t)pre_cw*(size_t)pre_ch; i++) {
+        if (before[i] != pixels[i]) { if (first_diff < 0) first_diff = (int)i; diff_px++; }
+    }
+    CASE(!diff_px,diff_px,first_diff >= 0 ? first_diff%pre_cw : -1,first_diff >= 0 ? first_diff/pre_cw : -1,v->scroll);
+    im_free(before);
+    window.state = NULL;
+    return 0;
+}
+
+static bool tile_in_vp(const View *vw, int index) {
+    im_rect r = tile_box(vw,index,IM_ONE,0);
+    im_rect vp = zoom_tile_viewport(vw);
+    return r.left >= vp.left && r.top >= vp.top && r.right <= vp.right && r.bottom <= vp.bottom;
+}
+
+static int open_corner_set(Shape sh, Level sz, int lvl, int mon_w, int mon_h, float sc) {
+    void *dummy = (void *)1;
+    int dpi = (int)(sc*96+0.5f);
+    int task = (int)(((int64_t)48*dpi+48)/96);
+    int count = sz.width*sz.height;
+    for (int c = 0; c < 4; c++) {
+        reset_mocks();
+        scale = sc;
+        if (lvl == HARD) {
+            CHECK(!deal(board_level(EASY),EASY,sh,false,AT_READY));
+            v->scale = (im_fixed)(sc*IM_ONE);
+            set_single_monitor(mon_w,mon_h);
+            mock_place = (im_window_placement){100,100,450,580,dpi,IM_WINDOW_NORMAL};
+            mock_place_active = true;
+            placed = true;
+            placement_dpi = dpi;
+            window.state = dummy;
+            CHECK(!pick(KEYS,LEVEL,2));
+        } else {
+            CHECK(!deal(sz,lvl,sh,false,AT_READY));
+            v->scale = (im_fixed)(sc*IM_ONE);
+            set_single_monitor(mon_w,mon_h);
+            mock_place = (im_window_placement){0,0,mon_w,mon_h-task,dpi,IM_WINDOW_NORMAL};
+            mock_place_active = true;
+            placed = true;
+            placement_dpi = dpi;
+            window.state = dummy;
+            window.width = mon_w;
+            window.height = mon_h-task;
+            v->width = (int)(((int64_t)mon_w*96)/dpi);
+            v->client_height = (int)(((int64_t)(mon_h-task)*96)/dpi)-v->caption_height;
+            v->tile_size = zoom_tile_size(sh,sz.width,sz.height,v->width-28,v->client_height-142,false);
+            view_measure(v);
+            v->width = (int)(((int64_t)mon_w*96)/dpi);
+            view_layout(v);
+        }
+        CHECK(g->board.state == READY && g->board.width == sz.width && g->board.count == count);
+        int idx = c < 2 ? 0 : count-1;
+        v->focus = GRID;
+        v->keyboard = true;
+        if (c < 2) { press(HOME); press(33); }
+        else { press(END); press(34); }
+        CHECK(v->tile_focus == idx && tile_in_vp(v,idx));
+        if (c%2 == 0) {
+            press(SPACE);
+        } else {
+            im_rect t = tile_box(v,idx,v->scale,32);
+            int cx = (t.left+t.right)/(2*IM_ONE), cy = (t.top+t.bottom)/(2*IM_ONE);
+            window.event(&window,&(im_event){.kind=IM_POINTER_DOWN,.pointer_kind=IM_POINTER_KIND_MOUSE,.mouse_button=IM_MOUSE_BUTTON_PRIMARY,.mouse_buttons=1,.x=cx,.y=cy,.timestamp_ms=10});
+            window.event(&window,&(im_event){.kind=IM_POINTER_UP,.pointer_kind=IM_POINTER_KIND_MOUSE,.mouse_button=IM_MOUSE_BUTTON_PRIMARY,.mouse_buttons=0,.x=cx,.y=cy,.timestamp_ms=20});
+        }
+        CASE(g->cells[idx].open && g->board.state == PLAYING,lvl,mon_w,idx,c);
+        window.state = NULL;
+    }
+    return 0;
+}
+
+/* 9b. 8-combination opening matrix: Hard 150% 1920x1080 and 40x24 100% 1280x720. */
+static int open_corners_matrix(void) {
+    CHECK(!open_corner_set(SQUARE,board_level(HARD),HARD,1920,1080,1.5f));
+    CHECK(!open_corner_set(SQUARE,(Level){40,24,180},CUSTOM,1280,720,1.0f));
+    return 0;
+}
+
+/* 9c. Repeated H skips already-visible highlights and brings the next off-screen one into view in 1 press. */
+static int hint_offscreen_cycle(void) {
+    for (int si = 0; si < 2; si++) {
+        Shape sh = si ? HEXAGON : SQUARE;
+        for (int sti = 0; sti < 2; sti++) {
+            int st = sti ? HINT_ACTION : HINT_LOOK;
+            CHECK(!setup_board(board_level(MEDIUM),MEDIUM,sh,true,600,500,1,false));
+            CHECK(zoom_apply(v,IM_ONE*2,IM_FIXED_AUTO,IM_FIXED_AUTO,false));
+            im_scroll_pane_scroll_to(&v->board_pane,0,0,IM_SCROLLER_PAST_POINTS,(uint32_t)v->now);
+            view_layout(v);
+            int last = g->board.count-1;
+            CASE(zoom_scrollable(v) && tile_in_vp(v,0) && tile_in_vp(v,1) && !tile_in_vp(v,last),si,sti,0,0);
+            v->hint_open = true;
+            v->hint_cycle = 0;
+            v->hint = (Hint){0};
+            v->hint.stage = st;
+            if (st == HINT_ACTION) {
+                v->hint.action = "Open";
+                v->hint.targets = 3;
+                v->hint.target[0] = 0;
+                v->hint.target[1] = 1;
+                v->hint.target[2] = last;
+            } else {
+                v->hint.clues = 3;
+                v->hint.source[0] = 0;
+                v->hint.source[1] = 1;
+                v->hint.source[2] = last;
+            }
+            press('H');
+            CASE(v->hint_cycle == 2 && tile_in_vp(v,last),si,sti,v->hint_cycle,last);
+        }
+    }
+    return 0;
+}
+
+/* 9d. Combined restart, transient zoom/scroll reset, failed save, monitor change, maximised restore, and unfitted clearing. */
+static int restart_and_recovery(void) {
+    void *dummy = (void *)1;
+    Game decoded;
+    reset_mocks();
+    scale = 1.5f;
+    CHECK(!deal(board_level(MEDIUM),MEDIUM,SQUARE,false,AT_PLAYING));
+    v->scale = (im_fixed)(1.5f*IM_ONE);
+    set_single_monitor(1920,1080);
+    mock_place = (im_window_placement){200,120,700,720,144,IM_WINDOW_NORMAL};
+    mock_place_active = true;
+    placed = true;
+    placement_dpi = 144;
+    window.state = dummy;
+    v->width = 466;
+    v->client_height = 440;
+    view_layout(v);
+    /* Zoom and pan away from origin. */
+    CHECK(zoom_apply(v,IM_ONE*2,IM_FIXED_AUTO,IM_FIXED_AUTO,false));
+    im_scroll_pane_scroll_to(&v->board_pane,PX(80),PX(60),IM_SCROLLER_PAST_POINTS,(uint32_t)v->now);
+    view_layout(v);
+    im_fixed ox = 0, oy = 0;
+    zoom_content_origin(v,&ox,&oy);
+    CHECK(zoom_scale(v) > IM_ONE && (ox < v->wrap_box.left || oy < v->wrap_box.top));
+    /* Refused resize marks FIT_ON_RESTORE and persists unfitted=true with DPI and normal bounds. */
+    mock_place_refuse = true;
+    refuse = true;
+    CHECK(!pick(KEYS,LEVEL,2));
+    if (v->dialog.owner) press(ENTER);
+    CHECK(v->fit == FIT_ON_RESTORE);
+    CHECK(window.on_close(&window));
+    CHECK(game_decode(&decoded,disk,length) == SAVE_OK);
+    CHECK(decoded.placement.unfitted && decoded.placement.dpi == 144);
+    CHECK(decoded.placement.left == 200 && decoded.placement.top == 120 && decoded.placement.width == 700 && decoded.placement.height == 720);
+    int saved_len = length;
+    /* Failed save opens recovery notice and leaves prior valid saved placement intact; retry clears notice. */
+    write_status = FILE_WRITE_ERROR;
+    int saved_writes = writes;
+    v->focus = GRID;
+    v->keyboard = true;
+    v->tile_focus = 0;
+    press('F');
+    ms += 900;
+    window.tick(&window);
+    CHECK(writes > saved_writes && v->unsaved && v->notice != NULL && length == saved_len);
+    CHECK(game_decode(&decoded,disk,length) == SAVE_OK && decoded.placement.unfitted && decoded.placement.width == 700);
+    write_status = FILE_SAVED;
+    v->focus = ACCEPT;
+    press(ENTER);
+    CHECK(!v->unsaved && !v->notice);
+    /* Maximise preserves normal outer bounds alongside maximized=true and unfitted=true. */
+    mock_place.state = IM_WINDOW_MAXIMIZED;
+    mock_place.left = 200; mock_place.top = 120; mock_place.width = 700; mock_place.height = 720; mock_place.dpi = 144;
+    CHECK(window.on_close(&window));
+    CHECK(game_decode(&decoded,disk,length) == SAVE_OK);
+    CHECK(decoded.placement.maximized && decoded.placement.unfitted);
+    CHECK(decoded.placement.left == 200 && decoded.placement.top == 120 && decoded.placement.width == 700 && decoded.placement.height == 720);
+    /* Monitor change to 1280x720 at 96 DPI and restart: transient zoom/scroll reset, clamped bounds, FIT_ON_RESTORE kept. */
+    set_single_monitor(1280,720);
+    mock_place_refuse = false;
+    refuse = false;
+    mock_place_active = false;
+    placed = false;
+    window.state = NULL;
+    CHECK(!start());
+    CHECK(zoom_scale(v) == IM_ONE && !v->board_pane.view.scroller.axis[0].offset && !v->board_pane.view.scroller.axis[1].offset);
+    CHECK(v->maximized && v->fit == FIT_ON_RESTORE);
+    CHECK(mock_place_active && mock_place.left >= 0 && mock_place.top >= 0 &&
+          mock_place.left+mock_place.width <= 1280 && mock_place.top+mock_place.height <= 720-48);
+    /* Restore from maximised runs FIT_ON_RESTORE -> FIT_NOW -> fit(), clearing unfitted and maximized in the save. */
+    window.state = dummy;
+    im_canvas c = {.full_redraw=true,.pixels=pixels,.scale=1,.width=v->width,.height=v->height-32};
+    view_paint(&window,&c);
+    CHECK(!v->failed && v->away && v->fit == FIT_ON_RESTORE);
+    mock_place.state = IM_WINDOW_NORMAL;
+    placement_state = IM_WINDOW_NORMAL;
+    view_paint(&window,&c);
+    CHECK(!v->failed && v->fit == FIT_NOW);
+    ms += 900;
+    window.tick(&window);
+    CHECK(v->fit == FITTED && !v->maximized);
+    CHECK(window.on_close(&window));
+    CHECK(game_decode(&decoded,disk,length) == SAVE_OK && !decoded.placement.unfitted && !decoded.placement.maximized);
+    CHECK(mock_place.left >= 0 && mock_place.top >= 0 &&
+          mock_place.left+mock_place.width <= 1280 && mock_place.top+mock_place.height <= 720-48);
+    window.state = NULL;
     return 0;
 }
 
@@ -788,7 +1025,9 @@ int im_main(void) {
     static const struct { const wchar_t *name; int (*fn)(void); } tests[] = {
         {L"size_table",size_table},{L"zoom_inputs",zoom_inputs},{L"hex_precision",hex_precision},
         {L"scrolling",scrolling},{L"interruptions",interruptions},{L"screen_fit",screen_fit},
-        {L"maximised",maximised},{L"oom_and_nested",oom_and_nested},{L"hint_resize_restore",hint_resize_restore}
+        {L"maximised",maximised},{L"oom_and_nested",oom_and_nested},{L"hint_resize_restore",hint_resize_restore},
+        {L"open_corners_matrix",open_corners_matrix},{L"hint_offscreen_cycle",hint_offscreen_cycle},
+        {L"restart_and_recovery",restart_and_recovery}
     };
     for (size_t i = 0; i < sizeof tests/sizeof *tests; i++) {
         if (tests[i].fn()) {

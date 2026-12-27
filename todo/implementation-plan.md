@@ -63,7 +63,7 @@ Sections: 27 | Checklist items: 240
 
 ### Phase 3: Endurance and release
 
-Sections: 5 | Checklist items: 20
+Sections: 6 | Checklist items: 24
 
 | Status | Reference   | Deliverable                                   | Needs                           | Items |
 | ------ | ----------- | --------------------------------------------- | ------------------------------- | ----- |
@@ -72,6 +72,7 @@ Sections: 5 | Checklist items: 20
 | [ ]    | D01 T01 §39 | Report omitted fault counts in repair issues  | site-kit                        | 3     |
 | [ ]    | D01 T01 §40 | Issue action to request repair rerun          | site-kit                        | 3     |
 | [ ]    | D01 T01 §41 | Percentage-based mine density in Custom board | display-session, dialog, number | 4     |
+| [ ]    | D01 T01 §42 | Fullscreen board presentation                 | display-session                 | 4     |
 
 ### Phase 99: Manual, operator only
 
@@ -82,6 +83,6 @@ Sections: 2 | Checklist items: 7
 | [ ]    | D01 T01 §28 | The operator's look           | operator | 4     |
 | [ ]    | D01 T01 §38 | Site kit inline code wrapping | operator | 3     |
 
-Progress: 30/41 verified sections, 6 ready to run now.
+Progress: 30/42 verified sections, 6 ready to run now.
 
-Checklist: 260/311 items completed (includes Commit items).
+Checklist: 260/315 items completed (includes Commit items).
