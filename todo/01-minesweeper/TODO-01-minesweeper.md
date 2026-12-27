@@ -72,6 +72,7 @@ title: "TODO-01 -- Minesweeper"
 | 38 | §38 | Site kit inline code wrapping | §34 | [ ] |
 | 39 | §39 | Report omitted fault counts in repair issues | §35 | [ ] |
 | 40 | §40 | Issue action to request repair rerun | §35 | [ ] |
+| 41 | §41 | Percentage-based mine density in Custom board | §17 | [ ] |
 
 ## 1. Board and rules
 > **Started:** 2026-12-17T02:51:41Z
@@ -1733,6 +1734,32 @@ Filed from D01 T01 §35 completion/reconciliation gap 5 (`docs/reviews/01-minesw
 - [ ] Commit: `ci: allow authenticated repair rerun from issues`
 
 **Test checkpoint:** `python3 -m unittest tests.test_drift tests.test_readme tests.test_ci` exits 0 on WSL and Windows and confirms untrusted issue events cannot trigger a workflow run.
+
+## 41. Percentage-based mine density in Custom board
+
+Filed from D01 T01 §17 completion gap 5 (`docs/reviews/01-minesweeper/D01-T01-s17.md`). Players who want a specific mine density (for example 20 percent) on a custom board currently have to compute the absolute mine count manually whenever Width or Height changes, unlike Simon Tatham's Portable Puzzle Collection Mines. Because adding a percentage entry changes the operator-approved Custom board dialog layout, it needs design approval before code changes.
+
+**Phase:** 3
+**Needs:** display-session, dialog, number
+**Surface:** yes
+**Fidelity:** `design/SPEC.md` "Dialogs", `design/minesweeper.html`, `design/frames/`, `design/layout.json` (update approved before implementation).
+**Job:** pick a custom board's mine density without manual arithmetic.
+**Treatment:** Impossible UI controls from the SDK; own drawing only where the contract shows it.
+**Chrome:** the SDK's Windows 11 window; nothing of it is drawn here.
+**Threat model:** Windows 11 on x64 through the pinned SDK; mixed DPI from 100 to 300 percent; pointer, pen, touch and keyboard events in any order; theme, contrast, scale and focus change at any moment; invalid, empty, decimal and out-of-range percentage inputs; interrupted writes and corrupted `CST1` payloads on the extended save file.
+
+**Build order:**
+
+1. Obtain operator approval for the density entry layout in `design/SPEC.md` and `design/minesweeper.html` and regenerate reference frames and `design/layout.json`. Done when: approval is recorded and `design/check_design.py` passes on the updated design.
+2. Add percentage-based mine density entry and integer clamping up to the 22 percent maximum in `src/custom.c`, keeping `game.custom` persistence and the no-guess proof guarantee intact. Done when: `custom-tests` and `check_native.py "Custom board" --below-title` pass in both themes.
+3. Update `docs/guide/playing.md`, `docs/guide/keys.md`, and `tests/test_guide.py` with the new density control and keyboard/pointer behavior. Done when: `tests.test_guide` passes with negative fault coverage.
+
+- [ ] Obtain operator approval and update `design/SPEC.md`, `design/minesweeper.html`, `design/frames/`, and `design/layout.json` for a mine density percentage control in Custom board. Done when: the operator decision is recorded in `docs/design-proposals.md` and `design/check_design.py` passes on light and dark frames. Cheaper substitute: changing `src/custom.c` without updating the approved design.
+- [ ] Implement the density percentage input in `src/custom.c` (using integer math only, capped at 22 percent, converting cleanly to whole mines within `[5, (w*h*22)/100]` without losing precision on Width/Height changes or unproved-board offers). Done when: `tests/custom_tests.c` verifies exact conversions, limits, empty/invalid/decimal/negative inputs, live theme/DPI changes, and restart read-back. Cheaper substitute: floating-point rounding inside `engine/`.
+- [ ] Verify native layout fidelity, accessibility traversal (`Tab`/`Shift+Tab`, `Enter`, `Escape`, clipboard), and guide documentation in `docs/guide/playing.md`, `docs/guide/keys.md`, and `tests/test_guide.py`. Done when: `python3 tools/check_native.py "Custom board" --below-title` exits 0 in both themes, `tests.test_guide` passes, and Claude Opus visual check returns `DESIGN: clean`. Cheaper substitute: skipping dark-mode or narrow-window checks.
+- [ ] Commit: `window: custom board mine density percentage`
+
+**Test checkpoint:** `IMPOSSIBLE_BUILD=build/linux python3 -m unittest tests.test_window.Window.test_custom tests.test_guide` and `python3 tools/check_native.py "Custom board" --below-title` exit 0 in both themes, and Claude Opus visual check returns `DESIGN: clean`.
 
 ## Verification
 

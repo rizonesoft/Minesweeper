@@ -63,14 +63,15 @@ Sections: 27 | Checklist items: 238
 
 ### Phase 3: Endurance and release
 
-Sections: 4 | Checklist items: 16
+Sections: 5 | Checklist items: 20
 
-| Status | Reference   | Deliverable                                  | Needs           | Items |
-| ------ | ----------- | -------------------------------------------- | --------------- | ----- |
-| [ ]    | D01 T01 §27 | Endurance, notices and the archive           | display-session | 6     |
-| [ ]    | D01 T01 §37 | Direct download from website                 | site-kit        | 4     |
-| [ ]    | D01 T01 §39 | Report omitted fault counts in repair issues | site-kit        | 3     |
-| [ ]    | D01 T01 §40 | Issue action to request repair rerun         | site-kit        | 3     |
+| Status | Reference   | Deliverable                                   | Needs                           | Items |
+| ------ | ----------- | --------------------------------------------- | ------------------------------- | ----- |
+| [ ]    | D01 T01 §27 | Endurance, notices and the archive            | display-session                 | 6     |
+| [ ]    | D01 T01 §37 | Direct download from website                  | site-kit                        | 4     |
+| [ ]    | D01 T01 §39 | Report omitted fault counts in repair issues  | site-kit                        | 3     |
+| [ ]    | D01 T01 §40 | Issue action to request repair rerun          | site-kit                        | 3     |
+| [ ]    | D01 T01 §41 | Percentage-based mine density in Custom board | display-session, dialog, number | 4     |
 
 ### Phase 99: Manual, operator only
 
@@ -81,6 +82,6 @@ Sections: 2 | Checklist items: 7
 | [ ]    | D01 T01 §28 | The operator's look           | operator | 4     |
 | [ ]    | D01 T01 §38 | Site kit inline code wrapping | operator | 3     |
 
-Progress: 29/40 verified sections, 4 ready to run now.
+Progress: 29/41 verified sections, 4 ready to run now.
 
-Checklist: 250/305 items completed (includes Commit items).
+Checklist: 250/309 items completed (includes Commit items).
