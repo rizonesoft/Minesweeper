@@ -57,6 +57,28 @@ def expected_tile_size(shape, columns, rows, room_w, room_h, maximized):
     return floor_s
 
 
+def board_corner_coords(width, height, cols, rows, side):
+    """Mirror src/zoom.c zoom_layout two-pass scrollbar gutter coupling for corner hit coordinates."""
+    bw, bh = board_size_dip(0, cols, rows, side)
+    room_w, room_h = width - 28, height - 174
+    wrap_w, wrap_h = min(room_w, bw), min(room_h, bh)
+    over_x, over_y = bw > wrap_w, bh > wrap_h
+    for _ in range(2):
+        if over_y:
+            wrap_w = min(room_w, bw + 14)
+        if over_x:
+            wrap_h = min(room_h, bh + 14)
+        over_x = bw > wrap_w - (14 if over_y else 0)
+        over_y = bh > wrap_h - (14 if over_x else 0)
+    pad_r = 14 if over_y else 0
+    pad_b = 14 if over_x else 0
+    fx = (width - wrap_w)/2 + 6 + side/2
+    fy = 134 + 6 + side/2
+    lx = (width + wrap_w)/2 - pad_r - 6 - side/2
+    ly = 134 + wrap_h - pad_b - 6 - side/2
+    return bw, bh, over_x, over_y, fx, fy, lx, ly
+
+
 class Kept(unittest.TestCase):
     def test_a_file_that_is_being_replaced_is_read_again(self):
         path = mock.Mock(read_bytes=mock.Mock(side_effect=[PermissionError(13, "Permission denied")]*3 + [b"MSWP"]))
@@ -67,6 +89,23 @@ class Kept(unittest.TestCase):
         with mock.patch.object(time, "monotonic", side_effect=[0, 1, 3]), self.assertRaises(PermissionError):
             read_saved(path)
         self.assertEqual(path.read_bytes.call_count, 2)
+
+    def test_coupled_scrollbar_corner_coords(self):
+        # 1280x720 Custom 40x24: vertical bar consumes 14 DIP inside room_w == bw, coupling horizontal bar.
+        _, _, over_x, over_y, _, _, lx, ly = board_corner_coords(1117, 672, 40, 24, 24)
+        self.assertTrue(over_x)
+        self.assertTrue(over_y)
+        self.assertEqual(lx, (1117 + 1089)/2 - 14 - 6 - 12)
+        self.assertEqual(ly, 134 + (672 - 174) - 14 - 6 - 12)
+        # Unclamped Easy has no scrollbars.
+        _, _, over_x, over_y, _, _, _, _ = board_corner_coords(427, 573, 10, 10, 36)
+        self.assertFalse(over_x)
+        self.assertFalse(over_y)
+        # Vertical-only overflow when room_w leaves space for the 14-DIP right gutter.
+        _, _, over_x, over_y, _, _, _, ly = board_corner_coords(1264, 672, 40, 24, 24)
+        self.assertFalse(over_x)
+        self.assertTrue(over_y)
+        self.assertEqual(ly, 134 + (672 - 174) - 6 - 12)
 
 
 class Window(unittest.TestCase):
@@ -538,17 +577,7 @@ class Window(unittest.TestCase):
             game.key(113)
 
         def corner_coords(width, height, cols, rows, side):
-            bw, bh = board_size_dip(0, cols, rows, side)
-            over_x = bw > width - 28
-            over_y = bh > height - 174
-            pad_r = 14 if over_y else 0
-            pad_b = 14 if over_x else 0
-            wrap_w = min(width - 28, bw + pad_r)
-            wrap_h = min(height - 174, bh + pad_b)
-            fx = (width - wrap_w)/2 + 6 + side/2
-            fy = 134 + 6 + side/2
-            lx = (width + wrap_w)/2 - pad_r - 6 - side/2
-            ly = 134 + wrap_h - pad_b - 6 - side/2
+            bw, bh, _, _, fx, fy, lx, ly = board_corner_coords(width, height, cols, rows, side)
             return bw, bh, fx, fy, lx, ly
 
         rect = w.RECT()
@@ -670,14 +699,7 @@ class Window(unittest.TestCase):
             game.key(ord("F"))
             game.key(ord("F"))
             self.assertEqual(marks(), [])
-            if bh <= height - 174 and bw <= width - 28:
-                lx, ly = left + step*(columns - 1) + side/2, top + step*(rows - 1) + side/2
-            else:
-                # Viewport clips overflowing axes with a 14-DIP scrollbar gutter.
-                pad_r = 14 if bh > height - 174 else 0
-                pad_b = 14 if bw > width - 28 else 0
-                lx = (width - 14 - pad_r) - 6 - side/2
-                ly = (height - 40 - pad_b) - 6 - side/2
+            _, _, _, _, fxh, fyh, lx, ly = board_corner_coords(width, height, columns, rows, side)
             game.click(lx, ly)
             self.assertEqual(marks(), [rows*columns - 1])
             game.click(lx, ly)
@@ -737,7 +759,7 @@ class Window(unittest.TestCase):
                 self.assertIn(last, opened())
                 game.key(113)
 
-            open_matrix(columns, rows, left + side/2, top + side/2, lx, ly)
+            open_matrix(columns, rows, fxh, fyh, lx, ly)
             # Custom 40x24 with 180 mines chosen live with zero post-selection resize.
             game.choose(3)
             for text, tab in (("40", True), ("24", True), ("180", True)):
@@ -756,17 +778,7 @@ class Window(unittest.TestCase):
             self.assertLessEqual(rect.bottom, wb)
             w2, h2 = game.size()
             side2 = expected_tile_size(0, 40, 24, w2 - 28, h2 - 174, False)
-            bw2, bh2 = board_size_dip(0, 40, 24, side2)
-            over_x2 = bw2 > w2 - 28
-            over_y2 = bh2 > h2 - 174
-            pad_r2 = 14 if over_y2 else 0
-            pad_b2 = 14 if over_x2 else 0
-            wrap_w2 = min(w2 - 28, bw2 + pad_r2)
-            wrap_h2 = min(h2 - 174, bh2 + pad_b2)
-            fx2 = (w2 - wrap_w2)/2 + 6 + side2/2
-            fy2 = 134 + 6 + side2/2
-            lx2 = (w2 + wrap_w2)/2 - pad_r2 - 6 - side2/2
-            ly2 = 134 + wrap_h2 - pad_b2 - 6 - side2/2
+            _, _, _, _, fx2, fy2, lx2, ly2 = board_corner_coords(w2, h2, 40, 24, side2)
             open_matrix(40, 24, fx2, fy2, lx2, ly2)
 
     def custom(self, launch, target, user):
