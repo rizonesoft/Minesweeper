@@ -1,6 +1,7 @@
 #include "damage.h"
 #include "board_view.h"
 #include "motion.h"
+#include "zoom.h"
 
 /* FNV-1a. The text itself can lie in a buffer that is written anew. */
 static uint64_t text_mark(uint64_t mark, const char *text) {
@@ -75,14 +76,26 @@ static bool tiles_find(View *v, int title) {
     return true;
 }
 
+static bool look_same_board(const Picture *a, const Picture *b) {
+    return a->tile_size == b->tile_size && a->board_zoom == b->board_zoom &&
+        a->board_ox == b->board_ox && a->board_oy == b->board_oy &&
+        a->wrap_box.left == b->wrap_box.left && a->wrap_box.top == b->wrap_box.top &&
+        a->wrap_box.right == b->wrap_box.right && a->wrap_box.bottom == b->wrap_box.bottom &&
+        a->pane_mark == b->pane_mark;
+}
+
 static bool picture_take(View *v, Picture *p, const uint32_t *pixels, int title, bool active, bool backdrop) {
+    im_fixed ox = 0, oy = 0;
+    zoom_content_origin(v,&ox,&oy);
     *p = (Picture){.pixels=pixels,.width=v->page_width,.height=v->page_height,.title=title,.scroll=v->scroll,
         .scale=v->scale,.active=active,.backdrop=backdrop,.transparency=v->style.transparency,.theme=v->style.palette.theme,
         .notice=v->notice != NULL,.dialog=v->dialog.owner != NULL,.loading=v->loading,.paused=v->game.board.paused,
         .kind=v->dialog_kind,.dialog_offset=v->dialog.offset,.dialog_limit=v->dialog.layout.limit,
         .menu_button=v->menu.open ? v->menu_button : NO_CONTROL,.menu_offset=v->menu.offset,.menu_extent=v->menu.layout.extent,
         .caption_height=v->caption_height,.caption_scale=v->caption_scale,.left_inset=v->insets.left_inset,.right_inset=v->insets.right_inset,
-        .shape=v->game.board.shape,.columns=v->game.board.width,.squares=v->game.board.count};
+        .shape=v->game.board.shape,.columns=v->game.board.width,.squares=v->game.board.count,
+        .tile_size=zoom_base_side(v),.board_zoom=zoom_scale(v),.board_ox=ox,.board_oy=oy,
+        .wrap_box=v->wrap_box,.pane_mark=zoom_pane_mark(v)};
     for (int i = 0; i < MS_COUNT; i++) p->colours[i] = v->style.colour[i];
     v->part_count = 0;
     bool kept = true, room = true, over = p->notice || p->dialog;
@@ -107,7 +120,8 @@ static bool alike(const Picture *a, const Picture *b) {
         a->loading != b->loading || a->paused != b->paused || a->kind != b->kind || a->dialog_offset != b->dialog_offset ||
         a->dialog_limit != b->dialog_limit || a->caption_height != b->caption_height || a->caption_scale != b->caption_scale ||
         a->left_inset != b->left_inset || a->right_inset != b->right_inset || a->shape != b->shape ||
-        a->columns != b->columns || a->squares != b->squares || a->menu_from != b->menu_from) return false;
+        a->columns != b->columns || a->squares != b->squares || a->menu_from != b->menu_from ||
+        !look_same_board(a,b)) return false;
     for (int i = 0; i < MS_COUNT; i++) if (a->colours[i] != b->colours[i]) return false;
     return true;
 }
@@ -136,6 +150,10 @@ bool damage_find(View *v, const uint32_t *pixels, int width, int height, int tit
             menu_part(v,last,title);
             menu_part(v,now,title);
         }
+    }
+    if (ok && zoom_has_bars(v)) {
+        for (int i = 0; i < v->part_count; i++)
+            if (zoom_bar_hits(v,v->parts[i],title)) { ok = false; break; }
     }
     *last = *now;
     return ok;

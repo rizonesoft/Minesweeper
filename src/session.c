@@ -1,5 +1,6 @@
 #include "session.h"
 #include "play.h"
+#include "zoom.h"
 #include <impossible/appearance.h>
 
 static const char *failure_reason(FileStatus status) {
@@ -74,6 +75,8 @@ static void load(im_window *w) {
     v->notice = NULL;
     theme_apply(w,v);
     v->focus = g->board.paused ? RESUME : GRID;
+    zoom_reset(v,true);
+    v->tile_size = 36;
     view_measure(v);
     if (g->board.state >= CLEARED) {
         unsigned best = g->level == CUSTOM ? 0 : g->scores[g->board.shape][g->level].best;
@@ -91,9 +94,22 @@ static void load(im_window *w) {
     im_window_placement placement = {saved.left,saved.top,saved.width,saved.height,saved.dpi,
         saved.maximized ? IM_WINDOW_MAXIMIZED : IM_WINDOW_NORMAL};
     bool restored = saved.width && im_window_set_placement(w,&placement);
+    if (restored && saved.maximized) v->maximized = true;
     if (restored && saved.unfitted) v->fit = FIT_ON_RESTORE;
-    if (!restored && w->state && im_window_set_client_size(w,v->width,v->height-32+v->caption_height)) {
-        v->client_height = v->height-32;
+    if (!restored && w->state) {
+        int rw = 0, rh = 0;
+        zoom_screen_room(w,v,&rw,&rh);
+        if (rw > 0 && rh > 0) {
+            v->tile_size = zoom_tile_size(g->board.shape,g->board.width,g->board.count/g->board.width,rw-28,rh-142,false);
+            view_measure(v);
+        }
+        int tw = v->width, th = v->height-32+v->caption_height;
+        if (rw > 0 && tw > rw) tw = rw;
+        if (rh > 0 && th > rh) th = rh;
+        if (im_window_set_client_size(w,tw,th)) {
+            v->client_height = th-v->caption_height;
+            v->width = tw;
+        }
     }
     s->restoring = false;
     if (s->archived) present(s);

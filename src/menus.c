@@ -1,5 +1,6 @@
 #include "board_view.h"
 #include "play.h"
+#include "zoom.h"
 #include "layer.h"
 #include <impossible/win_host.h>
 
@@ -113,6 +114,7 @@ bool menu_open(View *v, Control button) {
         .palette=v->style.palette,.max_width=PX(32767),.max_height=PX(32767),.text_scale=100};
     if (!im_menu_show(&v->menu,&options,v->menu_items,count,v->menu_rows,note,v)) return false;
     play_cancel(v);
+    zoom_cancel(v);
     v->held = v->hover = NO_CONTROL;
     v->tile_held = v->tile_hover = -1;
     v->entry = NULL;
@@ -132,6 +134,7 @@ void menu_close(View *v) {
     v->focus = v->menu_back;
     v->last_down = v->menu_button;
     view_layout(v);
+    if (!v->dialog.owner && !v->notice && v->focus == GRID) zoom_reveal_tile(v,v->tile_focus,false);
 }
 
 void overlay_close(View *v) {

@@ -17,10 +17,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ("start", "playing", "keys", "settings", "files", "accessibility")
-KEY_SOURCES = ("play", "menus", "window", "dialog", "session", "settings", "custom")
+KEY_SOURCES = ("play", "menus", "window", "dialog", "session", "settings", "custom", "zoom")
 NAMES = {"ENTER": "Enter", "ALT": "Alt", "ESCAPE": "Escape", "SPACE": "Space", "PAGE_UP": "Page Up", "PAGE_DOWN": "Page Down", "END": "End",
          "HOME": "Home", "LEFT": "Left", "UP": "Up", "RIGHT": "Right", "DOWN": "Down", "F2": "F2", "F10": "F10", "TAB": "Tab",
-         "BACKSPACE": "Backspace", "DEL": "Delete", "INS": "Insert", "27": "Escape", "9": "Tab"}
+         "BACKSPACE": "Backspace", "DEL": "Delete", "INS": "Insert", "27": "Escape", "9": "Tab",
+         "VK_ADD_KEY": "Plus", "VK_OEM_PLUS_KEY": "Plus", "VK_SUBTRACT_KEY": "Minus", "VK_OEM_MINUS_KEY": "Minus", "VK_NUMPAD0_KEY": "0"}
 ORDER = ("PAGE_UP", "PAGE_DOWN", "END", "HOME", "LEFT", "UP", "RIGHT", "DOWN")
 MENU_KEYS = ("Up", "Down", "Home", "End", "Enter", "Space", "Escape", "A letter")  # the SDK's menu acts on them
 
@@ -104,6 +105,17 @@ KEYS = {
          "play", "v->tile_focus,MARK);", "play", "mark_cycles",
          (r"press\('F'\);\n",
           r"CHECK\(v\.game\.cells\[0\]\.mark == \(i\+1\)%\(2\+q\)\)",)),
+        ("Ctrl+Plus", "", "Zooms the board in.",
+         "zoom", "if (is_zoom_in_key(event))", "zoom", "zoom_inputs",
+         (r"ctrl_key\(0xBB,0\);\n    CHECK\(zoom_scale\(v\) > base_z",
+          r"ctrl_key\(0x6B,0\);\n    CHECK\(zoom_scale\(v\) > IM_ONE\*3/2\)",)),
+        ("Ctrl+Minus", "", "Zooms the board out.",
+         "zoom", "if (is_zoom_out_key(event))", "zoom", "zoom_inputs",
+         (r"ctrl_key\(0xBD,0\);\n    ctrl_key\(0x6D,0\);",)),
+        ("Ctrl+0", "", "Returns the board to its fitted size.",
+         "zoom", "if (is_zoom_reset_key(event))", "zoom", "zoom_inputs",
+         (r"ctrl_key\('0',0\);\n    CHECK\(zoom_scale\(v\) == IM_ONE",
+          r"ctrl_key\(0x60,0\);\n    CHECK\(zoom_scale\(v\) == IM_ONE\)",)),
     ],
     "In menus": [
         ("Up, Down", "", "Goes to the entry above or below.",
@@ -244,6 +256,18 @@ POINTER = [
      "play", "over == v->held && (over != GRID || tile == v->tile_held)", "play", "outside_release",
      (r"e\.x = -1",
       r"CHECK\(v\.game\.revision == revision",)),
+    ("Ctrl and wheel", "over the board", "Zooms the board around the pointer.",
+     "zoom", "if (event->mods & IM_MOD_CTRL)", "zoom", "zoom_inputs",
+     (r"wheel\(px,py,0,120,IM_MOD_CTRL\);",
+      r"CASE\(iabs\(cx1-px\) <= 4 && iabs\(cy1-py\) <= 4",)),
+    ("Wheel or Shift and wheel", "over a large board", "Moves the board up, down or across.",
+     "zoom", "if ((event->mods & IM_MOD_SHIFT) && !dx && dy)", "zoom", "scrolling",
+     (r"wheel\(wx,wy,0,-240,0\);",
+      r"wheel\(wx,wy,0,-240,IM_MOD_SHIFT\);",)),
+    ("Pinch", "with two fingers on the board", "Zooms the board around the fingers.",
+     "zoom", "im_fixed cx = v->board_pane.view.gesture.pinch_last_cx;", "zoom", "zoom_inputs",
+     (r"IM_TOUCH_MOVE",
+      r"CHECK\(zoom_scale\(v\) > IM_ONE\*14/10\)",)),
 ]
 # notice, what happened, its buttons in their order and what each does; the test reads which buttons a notice has from `present`
 AGAIN, LEAVE, PLAY_ON = "Tries again.", "Asks once more and then ends the program.", "Goes on with the game."
@@ -285,6 +309,8 @@ ACCESS = [
     ("From 100 to 300 percent all squares have one size.", "board-view", "geometry",
      (r"q = 4; q <= 12", r"CHECK\(r\.right-r\.left == PX\(9\*q\) && r\.bottom-r\.top == PX\(9\*q\)\)")),
     ("In a low window long texts can be scrolled into view.", "reading", "scrolled", (r"CASE\(whole == all",)),
+    ("The board can be zoomed by keys, wheel and pinch.", "zoom", "zoom_inputs",
+     (r"ctrl_key\(0xBB,0\);", r"wheel\(px,py,0,120,IM_MOD_CTRL\);", r"IM_TOUCH_MOVE")),
 ]
 RESET = ("**Reset…** in Statistics asks \"Reset these statistics?\" first. Reset clears the best times, the games and the streaks of the tile shape in play, "
          "of all its levels. Those of the other shape, the game and the settings stay. Cancel changes nothing.")
@@ -329,8 +355,7 @@ COMMANDS = {
         "python3 tools/readme_kit.py live same build/site --base https://minesweeper.impossibleos.co/",
     ],
 }
-NOT_YET = {"keys": "The board cannot be zoomed yet.",
-           "accessibility": "A screen reader is not told what is on the board yet."}
+NOT_YET = {"accessibility": "A screen reader is not told what is on the board yet."}
 # The commands within a sentence, each of which was run as it stands there. No page has another one.
 SPOKEN = [
     "git -C ../SDK fetch",
@@ -462,7 +487,9 @@ class Guide:
             acted |= keys
         for key in sorted(named - acted):
             self.fault(f"docs/guide/keys.md has {key}, and no source acts on it")
-        self.holds("keys", NOT_YET["keys"])
+        for page in ("keys", "accessibility"):
+            if "The board cannot be zoomed yet." in re.sub(r"\s+", " ", self.page(page)):
+                self.fault(f"docs/guide/{page}.md still says: The board cannot be zoomed yet.")
 
     def playing(self):
         source = self.source("reading")
@@ -754,6 +781,9 @@ class GuideTest(unittest.TestCase):
             ("docs/guide/keys.md", "| `Tab`, `Shift+Tab` |  | Moves between Change and Play with. |\n", "", "there is no row `Tab`, `Shift+Tab`"),
             ("docs/guide/keys.md", "| `Enter`, `Space` | on Play with or Change | Plays the offered board or reopens Custom board. |\n", "", "there is no row `Enter`, `Space`"),
             ("docs/guide/keys.md", "| `Escape` |  | Closes the offer without starting a board. |\n", "", "there is no row `Escape`"),
+            ("docs/guide/keys.md", "| `Ctrl+Plus` |  | Zooms the board in. |\n", "", "there is no row `Ctrl+Plus`"),
+            ("docs/guide/keys.md", "# Keys and pointer", "# Keys and pointer\n\nThe board cannot be zoomed yet.", "keys.md still says: The board cannot be zoomed yet."),
+            ("docs/guide/accessibility.md", "# Accessibility", "# Accessibility\n\nThe board cannot be zoomed yet.", "accessibility.md still says: The board cannot be zoomed yet."),
             ("src/play.c", "    if (k == 'P') {", "    if (k == 'Q') return true;\n    if (k == 'P') {", "src/play.c acts on Q"),
             ("src/menus.c", "event->key == F10)", "event->key == F10 || event->key == F2 || event->key == 'M')", "src/menus.c acts on M"),
             ("src/window.c", "event->key == 9)", "(event->key == 9 || event->key == 'W'))", "src/window.c acts on W"),

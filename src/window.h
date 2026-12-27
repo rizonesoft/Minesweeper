@@ -10,6 +10,7 @@
 #include "controls/content_dialog.h"
 #include "controls/menu.h"
 #include "controls/number_box.h"
+#include "scroll_pane.h"
 
 #define PX(x) ((x)*IM_ONE)
 
@@ -80,8 +81,11 @@ typedef struct {
     im_theme theme;
     DialogKind kind;
     Control menu_button;
-    int caption_height, left_inset, right_inset, columns, squares;
+    int caption_height, left_inset, right_inset, columns, squares, tile_size;
     unsigned caption_scale;
+    im_fixed board_zoom, board_ox, board_oy;
+    im_rect wrap_box;
+    uint64_t pane_mark;
     Shape shape;
     uint32_t colours[MS_COUNT];
     Look looks[LOOKS];
@@ -151,7 +155,18 @@ typedef struct {
     const char *explanation;
     int line_count, scroll, growth, client_height;
     int ungrown; /* the window's height that growth came on top of */
+    int ungrown_top, ungrown_outer_h;
+    bool message_shifted;
     bool resized; /* by the player, since the message came */
+    im_scroll_pane board_pane;
+    im_palette pane_palette;
+    bool pane_ready, pane_palette_set, pane_reduced_motion, pane_always_bars, under_pass;
+    bool maximized, pan_dragging, pointer_in_board;
+    int tile_size, pointer_x, pointer_y, hint_cycle;
+    int screen_width, screen_height;
+    int pane_view_w;
+    im_fixed pane_board_w, pane_board_h;
+    im_rect wrap_box;
     im_fixed indent;
     im_menu menu;
     im_menu_item menu_items[6];

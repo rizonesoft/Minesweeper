@@ -1,6 +1,7 @@
 #include "board_view.h"
 #include "motion.h"
 #include "play.h"
+#include "zoom.h"
 
 static void mark(View *v) {
     const Hint *h = &v->hint;
@@ -53,6 +54,7 @@ static void open(View *v) {
     mark(v);
     focus(v);
     view_layout(v);
+    zoom_reveal_hint(v,false);
 }
 
 void hint_ask(View *v) {
@@ -82,6 +84,7 @@ void hint_act(View *v, Control control) {
         mark(v);
         focus(v);
         view_layout(v);
+        zoom_reveal_hint(v,false);
         return;
     }
     if (control == DO_HINT) {

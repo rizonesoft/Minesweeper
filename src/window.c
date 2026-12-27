@@ -2,6 +2,7 @@
 #include "board_view.h"
 #include "damage.h"
 #include "play.h"
+#include "zoom.h"
 #include <impossible/thread.h>
 #include <impossible/win_host.h>
 #include <impossible/appearance.h>
@@ -55,12 +56,7 @@ im_fixed view_label(View *v, const Element *e, im_surface *s, int title) {
 void view_measure(View *v) {
     Board *b = &v->game.board;
     int w = b->width, h = b->count/w;
-    v->board_width = PX(square_extent(w));
-    v->board_height = PX(square_extent(h));
-    if (b->shape == HEXAGON) {
-        v->board_width = PX(w*38+19+16);
-        v->board_height = PX(16+2*h)+(im_fixed)((int64_t)PX(36)*(866*h+300)/1000);
-    }
+    zoom_board_size(b->shape,w,h,zoom_base_side(v),&v->board_width,&v->board_height);
     int minimum = v->game.practice ? 400 : 360;
     v->width = v->board_width/IM_ONE+28;
     if (v->width < minimum) v->width = minimum;
@@ -163,8 +159,10 @@ void view_layout(View *v) {
         Element *warning = view_text(v,"Not saved",0,PX(88),20,11,600,MS_orange);
         warning->x = width/2-PX(27)-warning->width;
     }
+    zoom_layout(v);
     view_counters(v,width);
-    Element *wrap = view_box(v,"wrap",(width-v->board_width)/2,PX(BOARD_TOP),v->board_width,v->board_height,PRIMARY);
+    Element *wrap = view_box(v,"wrap",v->wrap_box.left,v->wrap_box.top,
+                             v->wrap_box.right-v->wrap_box.left,v->wrap_box.bottom-v->wrap_box.top,PRIMARY);
     wrap->fill = MS_base;
     wrap->radius = 8;
     if (b->paused) pause_layout(v,wrap);
@@ -174,7 +172,11 @@ void view_layout(View *v) {
     else if (v->offer_open) offer_layout(v);
     else if (v->hint_open) hint_layout(v);
     v->height = BOARD_TOP+(v->board_height+IM_ONE/2)/IM_ONE+v->message+40;
-    im_fixed y = PX(BOARD_TOP+v->message)+v->board_height;
+    bool clamped = v->wrap_box.bottom > v->wrap_box.top && v->wrap_box.bottom < PX(BOARD_TOP)+v->board_height;
+    im_fixed content_y = (clamped ? v->wrap_box.bottom : PX(BOARD_TOP)+v->board_height)+PX(v->message);
+    im_fixed bottom_y = v->client_height ? PX(v->client_height+32-40) : content_y;
+    bool pin_bottom = v->client_height && (v->maximized || clamped || (!v->message && bottom_y >= content_y+IM_ONE/2));
+    im_fixed y = pin_bottom ? bottom_y : content_y;
     const char *mark = v->unsaved ? "Not saved" : v->game.practice ? "Practice: hints and undo, not counted" : "No guessing needed";
     Element *foot = view_text(v,mark,0,y,40,12,400,MS_TextFillColorSecondary);
     foot->inset = width-PX(18)-foot->width;
@@ -275,9 +277,7 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
             /* Snap the edges of the symbol viewport once at the target DPI. */
             if (!view_draw_symbol(v,&s,e,snapped(r))) return false;
         } else if (e->fill == MS_base) {
-            im_fill_argb(&s,r,radii,v->style.colour[e->fill]);
-            im_stroke_argb(&s,r,radii,scale,v->style.colour[MS_line]);
-            if (!v->game.board.paused && !board_draw(v,&s,title,active)) return false;
+            if (!zoom_draw_board(v,&s,e,title,active)) return false;
             continue;
         } else if (e->control == NEW_GAME) {
             im_fixed radius = PX(e->radius);
@@ -307,7 +307,7 @@ static bool draw_controls(View *v, im_surface s, int title, bool active) {
 }
 
 uint32_t *view_pixels(const im_surface *s) {
-    return s->layers ? s->layers->frames[0].pixels : s->pixels;
+    return s->layers && s->layers->frame_count ? s->layers->frames[0].pixels : s->pixels;
 }
 
 Under view_under(View *v) {
@@ -315,6 +315,7 @@ Under view_under(View *v) {
     v->notice = NULL;
     v->dialog.owner = NULL;
     v->pressed = v->hover = v->focus = NO_CONTROL;
+    v->under_pass = true;
     view_layout(v);
     return u;
 }
@@ -325,6 +326,7 @@ void view_over(View *v, const Under *under) {
     v->pressed = under->pressed;
     v->hover = under->hover;
     v->focus = under->focus;
+    v->under_pass = false;
     view_layout(v);
 }
 
@@ -408,10 +410,10 @@ static bool render(View *v, im_canvas *canvas, bool active, bool backdrop, int t
     view_layout(v);
     int excess = v->height-title-v->client_height;
     /* In pause the buttons of a message are off, and Resume has to be seen. */
-    int scroll = !v->notice && !v->game.board.paused && v->message && excess > 0 ? excess : 0;
+    int scroll = !v->notice && !v->game.board.paused && v->message && !v->maximized && !zoom_scrollable(v) && excess > 0 ? excess : 0;
     if (scroll != v->scroll) {
         v->scroll = scroll;
-        if (v->menu.open) view_layout(v); /* it hangs below a button that scrolls */
+        if (v->menu.open || zoom_scrollable(v)) view_layout(v); /* it hangs below a button that scrolls */
     }
     v->partial = damage_find(v,page,w,h,title,active,backdrop) && over;
     if (v->partial) {
@@ -483,6 +485,7 @@ static bool dispatch(im_window *window, const im_event *event) {
         v->tile_hover = v->tile_held = -1;
         v->held = v->hover = v->pressed = NO_CONTROL;
         play_cancel(v);
+        zoom_cancel(v);
         menu_close(v);
         if (v->dialog.owner) dialog_event(v,&(im_event){.kind=IM_WINDOW_FOCUS_LOST});
         v->tap = 0;
@@ -520,17 +523,23 @@ static bool dispatch(im_window *window, const im_event *event) {
             if (v->items[i].control && v->items[i].state != IM_DISABLED) {
                 v->focus = v->items[i].control;
                 v->keyboard = true;
+                if (v->focus == GRID) zoom_reveal_tile(v,v->tile_focus,false);
                 return true;
             }
         }
     }
     if (event->kind == IM_WINDOW_ACTIVE_CHANGED) return true;
+    if (event->kind == IM_KEY_DOWN && zoom_key(v,event)) return true;
+    if (event->kind == IM_POINTER_WHEEL) return zoom_wheel(v,event);
     if (event->kind == IM_KEY_DOWN || event->kind == IM_KEY_UP) return play_key(v,event);
     if (v->action_key) {
         if (event->kind != IM_POINTER_DOWN && event->kind != IM_TOUCH_DOWN) return false;
         play_cancel(v);
     }
-    if (v->held && event->pointer_id != v->pointer_id) return false;
+    bool zoom_consumed = false;
+    bool zoom_dirty = zoom_pointer(v,event,&zoom_consumed);
+    if (zoom_consumed) return zoom_dirty;
+    if (v->held && event->pointer_id != v->pointer_id) return zoom_dirty;
     if (v->held && event->pointer_kind != v->pointer_kind &&
         event->kind != IM_TOUCH_CANCEL && event->kind != IM_POINTER_CANCEL) return false;
     int old_tile = v->tile_hover;
@@ -606,26 +615,89 @@ static bool dispatch(im_window *window, const im_event *event) {
         }
         break;
     }
-    default: return false;
+    default: return zoom_dirty;
     }
-    return held != v->held || before != v->pressed || hover != v->hover || old_tile != v->tile_hover;
+    return zoom_dirty || held != v->held || before != v->pressed || hover != v->hover || old_tile != v->tile_hover;
 }
 
-/* Give the window the size of its board. Windows refuses while the window
-   is maximised or the screen is too small. The next restore asks again. */
+static int px_of_dip(int dip, int dpi) {
+    return (int)(((int64_t)dip*dpi+48)/96);
+}
+
+/* Give the window the size of its board, shrinking tiles and clamping inside
+   the monitor work area when the screen is too small. */
 static void fit(im_window *window, View *v) {
-    int width = v->width;
+    int width = v->width, old_tile = v->tile_size;
+    int room_w = 0, room_h = 0, wl = 0, wt = 0, wr = 0, wb = 0, dpi = 96;
+    bool have_work = zoom_work_area(window,v,&wl,&wt,&wr,&wb,&dpi);
+    if (have_work) zoom_screen_room(window,v,&room_w,&room_h);
+    Board *b = &v->game.board;
+    int cols = b->width, rows = cols ? b->count/cols : 1;
+    v->tile_size = have_work && room_w > 0 && room_h > 0
+        ? zoom_tile_size(b->shape,cols,rows,room_w-28,room_h-142,false)
+        : 36;
     view_measure(v);
     v->growth = 0;
+    v->message_shifted = false;
     v->resized = false;
     v->fit = FITTED;
     if (!window->state) {
         window->width = v->width;
         window->height = v->height-32;
-    } else if (im_window_set_client_size(window,v->width,v->height-32+v->caption_height)) {
-        v->client_height = v->height-32;
+        view_layout(v);
+        return;
+    }
+    int target_w = v->width, target_h = v->height-32+v->caption_height;
+    if (have_work && room_w > 0 && target_w > room_w) target_w = room_w;
+    if (have_work && room_h > 0 && target_h > room_h) target_h = room_h;
+    im_window_placement cur;
+    bool have_cur = im_window_get_placement(window,&cur);
+    if (have_work && have_cur && cur.state == IM_WINDOW_NORMAL) {
+        int fw = 16, fh = 39;
+        int want_ow = px_of_dip(target_w,dpi)+fw;
+        int want_oh = px_of_dip(target_h,dpi)+fh;
+        bool outside = cur.left+want_ow > wr || cur.top+want_oh > wb || cur.left < wl || cur.top < wt;
+        if (outside) {
+            im_window_placement req = {cur.left,cur.top,want_ow,want_oh,dpi,IM_WINDOW_NORMAL};
+            if (im_window_set_placement(window,&req)) {
+                im_window_placement got;
+                if (im_window_get_placement(window,&got) && got.state == IM_WINDOW_NORMAL) {
+                    int actual_cw = (int)(((int64_t)(got.width-fw)*96)/dpi);
+                    int actual_ch = (int)(((int64_t)(got.height-fh)*96)/dpi);
+                    int min_w = v->game.practice ? 400 : 360;
+                    if (actual_cw < min_w) actual_cw = min_w;
+                    if (actual_ch < 182) actual_ch = 182;
+                    v->width = actual_cw;
+                    v->client_height = actual_ch-v->caption_height;
+                    v->tile_size = zoom_tile_size(b->shape,cols,rows,actual_cw-28,v->client_height-142,false);
+                    view_measure(v);
+                    int tight_w = v->width < actual_cw ? v->width : actual_cw;
+                    int tight_h = v->height-32+v->caption_height < actual_ch ? v->height-32+v->caption_height : actual_ch;
+                    if (tight_w < actual_cw || tight_h < actual_ch) {
+                        if (im_window_set_client_size(window,tight_w,tight_h)) {
+                            v->width = tight_w;
+                            v->client_height = tight_h-v->caption_height;
+                        }
+                    } else {
+                        v->width = actual_cw;
+                    }
+                    view_layout(v);
+                    return;
+                }
+            }
+            v->width = width;
+            v->tile_size = old_tile;
+            v->fit = FIT_ON_RESTORE;
+            view_layout(v);
+            return;
+        }
+    }
+    if (im_window_set_client_size(window,target_w,target_h)) {
+        v->width = target_w;
+        v->client_height = target_h-v->caption_height;
     } else {
         v->width = width;
+        v->tile_size = old_tile;
         v->fit = FIT_ON_RESTORE;
     }
     view_layout(v);
@@ -645,7 +717,7 @@ im_event view_unscrolled(const View *v, const im_event *event) {
 }
 
 /* The window grows by the message and gives back no more than it took.
-   When sizing is refused, render scrolls the message into view. */
+   When sizing is refused or bounded by the work area, render scrolls the message into view. */
 static void resize(im_window *window, View *v, int delta) {
     bool theirs = v->resized;
     if (!v->message) v->resized = false;
@@ -654,6 +726,41 @@ static void resize(im_window *window, View *v, int delta) {
     if (!window->state || !delta) return;
     int height = v->client_height ? v->client_height : window->height-v->caption_height;
     int growth = v->growth;
+    int wl = 0, wt = 0, wr = 0, wb = 0, dpi = 96;
+    im_window_placement cur;
+    if (zoom_work_area(window,v,&wl,&wt,&wr,&wb,&dpi) && im_window_get_placement(window,&cur) && cur.state == IM_WINDOW_NORMAL) {
+        if (delta > 0) {
+            int want_h = cur.height+px_of_dip(delta,dpi);
+            if (cur.top+want_h > wb) {
+                int clamped_h = want_h > wb-wt ? wb-wt : want_h;
+                int want_top = wb-clamped_h;
+                if (want_top < wt) want_top = wt;
+                if (!v->message_shifted) {
+                    v->ungrown_top = cur.top;
+                    v->ungrown_outer_h = cur.height;
+                    v->message_shifted = want_top != cur.top;
+                }
+                im_window_placement req = {cur.left,want_top,cur.width,clamped_h,dpi,IM_WINDOW_NORMAL};
+                if (im_window_set_placement(window,&req)) {
+                    int actual_d = (int)(((int64_t)(clamped_h-cur.height)*96)/dpi);
+                    v->client_height = height+actual_d;
+                    v->growth = growth+actual_d;
+                    v->ungrown = height+v->caption_height-growth;
+                    return;
+                }
+                v->message_shifted = false;
+            }
+        } else if (v->message_shifted && growth+delta == 0) {
+            im_window_placement req = {cur.left,v->ungrown_top,cur.width,v->ungrown_outer_h,dpi,IM_WINDOW_NORMAL};
+            if (im_window_set_placement(window,&req)) {
+                v->message_shifted = false;
+                v->client_height = height+delta;
+                v->growth = 0;
+                v->ungrown = height+v->caption_height-growth;
+                return;
+            }
+        }
+    }
     if (im_window_set_client_size(window,v->width,height+delta+v->caption_height)) {
         /* A second input can arrive before the first resized paint. */
         v->client_height = height+delta;
@@ -716,7 +823,7 @@ void view_tick(im_window *window) {
     View *v = window->user;
     v->now = (uint64_t)v->clock_ns()/1000000;
     bool other = v->hold_due || v->resize_due || v->taller || v->menu.open || v->fit == FIT_NOW || v->motion.length != 0 ||
-                 (v->dialog.owner && v->dialog_kind == CUSTOM_BOARD);
+                 zoom_next_delay(v) != 0 || (v->dialog.owner && v->dialog_kind == CUSTOM_BOARD);
     int message = v->message;
     play_hold(v);
     resize(window,v,v->message-message);
@@ -726,6 +833,7 @@ void view_tick(im_window *window) {
     }
     if (v->menu.open) im_menu_tick(&v->menu,v->menu.generation,(uint32_t)v->now);
     if (v->dialog.owner && v->dialog_kind == CUSTOM_BOARD) custom_step(v);
+    (void)zoom_step(v);
     if (v->fit == FIT_NOW) fit(window,v);
     const Board *b = &v->game.board;
     bool timing = v->game.settings.timer && b->state == PLAYING && !b->paused && board_seconds(b,v->now) < 999;
@@ -745,6 +853,7 @@ static bool paint_within(const View *v, im_canvas *canvas, bool active, bool bac
     View *copy = im_alloc(sizeof *copy);
     if (!copy) return false;
     *copy = *v;
+    zoom_rebind_copy(copy);
     copy->cache = NULL;
     copy->retain = false;
     copy->left = copy->top = 0;
@@ -770,6 +879,7 @@ void view_paint(im_window *window, im_canvas *canvas) {
     im_appearance system;
     im_appearance_read_window(window,&system);
     style_update(&v->style,&system,(ThemeChoice)v->game.settings.theme);
+    zoom_sync_style(v,&system);
     if (v->dialog.owner && v->dialog_kind == CUSTOM_BOARD) custom_sync_style(v,system.reduced_animation);
     Board *b = &v->game.board;
     bool timing = v->game.settings.timer && b->state == PLAYING && !b->paused && board_seconds(b,v->now) < 999;
@@ -781,6 +891,8 @@ void view_paint(im_window *window, im_canvas *canvas) {
         if (!delay || hold < delay) delay = hold;
     }
     uint32_t motion = motion_next(v,v->game.settings.animations && !system.reduced_animation);
+    uint32_t zdelay = zoom_next_delay(v);
+    if (zdelay && (!delay || zdelay < delay)) delay = zdelay;
     if (v->resize_due) {
         uint32_t resize = v->resize_due > v->now ? (uint32_t)(v->resize_due-v->now) : 1;
         if (!delay || resize < delay) delay = resize;
@@ -793,6 +905,30 @@ void view_paint(im_window *window, im_canvas *canvas) {
     im_window_placement placement;
     if (im_window_get_placement(window,&placement)) {
         bool away = placement.state != IM_WINDOW_NORMAL;
+        bool was_max = v->maximized;
+        v->maximized = placement.state == IM_WINDOW_MAXIMIZED;
+        if (v->maximized || was_max) {
+            int cols = b->width, rows = cols ? b->count/cols : 1;
+            int rw = 0, rh = 0;
+            if (v->maximized) {
+                im_fixed sc = (im_fixed)(canvas->scale*IM_ONE);
+                int cw = (int)(((int64_t)canvas->width*IM_ONE+sc/2)/sc);
+                int ch = (int)(((int64_t)canvas->height*IM_ONE+sc/2)/sc);
+                int cap = v->caption_live ? v->caption_height : 0;
+                rw = cw; rh = ch-cap;
+            } else zoom_screen_room(window,v,&rw,&rh);
+            if (rw > 0 && rh > 0) {
+                int want_tile = zoom_tile_size(b->shape,cols,rows,rw-28,rh-142,v->maximized);
+                if (want_tile != v->tile_size) {
+                    int anchor = v->tile_focus;
+                    im_rect before = tile_box(v,anchor,IM_ONE,0);
+                    im_fixed bx = (before.left+before.right)/2, by = (before.top+before.bottom)/2;
+                    v->tile_size = want_tile;
+                    view_measure(v);
+                    zoom_preserve_anchor(v,anchor,bx,by);
+                }
+            }
+        }
         if (v->away && !away && v->fit == FIT_ON_RESTORE) {
             v->fit = FIT_NOW;
             delay = 1;
@@ -830,6 +966,7 @@ bool view_init(View *v, im_window *window, int level, Shape shape, bool practice
     v->tile_hover = v->tile_held = -1;
     v->clock_shown = -1;
     v->retain = true;
+    zoom_init(v);
     view_measure(v);
     *window = (im_window){.title=L"Minesweeper",.width=v->width,.height=v->height-32,.user=v,
         .min_width=practice ? 400 : 360,.min_height=182,

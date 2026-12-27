@@ -4,7 +4,7 @@ include("${IMPOSSIBLE_SDK_DIR}/cmake/ImpossibleSDK.cmake")
 set(APPEARANCE src/faces.c src/colours.c src/surface.c)
 set(ENGINE engine/engine.c engine/board.c engine/hex.c engine/make.c engine/practice.c engine/reason.c engine/store.c)
 
-set(WINDOW_SOURCES src/window.c src/damage.c src/caption.c src/play.c src/motion.c src/menus.c src/dialog.c src/reading.c src/settings.c src/custom.c src/pause.c src/practice_view.c src/result.c src/counters.c src/board_view.c ${APPEARANCE} ${ENGINE})
+set(WINDOW_SOURCES src/window.c src/zoom.c src/damage.c src/caption.c src/play.c src/motion.c src/menus.c src/dialog.c src/reading.c src/settings.c src/custom.c src/pause.c src/practice_view.c src/result.c src/counters.c src/board_view.c ${APPEARANCE} ${ENGINE})
 impossible_add_program(Minesweeper WINDOW TIER 3 SOURCES src/main.c src/sounds.c src/sound_data.c src/session.c src/store_file.c ${WINDOW_SOURCES})
 impossible_add_program(limits-fault WINDOW NOT_SHIPPED TIER 3 SOURCES tests/limits_fault.c src/main.c src/sounds.c src/sound_data.c src/session.c src/store_file.c ${WINDOW_SOURCES})
 set_property(SOURCE src/main.c TARGET_DIRECTORY limits-fault PROPERTY COMPILE_DEFINITIONS "$<$<STREQUAL:$<TARGET_PROPERTY:NAME>,limits-fault>:im_window_run=fault_run;im_args=fault_args>")
@@ -33,6 +33,8 @@ impossible_add_program(menu-tests CONSOLE TIER 1 SOURCES tests/menu_tests.c src/
 target_compile_definitions(menu-tests PRIVATE im_window_request_frame=test_frame im_window_invalidate=test_invalidate im_window_set_client_size=test_client_size im_window_get_placement=test_placement im_window_set_min_size=test_min_size)
 impossible_add_program(hint-tests CONSOLE TIER 1 SOURCES tests/hint_tests.c src/session.c ${WINDOW_SOURCES})
 target_compile_definitions(hint-tests PRIVATE im_window_request_frame=test_frame im_window_invalidate=test_invalidate im_window_set_client_size=test_client_size im_window_get_placement=test_placement im_window_set_min_size=test_min_size)
+impossible_add_program(zoom-tests CONSOLE TIER 1 SOURCES tests/zoom_tests.c src/session.c ${WINDOW_SOURCES})
+target_compile_definitions(zoom-tests PRIVATE im_alloc=test_alloc im_appearance_read_window=test_appearance im_window_request_frame=test_frame im_window_invalidate=test_invalidate im_window_set_client_size=test_client_size im_window_get_placement=test_place_read im_window_set_placement=test_set_placement im_window_set_min_size=test_min_size im_window_monitor=test_monitor)
 impossible_add_program(engine-tests CONSOLE TIER 0 SOURCES tests/engine_tests.c tests/hex_tests.c tests/make_tests.c tests/practice_tests.c tests/reason_tests.c tests/store_tests.c ${ENGINE})
 impossible_add_program(appearance-tests CONSOLE TIER 0 SOURCES tests/appearance_tests.c ${APPEARANCE})
 impossible_add_program(file-tests CONSOLE TIER 0 SOURCES tests/file_tests.c src/store_file.c engine/board.c engine/store.c)
@@ -42,7 +44,7 @@ target_compile_definitions(file-faults PRIVATE im_file_lock_write=fault_write)
 foreach(_target IN ITEMS
     Minesweeper limits-fault Minesweeper-capture capture-fault session-tests window-tests
     board-view-tests hex-view-tests reading-tests settings-tests custom-tests motion-tests
-    damage-tests sounds-tests play-tests menu-tests hint-tests engine-tests
+    damage-tests sounds-tests play-tests menu-tests hint-tests zoom-tests engine-tests
     appearance-tests file-tests file-faults)
     target_include_directories(${_target} PRIVATE engine src)
 endforeach()

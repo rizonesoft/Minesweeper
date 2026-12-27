@@ -1,6 +1,6 @@
 # Keys and pointer
 
-Each table is for one place. A menu, a dialog or a notice takes the keys while it is open, so that only its own table counts. The board cannot be zoomed yet.
+Each table is for one place. A menu, a dialog or a notice takes the keys while it is open, so that only its own table counts.
 
 ## While no menu, dialog or notice is open
 
@@ -36,6 +36,9 @@ Each table is for one place. A menu, a dialog or a notice takes the keys while i
 | `Space` |  | Opens the square. |
 | `Enter` |  | Opens the square. On an open number it opens the neighbours. |
 | `F` |  | Goes from flag to question mark to empty. |
+| `Ctrl+Plus` |  | Zooms the board in. |
+| `Ctrl+Minus` |  | Zooms the board out. |
+| `Ctrl+0` |  | Returns the board to its fitted size. |
 
 ## In menus
 
@@ -96,6 +99,9 @@ Each table is for one place. A menu, a dialog or a notice takes the keys while i
 | Long press | finger or pen, 470 ms | Goes from flag to question mark to empty. |
 | Pen with its button held |  | Goes from flag to question mark to empty. |
 | Letting go on another square |  | Does nothing. |
+| Ctrl and wheel | over the board | Zooms the board around the pointer. |
+| Wheel or Shift and wheel | over a large board | Moves the board up, down or across. |
+| Pinch | with two fingers on the board | Zooms the board around the fingers. |
 
 An open number opens its neighbours only when as many flags touch it as it says. Until then the squares show which ones it would open, and nothing happens when you let go.
 

@@ -138,20 +138,69 @@ def saved(board, shape, mines=None, sounds=0):
     return body + zlib.crc32(body).to_bytes(4, "little")
 
 
-def places(window, board, shape):
-    """The centre of each square that is on the screen, in client pixels."""
+def board_size(shape, cols, rows, side):
+    """Board box in DIPs, matching zoom_board_size in src/zoom.c."""
+    if shape:
+        pitch = side + 2
+        return cols*pitch + pitch//2 + 16, 16 + 2*rows + side*(866*rows + 300)/1000
+    step = side + 3
+    return step*cols - 3 + 12, step*rows - 3 + 12
+
+
+def tile_side(window, board, shape, maximized=False, dpi=DPI):
+    """Effective base tile side in DIPs, matching zoom_tile_size in src/zoom.c."""
+    _, cols, rows, _ = LEVELS[board]
+    room_w = round(window.width*96/dpi) - 28
+    room_h = round(window.height*96/dpi) - 174
+    floor_s = 24 if cols >= 16 else 28
+    ceil_s = 52 if maximized else 36
+    if room_w <= 0 or room_h <= 0:
+        return floor_s if maximized else 36
+    for side in range(ceil_s, floor_s - 1, -1):
+        bw, bh = board_size(shape, cols, rows, side)
+        if bw <= room_w and bh <= room_h:
+            return side
+    return floor_s
+
+
+def capture_sizes(side, dpi=DPI):
+    """Inner and outer square capture sizes in pixels for a tile of `side` DIPs."""
+    tile_px = round(side*dpi/96)
+    inner = max(12, round(tile_px*33/54))
+    outer = tile_px + (9 if tile_px % 2 == 0 else 8)
+    return inner, outer
+
+
+def places(window, board, shape, side=None):
+    """The centre of each square that sits cleanly inside the board viewport, in client pixels."""
     _, width, height, _ = LEVELS[board]
+    if side is None:
+        side = tile_side(window, board, shape)
+    bw, bh = board_size(shape, width, height, side)
+    w_dip = window.width*96/DPI
+    h_dip = window.height*96/DPI
+    wrap_w = min(bw, max(40, w_dip - 28))
+    wrap_h = min(bh, max(40, h_dip - 174))
+    ox = (w_dip - wrap_w)/2
+    oy = 134
+    _, outer = capture_sizes(side, DPI)
+    margin = outer//2 + 1
+    bar_pad = round(14*DPI/96) if bw > w_dip - 28 + 0.01 or bh > h_dip - 174 + 0.01 else 0
+    left_px = ox*DPI/96 + margin
+    right_px = (ox + wrap_w)*DPI/96 - margin - bar_pad
+    top_px = oy*DPI/96 + margin
+    bottom_px = (oy + wrap_h)*DPI/96 - margin - bar_pad
     found = {}
     for i in range(width*height):
         x, y = i % width, i//width
         if shape:
-            left = (window.width*96/DPI - (width*38 + 35))/2 + 8
-            centre = left + 38*x + 19*(y % 2) + 18, 134 + 8 + 33.176*y + 20.8
+            pitch = side + 2
+            centre = ox + 8 + pitch*x + (pitch/2)*(y % 2) + side/2, oy + 8 + (2 + 0.866*side)*y + 0.577*side
         else:
-            left = (window.width*96/DPI - (39*width + 9))/2 + 6
-            centre = left + 39*x + 18, 134 + 6 + 39*y + 18
+            step = side + 3
+            centre = ox + 6 + step*x + side/2, oy + 6 + step*y + side/2
         at = tuple(round(c*DPI/96) for c in centre)
-        if 40 < at[0] < window.width - 40 and at[1] < window.height - 40:
+        if left_px <= at[0] <= right_px and top_px <= at[1] <= bottom_px:
             found[i] = at
     return found
 
@@ -180,16 +229,27 @@ def near(picture, colour, apart=24):
                for pixel in zip(picture[2*size:], picture[size:2*size], picture[:size]))
 
 
-def looks_of(spec):
-    """What a square has to look like after each input, by its picture with what lies around it: 63 pixels at 150 percent.
+def looks_of(spec, side=36):
+    """What a square has to look like after each input, by its picture with what lies around it.
 
+    Default `side=36` matches 63x63 pixels at 150 percent; shrunk tiles scale inner, outer, and thresholds proportionally.
     A flag and an opening are told by where they lead: `arrives` takes the first picture on the way there."""
     ink, mark = (27, 27, 27), (168, 63, 0)  # primary text, 89 percent black on light; a flag on a covered square
-    face = 33*33  # the inside of a square
+    inner_side, outer_side = capture_sizes(side, DPI)
+    scale_ratio = inner_side / 33
+    face = inner_side*inner_side
+    ring_need = max(20, round(RING*scale_ratio))
+    focus_need = max(80, round(FOCUS*scale_ratio))
+    min_sector = max(2, round(3*scale_ratio))
+    lo = (outer_side - inner_side)//2
+    hi = lo + inner_side
+    mid = outer_side//2
+    ring_radius = max(10, inner_side//2)
     LIGHT = (212, 226, 240)  # what a ring lies between: the gap and a lighter face
+    plane_len = outer_side*outer_side
 
     def inside(picture):
-        return bytes(picture[plane*63*63 + y*63 + x] for plane in range(3) for y in range(15, 48) for x in range(15, 48))
+        return bytes(picture[plane*plane_len + y*outer_side + x] for plane in range(3) for y in range(lo, hi) for x in range(lo, hi))
 
     def around(picture, colour):
         """Whether this colour goes all the way around the inside: each twelfth of the turn has some of it.
@@ -199,20 +259,20 @@ def looks_of(spec):
             part = 1 - (pixel[0] - colour[0])/(LIGHT[0] - colour[0])
             return part >= .4 and all(abs(value - light - (wanted - light)*min(part, 1)) <= 24 for value, wanted, light in zip(pixel, colour, LIGHT))
         found = [0]*12
-        for i, pixel in enumerate(zip(picture[2*63*63:], picture[63*63:2*63*63], picture[:63*63])):
-            x, y = i % 63 - 31, i//63 - 31
-            if max(abs(x), abs(y)) > 16 and has(pixel):
+        for i, pixel in enumerate(zip(picture[2*plane_len:], picture[plane_len:2*plane_len], picture[:plane_len])):
+            x, y = i % outer_side - mid, i//outer_side - mid
+            if max(abs(x), abs(y)) >= ring_radius and has(pixel):
                 found[int((math.atan2(y, x)/math.tau) % 1*12)] += 1
-        return min(found) >= 3
+        return min(found) >= min_sector
 
     def ringed(picture):
-        return near(picture, ink) >= FOCUS and around(picture, ink)
+        return near(picture, ink) >= focus_need and around(picture, ink)
 
     def flat(picture):
         return near(inside(picture), spec["open"], 2)
 
     def accent(picture):
-        return near(picture, spec["cyan"]) >= RING
+        return near(picture, spec["cyan"]) >= ring_need
 
     def lighter(picture):  # than the lightest that a covered square is at rest, which its top is
         middle = inside(picture)
@@ -221,11 +281,11 @@ def looks_of(spec):
 
     return {
         "hover": lambda picture: accent(picture) and around(picture, spec["cyan"]) and lighter(picture) and flat(picture) < face//2
-        and not near(picture, ink) >= FOCUS,
-        "press": lambda picture: flat(picture) > .98*face and not accent(picture) and not near(picture, ink) >= FOCUS,
+        and not near(picture, ink) >= focus_need,
+        "press": lambda picture: flat(picture) > .98*face and not accent(picture) and not near(picture, ink) >= focus_need,
         "key": ringed,
-        "flag": lambda picture: near(picture, mark) >= RING and flat(picture) < face//2,
-        "opening": lambda picture: flat(picture) >= face//2 and near(picture, mark) < RING,
+        "flag": lambda picture: near(picture, mark) >= ring_need and flat(picture) < face//2,
+        "opening": lambda picture: flat(picture) >= face//2 and near(picture, mark) < ring_need,
     }
 
 
@@ -376,7 +436,7 @@ def inside(program, boards, busy, limit, sounds):
         function.restype = w.HANDLE
     user.SetThreadDpiAwarenessContext(w.HANDLE(-4))
     user.SendMessageW.argtypes = [w.HWND, w.UINT, ct.c_size_t, ct.c_ssize_t]
-    failures, apps, right = [], [], looks_of(colours())
+    failures, apps, spec_colours = [], [], colours()
     print(f"{program}: SHA-256 {hashlib.sha256(Path(program).read_bytes()).hexdigest()}", flush=True)
 
     class Window:
@@ -544,7 +604,8 @@ def inside(program, boards, busy, limit, sounds):
 
     def one(board, shape, every):
         name = f"{board}, {'hexagons' if shape else 'squares'}"
-        inner, outer = 33, 63  # inside a square, and with its focus ring
+        inner, outer = capture_sizes(36, DPI)
+        right = looks_of(spec_colours, 36)
         times = {key: [] for key in ("hover", "press", "flag", "opening", "key")}
         waiting = {}  # what has to be seen in the end where a move was timed
 
@@ -579,7 +640,10 @@ def inside(program, boards, busy, limit, sounds):
                 window.send(0x100, 13)  # Resume has the focus
                 window.send(0x101, 13)
                 window.settle()
-                at = places(window, board, shape)
+                side = tile_side(window, board, shape)
+                inner, outer = capture_sizes(side, DPI)
+                right = looks_of(spec_colours, side)
+                at = places(window, board, shape, side)
                 squares = [i for i in alone if i in at]
                 away = (round(60*DPI/96), window.height - 8)
                 if not times["hover"]:
@@ -658,7 +722,10 @@ def inside(program, boards, busy, limit, sounds):
             window = None
             try:
                 window = Window(app)
-                at = places(window, board, shape)
+                side = tile_side(window, board, shape)
+                inner, outer = capture_sizes(side, DPI)
+                right = looks_of(spec_colours, side)
+                at = places(window, board, shape, side)
                 point = at[list(at)[len(at)//2 + n]]
                 # An empty square that is open looks as it did pressed, so its neighbours count.
                 wide, away = 160, (round(60*DPI/96), window.height - 8)

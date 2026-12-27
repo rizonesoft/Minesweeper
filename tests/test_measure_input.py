@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from measure_input import NO_SCALE, Load, after_deal, again, arrives, colours, looks_of, percentile, picture_at, placements, run_series, sdk_tools, why_not
+from measure_input import NO_SCALE, Load, after_deal, again, arrives, board_size, capture_sizes, colours, looks_of, percentile, picture_at, placements, places, run_series, sdk_tools, tile_side, why_not
 
 
 def tile(ground, ink):
@@ -126,6 +126,32 @@ class Looks(unittest.TestCase):
         self.assertEqual((found["cyan"], found["open"]), (self.CYAN, self.OPEN))
         self.assertEqual(colours("| `cyan` | Accent | `#6be4fb` | `#006a86` |\n| `line` | Hair | `#ffffff17` | `#0b254017` |"),
                          {"cyan": self.CYAN})
+
+    def test_shrunk_tile_places_and_looks(self):
+        class FakeWindow:
+            def __init__(self, width, height):
+                self.width, self.height = width, height
+
+        easy_w = FakeWindow(641, 860)
+        self.assertEqual(tile_side(easy_w, "easy", 0), 36)
+        hard_w = FakeWindow(1260, 960)
+        hard_side = tile_side(hard_w, "hard", 0)
+        self.assertTrue(24 <= hard_side < 36, hard_side)
+        custom_w = FakeWindow(1860, 960)
+        custom_side = tile_side(custom_w, "custom", 0)
+        self.assertEqual(custom_side, 24)
+        at = places(custom_w, "custom", 0, custom_side)
+        self.assertIn(0, at)
+        self.assertTrue(all(0 < x < custom_w.width and 201 < y < custom_w.height - 60 for x, y in at.values()))
+        # Custom board overflows vertically at 150% on 960 px client height, so bottom rows are clipped.
+        self.assertNotIn(40*24 - 1, at)
+        inner, outer = capture_sizes(24, 144)
+        self.assertEqual((inner, outer), (22, 45))
+        bw, bh = board_size(0, 10, 10, 36)
+        self.assertEqual((bw, bh), (399, 399))
+        shrunk_looks = looks_of(colours(), 24)
+        self.assertTrue(shrunk_looks["press"](square(lambda y: self.OPEN, side=45, tile=36)))
+        self.assertTrue(shrunk_looks["flag"](square(self.covered, mark=self.MARK, side=45, tile=36)))
 
 
 class Deal(unittest.TestCase):

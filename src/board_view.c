@@ -1,6 +1,7 @@
 #include "board_view.h"
 #include "motion.h"
 #include "play.h"
+#include "zoom.h"
 #include "layer.h"
 #include "path.h"
 
@@ -9,39 +10,85 @@ static im_fixed device(im_fixed x, im_fixed scale) {
     return (im_fixed)(((int64_t)x*scale+IM_ONE/2)>>16);
 }
 
+static im_fixed mul_z(im_fixed x, im_fixed z) {
+    if (z == IM_ONE) return x;
+    int64_t p = (int64_t)x*z;
+    return (im_fixed)(p >= 0 ? (p+IM_ONE/2)/IM_ONE : (p-IM_ONE/2)/IM_ONE);
+}
+
+static im_fixed hex_scaled(int64_t hval, im_fixed z, im_fixed scale) {
+    if (z == IM_ONE) return (im_fixed)(hval*scale/4000);
+    int64_t zoomed = (hval*z+IM_ONE/2)/IM_ONE;
+    return (im_fixed)(zoomed*scale/4000);
+}
+
 im_rect tile_box(const View *v, int i, im_fixed scale, int title) {
     const Board *b = &v->game.board;
     if (i < 0 || i >= b->count || !b->width) return (im_rect){0};
+    int base = zoom_base_side(v);
+    im_fixed z = zoom_scale(v), ox = 0, oy = 0;
+    zoom_content_origin(v,&ox,&oy);
+    im_fixed left = PX(v->left), top = PX(v->top);
     if (b->shape == HEXAGON) {
         HexBox h;
-        if (!hex_box(b->width,b->count,SIDE,i,&h)) return (im_rect){0};
-        im_fixed x = (PX(v->width)-v->board_width)/2+PX(HEX_PAD), left = PX(v->left), top = PX(v->top);
-        im_fixed y = PX(BOARD_TOP-title+HEX_PAD);
-        return (im_rect){device(x,scale)+(int64_t)h.x*scale/4000-left,
-                         device(y,scale)+(int64_t)h.y*scale/4000-top,
-                         device(x,scale)+(int64_t)(h.x+h.w)*scale/4000-left,
-                         device(y,scale)+(int64_t)(h.y+h.h)*scale/4000-top};
+        if (!hex_box(b->width,b->count,base,i,&h)) return (im_rect){0};
+        im_fixed x = ox+mul_z(PX(HEX_PAD),z);
+        im_fixed y = oy-PX(title)+mul_z(PX(HEX_PAD),z);
+        im_fixed dx = device(x,scale), dy = device(y,scale);
+        return (im_rect){dx+hex_scaled(h.x,z,scale)-left,
+                         dy+hex_scaled(h.y,z,scale)-top,
+                         dx+hex_scaled((int64_t)h.x+h.w,z,scale)-left,
+                         dy+hex_scaled((int64_t)h.y+h.h,z,scale)-top};
     }
-    im_fixed x = (PX(v->width)-v->board_width)/2+PX(PAD+STEP*(i%b->width));
-    im_fixed y = PX(BOARD_TOP-title+PAD+STEP*(i/b->width));
-    return (im_rect){device(x,scale)-PX(v->left),device(y,scale)-PX(v->top),device(x+PX(SIDE),scale)-PX(v->left),device(y+PX(SIDE),scale)-PX(v->top)};
+    int step = base+GAP;
+    im_fixed x = ox+mul_z(PX(PAD+step*(i%b->width)),z);
+    im_fixed y = oy-PX(title)+mul_z(PX(PAD+step*(i/b->width)),z);
+    im_fixed side = mul_z(PX(base),z);
+    return (im_rect){device(x,scale)-left,device(y,scale)-top,device(x+side,scale)-left,device(y+side,scale)-top};
+}
+
+static bool hit_in_wrap(const View *v, im_fixed cx, im_fixed cy) {
+    im_rect vp = zoom_tile_viewport(v);
+    if (!v->pane_ready || vp.right <= vp.left || vp.bottom <= vp.top) return true;
+    im_rect wr = {device(vp.left,v->scale)-PX(v->left),
+                  device(vp.top-PX(32),v->scale)-PX(v->top),
+                  device(vp.right,v->scale)-PX(v->left),
+                  device(vp.bottom-PX(32),v->scale)-PX(v->top)};
+    return cx >= wr.left && cx < wr.right && cy >= wr.top && cy < wr.bottom;
 }
 
 int tile_hit(const View *v, int x, int y) {
     const Board *b = &v->game.board;
     if (b->paused || x < 0 || y < 0 || x >= 32767 || y >= 32767 || v->scale < IM_ONE || v->scale > PX(6) || !b->width) return -1;
-    im_rect first = tile_box(v,0,v->scale,32);
     im_fixed cx = PX(x)+IM_ONE/2, cy = PX(y)+IM_ONE/2;
+    if (!hit_in_wrap(v,cx,cy)) return -1;
+    int base = zoom_base_side(v);
+    im_fixed z = zoom_scale(v);
+    im_rect first = tile_box(v,0,v->scale,32);
     if (cx < first.left || cy < first.top) return -1;
     if (b->shape == HEXAGON) {
-        return hex_hit_scaled(b->width,b->count,SIDE,(int64_t)(cx-first.left)*4000,
-                              (int64_t)(cy-first.top)*4000,v->scale);
+        int64_t dx = (int64_t)cx-first.left, dy = (int64_t)cy-first.top;
+        if (z != IM_ONE) {
+            dx = (dx*IM_ONE+z/2)/z;
+            dy = (dy*IM_ONE+z/2)/z;
+        }
+        return hex_hit_scaled(b->width,b->count,base,dx*4000,dy*4000,v->scale);
     }
-    int col = (int)(((int64_t)cx-first.left)/(STEP*v->scale)), row = (cy-first.top)/(STEP*v->scale);
-    int i = row*b->width+col;
-    if (col >= b->width || i >= b->count) return -1;
-    im_rect tile = tile_box(v,i,v->scale,32);
-    return cx < tile.right && cy < tile.bottom ? i : -1;
+    int step = base+GAP;
+    int64_t step_px = (int64_t)step*v->scale;
+    if (z != IM_ONE) step_px = (step_px*z+IM_ONE/2)/IM_ONE;
+    if (step_px < 1) return -1;
+    int rows = b->count/b->width;
+    int col = (int)(((int64_t)cx-first.left)/step_px);
+    int row = (int)(((int64_t)cy-first.top)/step_px);
+    for (int dr = -1; dr <= 1; dr++) for (int dc = -1; dc <= 1; dc++) {
+        int r = row+dr, c = col+dc;
+        if (r < 0 || r >= rows || c < 0 || c >= b->width) continue;
+        int i = r*b->width+c;
+        im_rect tile = tile_box(v,i,v->scale,32);
+        if (cx >= tile.left && cx < tile.right && cy >= tile.top && cy < tile.bottom) return i;
+    }
+    return -1;
 }
 
 Tile tile_look(Face face, int number) {
@@ -200,7 +247,9 @@ static bool hex_background(View *v, im_surface *s, Tile t, im_rect r) {
 
 static bool paint_tile(View *v, im_surface *s, Tile t, im_rect r) {
     im_fixed scale = s->scale;
-    im_radii radii = rounded(TILE_RADIUS*scale);
+    im_fixed z = zoom_scale(v);
+    im_fixed rad = mul_z(TILE_RADIUS*scale,z);
+    im_radii radii = rounded(rad);
     const uint32_t *c = v->style.colour;
     bool hex = v->game.board.shape == HEXAGON;
     if (hex) {
@@ -224,8 +273,9 @@ static bool paint_tile(View *v, im_surface *s, Tile t, im_rect r) {
             im_fill_argb(s,r,radii,c[MS_shade]);
             im_rect top = r;
             top.bottom -= depth*scale;
-            gradient.end_y = PX(SIDE)/(SIDE-depth);
-            if (scale > IM_ONE) im_gradient_fill_rect_linear(s,top,radii,&gradient);
+            im_fixed th = r.bottom-r.top, top_h = top.bottom-top.top;
+            gradient.end_y = top_h > 0 ? (im_fixed)((int64_t)th*IM_ONE/top_h) : IM_ONE;
+            if (scale > IM_ONE || z != IM_ONE || zoom_base_side(v) != SIDE) im_gradient_fill_rect_linear(s,top,radii,&gradient);
             else if (!tile_top(s,im_host_allocator(&v->host),top,&gradient)) return false;
             im_stroke_edges_argb(s,r,radii,0,scale,0,0,c[MS_tileEdge]);
         }
@@ -234,7 +284,7 @@ static bool paint_tile(View *v, im_surface *s, Tile t, im_rect r) {
         /* It takes the place of the edge and the shade, inside the focus. */
         int inset = t.focused ? 2 : 0, width = t.hint == TILE_TARGET ? 3 : 2;
         /* A stroke's radius is that of its middle, the page's that of its edge. */
-        im_stroke_argb(s,im_inset(r,inset*scale),rounded((TILE_RADIUS-inset)*scale-width*scale/2),width*scale,
+        im_stroke_argb(s,im_inset(r,inset*scale),rounded(rad-inset*scale-width*scale/2),width*scale,
                        c[t.hint == TILE_TARGET ? MS_flag : MS_cyan]);
     }
     if (!hex && t.focused) im_stroke_argb(s,r,radii,2*scale,c[MS_TextFillColorPrimary]);
@@ -266,10 +316,11 @@ static bool paint_tile(View *v, im_surface *s, Tile t, im_rect r) {
 /* The SDK supplies a fresh target for each paint. Retain the visible tile
    pixels separately so the shell can repaint without rasterising the board. */
 struct BoardCache {
-    int width, height, title, columns, rows;
+    int width, height, title, columns, rows, tile_size;
+    size_t capacity;
     bool active, backdrop, transparency;
     Shape shape;
-    im_fixed scale;
+    im_fixed scale, zoom, ox, oy;
     uint32_t colours[MS_COUNT];
     Tile tiles[CAPACITY];
     uint32_t pixels[];
@@ -330,12 +381,29 @@ static uint32_t *live_at(const View *v, const im_surface *s, uint32_t *out, int 
     return out+(ptrdiff_t)(y-v->top)*s->stride+x-v->left;
 }
 
+static Span clip_to_wrap(const View *v, const im_surface *s, int title, Span a) {
+    im_rect vp = zoom_tile_viewport(v);
+    if (!zoom_scrollable(v) || vp.right <= vp.left || vp.bottom <= vp.top) return a;
+    im_fixed l = device(vp.left,s->scale), t = device(vp.top-PX(title),s->scale);
+    im_fixed r = device(vp.right,s->scale), b = device(vp.bottom-PX(title),s->scale);
+    int wl = (int)(l/IM_ONE), wt = (int)(t/IM_ONE);
+    int wr = (int)((r+IM_ONE-1)/IM_ONE), wb = (int)((b+IM_ONE-1)/IM_ONE);
+    if (a.left < wl) a.left = wl;
+    if (a.top < wt) a.top = wt;
+    if (a.right > wr) a.right = wr;
+    if (a.bottom > wb) a.bottom = wb;
+    return a;
+}
+
 static bool matches(const View *v, const im_surface *s, int title, bool active) {
     const struct BoardCache *cache = v->cache;
     const Board *b = &v->game.board;
+    im_fixed ox = 0, oy = 0;
+    zoom_content_origin(v,&ox,&oy);
     if (!cache || cache->width != v->page_width || cache->height != v->page_height || cache->scale != s->scale ||
         cache->shape != b->shape || cache->title != title || cache->columns != b->width || cache->rows != b->count/b->width ||
-        cache->active != active || cache->backdrop != !!s->layers ||
+        cache->tile_size != zoom_base_side(v) || cache->zoom != zoom_scale(v) || cache->ox != ox || cache->oy != oy ||
+        cache->active != active || cache->backdrop != (s->layers && s->layers->frame_count > 0) ||
         cache->transparency != v->style.transparency) return false;
     for (int i = 0; i < MS_COUNT; i++) if (cache->colours[i] != v->style.colour[i]) return false;
     return true;
@@ -479,7 +547,7 @@ static bool draw_hexagons(View *v, im_surface *s, int title, bool reuse, uint32_
     bool whole = s->width == v->page_width && s->height == v->page_height;
     int first = v->page_height, last = 0, start = v->page_height, end = 0;
     for (int i = 0; i < count; i++) {
-        Span a = page_span(v,tile_box(v,i,s->scale,title),s->scale);
+        Span a = clip_to_wrap(v,s,title,page_span(v,tile_box(v,i,s->scale,title),s->scale));
         if (a.top >= a.bottom) continue;
         if (a.top < first) first = a.top;
         if (a.bottom > last) last = a.bottom;
@@ -548,19 +616,24 @@ static Fading draw_board(View *v, im_surface *s, int title, bool active) {
     if (!reuse && (s->width != v->page_width || s->height != v->page_height)) return NOT_PAINTED;
     if (v->retain && !reuse) {
         square_release(v);
-        /* Pack only visible tile rows. A fractional origin can span one
-           extra pixel on each axis. Distinct squares never overlap. */
-        size_t span = (SIDE*s->scale+IM_ONE-1)/IM_ONE+1;
-        size_t area = span*span*b->count;
-        size_t surface = (size_t)v->page_width*v->page_height;
+        /* Pack only visible tile rows. A fractional origin or zoom can span
+           extra pixels on each axis. Distinct squares never overlap. */
+        int base = zoom_base_side(v);
+        im_fixed z = zoom_scale(v), ox = 0, oy = 0;
+        zoom_content_origin(v,&ox,&oy);
+        size_t zside = ((size_t)base*z+IM_ONE-1)/IM_ONE;
+        size_t span = (zside*s->scale+IM_ONE-1)/IM_ONE+2;
+        size_t area = span*span*(size_t)b->count;
+        size_t surface = (size_t)v->page_width*(size_t)v->page_height;
         if (b->shape == HEXAGON || area > surface) area = surface;
         v->cache = im_alloc(sizeof *v->cache+area*sizeof(uint32_t));
         if (v->cache) {
             struct BoardCache *c = v->cache;
             c->shape = b->shape;
             c->width = v->page_width; c->height = v->page_height; c->scale = s->scale;
+            c->tile_size = base; c->zoom = z; c->ox = ox; c->oy = oy; c->capacity = area;
             c->title = title; c->columns = b->width; c->rows = b->count/b->width;
-            c->active = active; c->backdrop = !!s->layers; c->transparency = v->style.transparency;
+            c->active = active; c->backdrop = (s->layers && s->layers->frame_count > 0); c->transparency = v->style.transparency;
             for (int i = 0; i < MS_COUNT; i++) c->colours[i] = v->style.colour[i];
         }
     }
@@ -573,14 +646,16 @@ static Fading draw_board(View *v, im_surface *s, int title, bool active) {
     if (b->shape == HEXAGON) return draw_hexagons(v,s,title,reuse,out,crosses) ? FADES : NOT_PAINTED;
     for (int i = 0; i < b->count; i++) {
         im_rect r = tile_box(v,i,s->scale,title);
-        Span a = page_span(v,r,0), part = drawn_span(v,s,a);
+        Span a = clip_to_wrap(v,s,title,page_span(v,r,0)), part = drawn_span(v,s,a);
         if (empty(a)) continue;
         int width = a.right-a.left;
+        size_t need = (size_t)width*(size_t)(a.bottom-a.top);
         size_t from = offset;
-        offset += (size_t)width*(a.bottom-a.top);
+        offset += need;
         if (empty(part)) continue;
         Tile tile = shown(v,i);
-        bool unchanged = reuse && same(v->cache->tiles[i],tile);
+        bool keep = v->retain && v->cache && from+need <= v->cache->capacity;
+        bool unchanged = reuse && keep && same(v->cache->tiles[i],tile);
         if (!unchanged) {
             if (!drawn_whole(v,s,a)) return NOT_PAINTED;
             struct Fade *f = v->motion.fading[i];
@@ -589,7 +664,7 @@ static Fading draw_board(View *v, im_surface *s, int title, bool active) {
             if (tile.share == MOVED) fade_free(v,i);
             v->tile_draws++;
         }
-        if (!v->retain || !v->cache) continue;
+        if (!keep) continue;
         v->cache->tiles[i] = tile;
         for (int y = part.top; y < part.bottom; y++) {
             uint32_t *saved = v->cache->pixels+from+(size_t)(y-a.top)*width+part.left-a.left;

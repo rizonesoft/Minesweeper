@@ -1,6 +1,7 @@
 #include "board_view.h"
 #include "motion.h"
 #include "play.h"
+#include "zoom.h"
 
 bool pause_event(View *v, const im_event *event) {
     if (event->kind == IM_WINDOW_MINIMIZED_CHANGED) v->minimized = event->minimized;
@@ -24,12 +25,14 @@ bool view_pause(View *v, bool pause) {
     if (!board_pause(&v->game.board,pause,v->now)) return false;
     overlay_close(v); /* first, since it gives the focus back */
     play_cancel(v);
+    zoom_cancel(v);
     motion_end(v);
     v->hover = v->held = NO_CONTROL;
     v->tile_hover = v->tile_held = -1;
     v->focus = pause ? RESUME : GRID;
     if (pause) square_release(v);
     view_layout(v);
+    if (!pause) zoom_reveal_tile(v,v->tile_focus,false);
     return true;
 }
 

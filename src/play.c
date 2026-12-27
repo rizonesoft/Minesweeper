@@ -1,6 +1,7 @@
 #include "board_view.h"
 #include "motion.h"
 #include "play.h"
+#include "zoom.h"
 #include <impossible/thread.h>
 
 enum { ENTER = 13, ALT = 18, ESCAPE = 27, SPACE = 32, PAGE_UP, PAGE_DOWN, END, HOME, LEFT, UP, RIGHT, DOWN,
@@ -26,6 +27,8 @@ Setup game_setup(const View *v) {
 
 static void begin(View *v, Setup s) {
     int width = v->width, message = v->message;
+    int old_cols = v->game.board.width, old_rows = old_cols ? v->game.board.count/old_cols : 0;
+    Shape old_shape = v->game.board.shape;
     v->message = 0;
     view_measure(v);
     int old_width = v->width, old_height = v->height;
@@ -46,8 +49,11 @@ static void begin(View *v, Setup s) {
     hint_close(v);
     if (v->focus == AGAIN || v->focus == REVERSE || v->focus == RESUME) v->focus = GRID;
     v->tile_focus = 0;
+    bool geom_changed = s.size.width != old_cols || s.size.height != old_rows || s.shape != old_shape;
+    zoom_reset(v,geom_changed);
+    if (geom_changed) v->tile_size = 36;
     view_measure(v);
-    if (v->width != old_width || v->height != old_height) {
+    if (v->width != old_width || v->height != old_height || geom_changed) {
         v->headline[0] = v->detail[0] = 0;
         v->scroll = 0;
         v->fit = FIT_NOW;
@@ -253,7 +259,8 @@ bool play_key(View *v, const im_event *event) {
     if (k == 'H' && !event->mods && v->game.practice && !v->game.board.paused && v->game.board.state < CLEARED) {
         if (!repeat) {
             v->keyboard = true;
-            act(v,HINT,0,OPEN);
+            if (v->hint_open && zoom_scrollable(v)) zoom_reveal_hint(v,true);
+            else act(v,HINT,0,OPEN);
         }
         return true;
     }
@@ -268,15 +275,20 @@ bool play_key(View *v, const im_event *event) {
     if (v->focus == GRID && k >= PAGE_UP && k <= DOWN) {
         v->tile_focus = destination(&v->game.board,v->tile_focus,k,event->mods & IM_MOD_SHIFT);
         v->keyboard = true;
+        zoom_reveal_tile(v,v->tile_focus,false);
         return true;
     }
     if (k == 'F' && !v->game.board.paused) {
-        if (!repeat) act(v,v->focus == GRID ? GRID : FLAGS,v->tile_focus,MARK);
+        if (!repeat) {
+            if (v->focus == GRID) zoom_reveal_tile(v,v->tile_focus,false);
+            act(v,v->focus == GRID ? GRID : FLAGS,v->tile_focus,MARK);
+        }
         v->keyboard = true;
         return true;
     }
     if ((k != SPACE && k != ENTER) || !v->focus) return false;
     if (!repeat) {
+        if (v->focus == GRID) zoom_reveal_tile(v,v->tile_focus,false);
         v->action_key = k;
         v->keyboard = true;
         v->pressed = v->focus;

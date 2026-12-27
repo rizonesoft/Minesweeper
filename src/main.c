@@ -1,6 +1,7 @@
 #include <impossible/text.h>
 #include "board_view.h"
 #include "session.h"
+#include "zoom.h"
 
 int im_main(void) {
     int argc = 0;
@@ -14,6 +15,7 @@ int im_main(void) {
     session.view.sound = sounds_play;
     bool ok = im_window_run(&window,false) && !session.view.failed;
     sounds_end();
+    zoom_destroy(&session.view);
     square_release(&session.view);
     return ok ? 0 : 1;
 }

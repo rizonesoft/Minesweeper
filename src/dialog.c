@@ -1,5 +1,6 @@
 #include "window.h"
 #include "play.h"
+#include "zoom.h"
 #include <impossible/win_host.h>
 
 enum { ENTER = 13, ALT = 18, SPACE = 32, PAGE_UP = 33, PAGE_DOWN = 34, UP = 38, DOWN = 40, SECOND_TAP_MS = 500,
@@ -41,6 +42,7 @@ static bool open(View *v, DialogKind kind, const char *title, const char *conten
     Control back = v->focus;
     if (!show(v,kind,title,content)) return false;
     play_cancel(v);
+    zoom_cancel(v);
     v->held = v->hover = NO_CONTROL;
     v->tile_held = v->tile_hover = -1;
     v->dialog_back = back;
@@ -87,6 +89,7 @@ static void closed(View *v) {
     v->hover = v->pressed = NO_CONTROL;
     v->last_down = ACCEPT;
     view_layout(v);
+    if (!v->notice && v->focus == GRID) zoom_reveal_tile(v,v->tile_focus,false);
 }
 
 void dialog_cancel(View *v) {

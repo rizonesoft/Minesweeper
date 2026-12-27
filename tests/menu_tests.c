@@ -1,4 +1,5 @@
 #include "harness.h"
+#include "zoom.h"
 
 static int entries(void) {
     for (int level = 0; level <= CUSTOM; level++) for (int shape = 0; shape < 2; shape++) {
@@ -582,11 +583,14 @@ static int refused(void) {
         /* Laid out and hit in the size that the window has. */
         CHECK(!draw_size(width,height));
         v->flag_mode = true;
+        im_rect vp = zoom_tile_viewport(v);
         int hits = 0;
         for (int i = 0; i < g->board.count; i++) {
             im_rect r = tile_box(v,i,IM_ONE,0);
             im_fixed x = (r.left+r.right)/2, y = (r.top+r.bottom)/2;
-            if (x < 0 || x >= PX(width) || y >= PX(height+32)) continue;
+            if (x < 0 || x >= PX(width) || y >= PX(height+32) ||
+                x < vp.left || x >= vp.right ||
+                y < vp.top || y >= vp.bottom) continue;
             tap(MOUSE,x,y);
             for (int j = 0; j < g->board.count; j++) CASE(!!g->cells[j].mark == (i == j),shape,i,j,maximised);
             tap(MOUSE,x,y); /* flag, question mark, empty */

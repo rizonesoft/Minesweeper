@@ -5,6 +5,7 @@
 #undef test_frame
 #include "damage.h"
 #include "motion.h"
+#include "zoom.h"
 
 #undef im_alloc
 IM_MEMORY void *im_alloc(size_t bytes);
@@ -751,12 +752,20 @@ static int crowd(void) {
         fit_client();
         CHECK(!check(1,0) && !check(2,0));
         v->focus = GRID;
+        im_rect vp = zoom_tile_viewport(v);
+        im_rect wr = view_bounds(&(Element){.x=vp.left,.y=vp.top,
+            .width=vp.right-vp.left,.height=vp.bottom-vp.top},v->scale,32);
         int flags = 0, seen = 0;
         for (int i = 0; i < g->board.count; i++) if (!g->cells[i].open) {
             im_rect r = tile_box(v,i,v->scale,32);
-            seen += r.left >= 0 && r.top >= 0 && r.right <= wide*IM_ONE && r.bottom <= high*IM_ONE;
-            v->tile_focus = i;
-            press('F');
+            bool in_view = r.left >= 0 && r.top >= 0 && r.right <= wide*IM_ONE && r.bottom <= high*IM_ONE;
+            seen += in_view;
+            if (in_view && r.left >= wr.left && r.top >= wr.top && r.right <= wr.right && r.bottom <= wr.bottom) {
+                v->tile_focus = i;
+                press('F');
+            } else {
+                CHECK(game_move(g,i,MARK,ms));
+            }
             flags += g->cells[i].mark == FLAG;
         }
         CASE(flags > 800 && seen > PARTS,shape,flags,seen,0);

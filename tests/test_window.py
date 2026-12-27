@@ -112,6 +112,9 @@ class Window(unittest.TestCase):
     def test_custom(self):
         self.native("custom-tests.exe", 600)
 
+    def test_zoom(self):
+        self.native("zoom-tests.exe", 600)
+
     def test_motion(self):
         self.native("motion-tests.exe", 900)
 
@@ -285,18 +288,54 @@ class Window(unittest.TestCase):
         def marks():
             data = read_saved(target)
             count = data[8]*data[9]
-            return [i for i in range(count) if data[252+count+i] & 12]
+            entries = int.from_bytes(data[250:252], "little") if data[4] in (3, 4, 5) else 0
+            offset = 252 + count + 10*entries if data[4] in (3, 4, 5) else 250
+            return [i for i in range(count) if data[offset+i] & 12]
+
+        class MONITORINFO(ct.Structure):
+            _fields_ = [("cbSize", w.DWORD), ("rcMonitor", w.RECT), ("rcWork", w.RECT), ("dwFlags", w.DWORD)]
+
+        def work_area(copy):
+            monitor = user.MonitorFromWindow(copy.window, 2)
+            info = MONITORINFO(cbSize=ct.sizeof(MONITORINFO))
+            self.assertTrue(user.GetMonitorInfoW(monitor, ct.byref(info)))
+            dpi = user.GetDpiForWindow(copy.window)
+            r = info.rcWork
+            return r.left, r.top, r.right, r.bottom, dpi
+
+        def board_size_dip(shape, columns, rows, side):
+            if shape:
+                pitch = side + 2
+                return columns*pitch + pitch//2 + 16, 16 + 2*rows + side*(866*rows + 300)/1000
+            step = side + 3
+            return step*columns - 3 + 12, step*rows - 3 + 12
+
+        def expected_tile_size(shape, columns, rows, room_w, room_h, maximized):
+            floor_s = 24 if columns >= 16 else 28
+            ceil_s = 52 if maximized else 36
+            for side in range(ceil_s, floor_s - 1, -1):
+                bw, bh = board_size_dip(shape, columns, rows, side)
+                if bw <= room_w and bh <= room_h:
+                    return side
+            return floor_s
 
         def fits(copy, size):
-            """Windows never lets a window be larger than the screen and its borders."""
-            dpi = user.GetDpiForWindow(copy.window)
-            return (size[0]*dpi/96 + 32 <= user.GetSystemMetrics(59) and
-                    size[1]*dpi/96 + 32 <= user.GetSystemMetrics(60))
+            """Whether the board fits inside the monitor's work area."""
+            wl, wt, wr, wb, dpi = work_area(copy)
+            return (size[0]*dpi/96 + 16 <= wr - wl and
+                    size[1]*dpi/96 + 39 <= wb - wt)
 
         def measure(copy, size, before=None):
-            """The client has this size, or still the one of before on a screen too small for it."""
+            """The client has this size, or fits within the monitor's work area when shrunk."""
             if not fits(copy, size):
-                size = before
+                wl, wt, wr, wb, dpi = work_area(copy)
+                rect = w.RECT()
+                user.GetWindowRect(copy.window, ct.byref(rect))
+                self.assertGreaterEqual(rect.left, wl)
+                self.assertGreaterEqual(rect.top, wt)
+                self.assertLessEqual(rect.right, wr)
+                self.assertLessEqual(rect.bottom, wb)
+                return
             if size:
                 for have, want in zip(copy.size(), size, strict=True):
                     self.assertLess(abs(have - want), 1.01, (copy.size(), size))
@@ -349,15 +388,18 @@ class Window(unittest.TestCase):
                 self.assertEqual(saved()[:4], (level, 0, *levels[level][:2]))
                 width, height = game.size()
                 columns, rows, _ = levels[level]
-                left = (width - (39*columns + 9))/2 + 6
+                side = expected_tile_size(0, columns, rows, width - 28, height - 174, True)
+                bw, bh = board_size_dip(0, columns, rows, side)
+                left = (width - bw)/2 + 6
+                top = 134 + max(0, (height - 174 - bh)/2) + 6
+                step = side + 3
                 game.key(ord("F"))
                 game.key(ord("F"))
                 game.key(ord("F"))
                 game.click(width - 110, 52)  # flag mode
                 for column, row in ((columns-1, 0), (3, 2), (0, rows-1), (columns-1, rows-1)):
-                    x, y = left + 39*column + 18, 134 + 6 + 39*row + 18
-                    if y >= height:
-                        continue
+                    x, y = left + step*column + side/2, top + step*row + side/2
+                    self.assertLess(y, height - 40, (level, column, row, y, height))
                     game.click(x, y)
                     self.assertEqual(marks(), [row*columns + column])
                     game.click(x, y)
@@ -395,6 +437,85 @@ class Window(unittest.TestCase):
         self.turn(launch, target, user)
         self.move(launch, target, user)
         self.custom(launch, target, user)
+        self.offset_hard(launch, target, user, work_area, expected_tile_size, board_size_dip, levels, saved, marks)
+
+    def offset_hard(self, launch, target, user, work_area, expected_tile_size, board_size_dip, levels, saved, marks):
+        """Offset Easy window placed bottom-right chooses Hard and stays inside rcWork with reachable corners and zoom."""
+        import ctypes as ct
+        from ctypes import wintypes as w
+
+        def ctrl_key(game, vk):
+            mine = ct.WinDLL("kernel32").GetCurrentThreadId()
+            its = user.GetWindowThreadProcessId(game.window, None)
+            state = (ct.c_ubyte*256)()
+            state[0x11] = 0x80
+            self.assertTrue(user.AttachThreadInput(mine, its, True))
+            try:
+                self.assertTrue(user.SetKeyboardState(state))
+                user.SendMessageW(game.window, 0x100, vk, 1)
+                user.SendMessageW(game.window, 0x101, vk, ct.c_ssize_t(0xC0000001))
+            finally:
+                user.AttachThreadInput(mine, its, False)
+            game.paint()
+
+        with launch() as game:
+            game.choose(0)
+            wl, wt, wr, wb, _ = work_area(game)
+            rect = w.RECT()
+            user.GetWindowRect(game.window, ct.byref(rect))
+            ow, oh = rect.right - rect.left, rect.bottom - rect.top
+            user.SetWindowPos(game.window, None, max(wl, wr - ow - 4), max(wt, wb - oh - 4), ow, oh, 0x15)
+            game.paint()
+            game.choose(2, tap=121)
+            self.assertEqual(saved(), (2, 0, *levels[2][:2], 0))
+            user.GetWindowRect(game.window, ct.byref(rect))
+            self.assertGreaterEqual(rect.left, wl)
+            self.assertGreaterEqual(rect.top, wt)
+            self.assertLessEqual(rect.right, wr)
+            self.assertLessEqual(rect.bottom, wb)
+            columns, rows, _ = levels[2]
+            width, height = game.size()
+            side = expected_tile_size(0, columns, rows, width - 28, height - 174, False)
+            bw, bh = board_size_dip(0, columns, rows, side)
+            left = (width - bw)/2 + 6
+            top = 134 + 6
+            step = side + 3
+            # First square marked & cleared by key and pointer.
+            game.key(36)  # Home
+            game.key(33)  # Page Up
+            game.key(ord("F"))
+            self.assertEqual(marks(), [0])
+            game.key(ord("F"))
+            game.key(ord("F"))
+            self.assertEqual(marks(), [])
+            game.click(width - 110, 52)  # flag mode
+            game.click(left + side/2, top + side/2)
+            self.assertEqual(marks(), [0])
+            game.click(left + side/2, top + side/2)
+            game.click(left + side/2, top + side/2)
+            self.assertEqual(marks(), [])
+            # Last square reached & marked by key, then by pointer when visible.
+            game.key(35)  # End
+            game.key(34)  # Page Down
+            game.key(ord("F"))
+            self.assertEqual(marks(), [rows*columns - 1])
+            game.key(ord("F"))
+            game.key(ord("F"))
+            self.assertEqual(marks(), [])
+            if bh <= height - 174 and bw <= width - 28:
+                lx, ly = left + step*(columns - 1) + side/2, top + step*(rows - 1) + side/2
+                game.click(lx, ly)
+                self.assertEqual(marks(), [rows*columns - 1])
+                game.click(lx, ly)
+                game.click(lx, ly)
+                self.assertEqual(marks(), [])
+            game.click(width - 110, 52)
+            # Forward and reverse zoom / reset leaves window size & counters intact.
+            before = game.size()
+            ctrl_key(game, 0xBB)
+            ctrl_key(game, 0xBD)
+            ctrl_key(game, ord("0"))
+            self.assertEqual(game.size(), before)
 
     def custom(self, launch, target, user):
         """Custom board menu-to-edit-to-Start-to-preset-to-restart walk."""
