@@ -1,4 +1,5 @@
 #include "store_file.h"
+#include "fixture.h"
 #include <impossible/file.h>
 #include <impossible/file_test.h>
 #include <impossible/text.h>
@@ -111,5 +112,49 @@ int im_main(void) {
     CHECK(file_save(&loaded,5000,&work) == FILE_SAVED);
     CHECK(file_save(&game,5000,&work) == FILE_SAVED && !work.unverified);
     CHECK(file_load(&loaded) == FILE_LOADED && loaded.settings.theme == 2);
+    /* Record-win TLV, CST1, WND1, and full unknown extensions through production writer, verifier, and reader. */
+    Level hard = board_level(HARD);
+    int total = hard.width*hard.height;
+    uint8_t map[384];
+    CHECK(total <= (int)sizeof map);
+    for (int i = 0; i < total; i++) map[i] = i < hard.mines;
+    memset(&game,0,sizeof game);
+    CHECK(fixture_start(&game,hard,HARD,HEXAGON,0,map,total));
+    for (int i = hard.mines; i < total && game.board.state <= PLAYING; i++)
+        if (!game.cells[i].open) CHECK(game_move(&game,i,OPEN,5000));
+    CHECK(game.board.state == CLEARED && game.new_best);
+    game.extra_length = EXTRA_LIMIT;
+    game.extra[0] = 1;
+    game.extra[1] = (EXTRA_LIMIT-3) & 255;
+    game.extra[2] = (EXTRA_LIMIT-3) >> 8;
+    game.extra[EXTRA_LIMIT-1] = 42;
+    game.custom = (Level){26,18,77};
+    game.placement = (SavedWindow){12,24,640,480,96,false,false};
+    im_file_test_reset();
+    CHECK(file_save(&game,5000,&work) == FILE_SAVED && !work.unverified);
+    CHECK(file_load(&loaded) == FILE_LOADED && loaded.new_best &&
+          loaded.custom.width == 26 && loaded.custom.height == 18 && loaded.custom.mines == 77 &&
+          loaded.placement.width == 640 && loaded.extra_length == EXTRA_LIMIT && loaded.extra[EXTRA_LIMIT-1] == 42);
+    game.custom = (Level){12,10,20};
+    im_file_test_fail_next(IM_FILE_FAULT_DISK_FULL,0);
+    CHECK(file_save(&game,5000,&work) == FILE_WRITE_ERROR && !work.unverified);
+    CHECK(file_load(&loaded) == FILE_LOADED && loaded.new_best &&
+          loaded.custom.width == 26 && loaded.custom.height == 18 && loaded.custom.mines == 77 &&
+          loaded.placement.width == 640 && loaded.extra_length == EXTRA_LIMIT && loaded.extra[EXTRA_LIMIT-1] == 42);
+    im_file_test_fail_next(IM_FILE_FAULT_REPLACE,0);
+    CHECK(file_save(&game,5000,&work) == FILE_WRITE_ERROR && !work.unverified);
+    CHECK(file_load(&loaded) == FILE_LOADED && loaded.new_best &&
+          loaded.custom.width == 26 && loaded.custom.height == 18 && loaded.custom.mines == 77 &&
+          loaded.placement.width == 640 && loaded.extra_length == EXTRA_LIMIT && loaded.extra[EXTRA_LIMIT-1] == 42);
+    im_file_test_set_observer(fail_verification,NULL);
+    game.settings.theme = 1;
+    CHECK(file_save(&game,5000,&work) == FILE_NO_MEMORY && work.unverified);
+    im_file_test_set_observer(NULL,NULL);
+    CHECK(file_load(&loaded) == FILE_LOADED && loaded.new_best && loaded.settings.theme == 1 &&
+          loaded.custom.width == 12 && loaded.custom.height == 10 && loaded.custom.mines == 20 &&
+          loaded.extra_length == EXTRA_LIMIT && loaded.extra[EXTRA_LIMIT-1] == 42);
+    CHECK(file_save(&game,5000,&work) == FILE_SAVED && !work.unverified);
+    CHECK(file_load(&loaded) == FILE_LOADED && loaded.new_best && loaded.settings.theme == 1 &&
+          loaded.custom.width == 12 && loaded.custom.height == 10 && loaded.custom.mines == 20);
     return 0;
 }

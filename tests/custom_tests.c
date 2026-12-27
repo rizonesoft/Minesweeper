@@ -942,6 +942,33 @@ static int offers(void) {
         CHECK(im_equal(custom_field_text(v,CUSTOM_MINES),exp_m));
         press(ESCAPE);
 
+        /* Keyboard traversal and actions while a board offer is open. */
+        CHECK(game_ready(g,crowded,CUSTOM,(Shape)shape,true));
+        m = game_first(g,&v->maker,&v->offer,first,offer_seed,2,ms);
+        CHECK(m == OFFER);
+        offer_show(v,crowded.mines,true);
+        CHECK(v->focus == OFFER_PLAY);
+        im_event stab = {.kind=IM_KEY_DOWN,.key=TAB,.mods=IM_MOD_SHIFT};
+        window.event(&window,&stab);
+        window.event(&window,&(im_event){.kind=IM_KEY_UP,.key=TAB,.mods=IM_MOD_SHIFT});
+        CHECK(v->focus == OFFER_CHANGE);
+        press(TAB);
+        CHECK(v->focus == OFFER_PLAY);
+        window.event(&window,&stab);
+        window.event(&window,&(im_event){.kind=IM_KEY_UP,.key=TAB,.mods=IM_MOD_SHIFT});
+        CHECK(v->focus == OFFER_CHANGE);
+        press(SPACE);
+        CHECK(is_custom_open() && v->inside.focus == CUSTOM_MINES);
+        press(ESCAPE);
+        CHECK(!is_custom_open() && !v->offer_open);
+        CHECK(game_ready(g,crowded,CUSTOM,(Shape)shape,true));
+        m = game_first(g,&v->maker,&v->offer,first,offer_seed,2,ms);
+        CHECK(m == OFFER);
+        offer_show(v,crowded.mines,true);
+        CHECK(v->focus == OFFER_PLAY);
+        press(ESCAPE);
+        CHECK(!v->offer_open && g->board.state == READY);
+
         /* Reduced animation of Windows suppresses wave too (on a fresh 8x8/14 board). */
         CHECK(game_ready(g,crowded,CUSTOM,(Shape)shape,true));
         g->cells[63].mark = FLAG;

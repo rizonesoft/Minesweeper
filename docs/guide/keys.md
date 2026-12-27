@@ -65,6 +65,14 @@ Each table is for one place. A menu, a dialog or a notice takes the keys while i
 | `Enter` | in a number box | Applies the value, or starts the board when it is already applied. |
 | `Escape` |  | Closes the dialog, as Cancel or Close does. |
 
+## When a board offer is open
+
+| Key | When | What it does |
+| --- | --- | --- |
+| `Tab`, `Shift+Tab` |  | Moves between Change and Play with. |
+| `Enter`, `Space` | on Play with or Change | Plays the offered board or reopens Custom board. |
+| `Escape` |  | Closes the offer without starting a board. |
+
 ## In a notice about saving
 
 | Key | When | What it does |
