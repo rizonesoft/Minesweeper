@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from measure_input import NO_SCALE, Load, after_deal, again, arrives, board_size, capture_sizes, colours, looks_of, percentile, picture_at, placements, places, run_series, sdk_tools, tile_side, why_not
+from measure_input import LEVELS, NO_SCALE, Load, after_deal, again, arrives, board_size, capture_sizes, colours, looks_of, percentile, picture_at, placements, places, run_series, sdk_tools, tile_side, why_not
 
 
 def tile(ground, ink):
@@ -152,6 +152,17 @@ class Looks(unittest.TestCase):
         shrunk_looks = looks_of(colours(), 24)
         self.assertTrue(shrunk_looks["press"](square(lambda y: self.OPEN, side=45, tile=36)))
         self.assertTrue(shrunk_looks["flag"](square(self.covered, mark=self.MARK, side=45, tile=36)))
+        # Regression for view_measure() integer-DIP rounding at 150% DPI (previously picked 35 instead of 36).
+        self.assertEqual(tile_side(FakeWindow(950, 948), "medium", 1), 36)
+        self.assertEqual(tile_side(FakeWindow(2375, 1496), "custom", 1), 36)
+        for name, (_, cols, rows, _) in LEVELS.items():
+            for shape in (0, 1):
+                bw, bh = board_size(shape, cols, rows, 36)
+                w_dip = max(360, int(bw) + 28)
+                h_dip = 174 + int(bh + 0.5)
+                win = FakeWindow(round(w_dip*1.5), round(h_dip*1.5))
+                self.assertEqual(tile_side(win, name, shape), 36, (name, shape, w_dip, h_dip))
+                self.assertEqual(len(places(win, name, shape, 36)), cols*rows, (name, shape))
 
 
 class Deal(unittest.TestCase):

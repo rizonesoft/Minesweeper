@@ -158,7 +158,7 @@ def tile_side(window, board, shape, maximized=False, dpi=DPI):
         return floor_s if maximized else 36
     for side in range(ceil_s, floor_s - 1, -1):
         bw, bh = board_size(shape, cols, rows, side)
-        if bw <= room_w and bh <= room_h:
+        if int(bw) <= room_w and int(bh + 0.5) <= room_h:
             return side
     return floor_s
 
@@ -177,15 +177,15 @@ def places(window, board, shape, side=None):
     if side is None:
         side = tile_side(window, board, shape)
     bw, bh = board_size(shape, width, height, side)
-    w_dip = window.width*96/DPI
-    h_dip = window.height*96/DPI
+    w_dip = round(window.width*96/DPI)
+    h_dip = round(window.height*96/DPI)
     wrap_w = min(bw, max(40, w_dip - 28))
     wrap_h = min(bh, max(40, h_dip - 174))
     ox = (w_dip - wrap_w)/2
     oy = 134
     _, outer = capture_sizes(side, DPI)
     margin = outer//2 + 1
-    bar_pad = round(14*DPI/96) if bw > w_dip - 28 + 0.01 or bh > h_dip - 174 + 0.01 else 0
+    bar_pad = round(14*DPI/96) if bw > w_dip - 28 + 2 or bh > h_dip - 174 + 2 else 0
     left_px = ox*DPI/96 + margin
     right_px = (ox + wrap_w)*DPI/96 - margin - bar_pad
     top_px = oy*DPI/96 + margin
