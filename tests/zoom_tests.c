@@ -55,7 +55,11 @@ bool test_monitor(unsigned index, im_monitor *out) {
     return true;
 }
 
+static uint64_t dummy_state_buf[256];
+static void *const dummy_state = dummy_state_buf;
+
 static void reset_mocks(void) {
+    memset(dummy_state_buf,0,sizeof dummy_state_buf);
     mock_mon_count = 0;
     mock_place_active = false;
     mock_place_refuse = false;
@@ -562,7 +566,7 @@ static int screen_fit(void) {
     mock_place_active = true;
     placed = true;
     placement_dpi = 144;
-    void *dummy = (void *)1;
+    void *dummy = dummy_state;
     window.state = dummy;
     CHECK(!pick(KEYS,LEVEL,2)); /* Choose Hard from Level menu */
     CHECK(mock_place_calls > 0);
@@ -666,7 +670,7 @@ static int oom_and_nested(void) {
 
 /* 9. Hint message growth and Escape restore on a 1024x768 monitor. */
 static int hint_resize_restore(void) {
-    void *dummy = (void *)1;
+    void *dummy = dummy_state;
     /* Case 1: Fitted practice Easy near bottom shifts up on hint and restores exact top and height on Escape. */
     reset_mocks();
     scale = 1;
@@ -779,41 +783,43 @@ static bool tile_in_vp(const View *vw, int index) {
 }
 
 static int open_corner_set(Shape sh, Level sz, int lvl, int mon_w, int mon_h, float sc) {
-    void *dummy = (void *)1;
+    void *dummy = dummy_state;
     int dpi = (int)(sc*96+0.5f);
     int task = (int)(((int64_t)48*dpi+48)/96);
     int count = sz.width*sz.height;
     for (int c = 0; c < 4; c++) {
         reset_mocks();
         scale = sc;
+        CHECK(!deal(board_level(EASY),EASY,sh,false,AT_READY));
+        v->scale = (im_fixed)(sc*IM_ONE);
+        set_single_monitor(mon_w,mon_h);
         if (lvl == HARD) {
-            CHECK(!deal(board_level(EASY),EASY,sh,false,AT_READY));
-            v->scale = (im_fixed)(sc*IM_ONE);
-            set_single_monitor(mon_w,mon_h);
             mock_place = (im_window_placement){100,100,450,580,dpi,IM_WINDOW_NORMAL};
             mock_place_active = true;
             placed = true;
             placement_dpi = dpi;
             window.state = dummy;
             CHECK(!pick(KEYS,LEVEL,2));
+            CHECK(mock_place_calls > 0 || asked > 0);
+            CHECK(v->tile_size < 36);
         } else {
-            CHECK(!deal(sz,lvl,sh,false,AT_READY));
-            v->scale = (im_fixed)(sc*IM_ONE);
-            set_single_monitor(mon_w,mon_h);
-            mock_place = (im_window_placement){0,0,mon_w,mon_h-task,dpi,IM_WINDOW_NORMAL};
+            mock_place = (im_window_placement){100,100,443,594,dpi,IM_WINDOW_NORMAL};
             mock_place_active = true;
             placed = true;
             placement_dpi = dpi;
+            CHECK(!pick(KEYS,LEVEL,3));
+            CHECK(v->dialog.owner && v->dialog_kind == CUSTOM_BOARD);
+            letter('4'); letter('0'); press(TAB);
+            letter('2'); letter('4'); press(TAB);
+            letter('1'); letter('8'); letter('0'); press(TAB);
             window.state = dummy;
-            window.width = mon_w;
-            window.height = mon_h-task;
-            v->width = (int)(((int64_t)mon_w*96)/dpi);
-            v->client_height = (int)(((int64_t)(mon_h-task)*96)/dpi)-v->caption_height;
-            v->tile_size = zoom_tile_size(sh,sz.width,sz.height,v->width-28,v->client_height-142,false);
-            view_measure(v);
-            v->width = (int)(((int64_t)mon_w*96)/dpi);
-            view_layout(v);
+            press(ENTER);
+            CHECK(mock_place_calls > 0 || asked > 0);
+            CHECK(g->level == CUSTOM && g->board.width == sz.width && g->board.count == count && g->custom.mines == sz.mines && g->board.left == sz.mines);
+            CHECK(v->tile_size == 24 && zoom_scrollable(v));
         }
+        CHECK(mock_place.left >= 0 && mock_place.top >= 0 &&
+              mock_place.left+mock_place.width <= mon_w && mock_place.top+mock_place.height <= mon_h-task);
         CHECK(g->board.state == READY && g->board.width == sz.width && g->board.count == count);
         int idx = c < 2 ? 0 : count-1;
         v->focus = GRID;
@@ -879,7 +885,7 @@ static int hint_offscreen_cycle(void) {
 
 /* 9d. Combined restart, transient zoom/scroll reset, failed save, monitor change, maximised restore, and unfitted clearing. */
 static int restart_and_recovery(void) {
-    void *dummy = (void *)1;
+    void *dummy = dummy_state;
     Game decoded;
     reset_mocks();
     scale = 1.5f;
@@ -927,9 +933,19 @@ static int restart_and_recovery(void) {
     v->focus = ACCEPT;
     press(ENTER);
     CHECK(!v->unsaved && !v->notice);
+    /* Re-apply non-default zoom and non-zero scroll on the Hard board immediately before close/restart. */
+    CHECK(zoom_apply(v,IM_ONE*2,IM_FIXED_AUTO,IM_FIXED_AUTO,false));
+    im_scroll_pane_scroll_to(&v->board_pane,PX(80),PX(60),IM_SCROLLER_PAST_POINTS,(uint32_t)v->now);
+    view_layout(v);
+    CHECK(zoom_scale(v) > IM_ONE &&
+          v->board_pane.view.scroller.axis[0].offset > 0 &&
+          v->board_pane.view.scroller.axis[1].offset > 0);
     /* Maximise preserves normal outer bounds alongside maximized=true and unfitted=true. */
     mock_place.state = IM_WINDOW_MAXIMIZED;
     mock_place.left = 200; mock_place.top = 120; mock_place.width = 700; mock_place.height = 720; mock_place.dpi = 144;
+    CHECK(zoom_scale(v) > IM_ONE &&
+          v->board_pane.view.scroller.axis[0].offset > 0 &&
+          v->board_pane.view.scroller.axis[1].offset > 0);
     CHECK(window.on_close(&window));
     CHECK(game_decode(&decoded,disk,length) == SAVE_OK);
     CHECK(decoded.placement.maximized && decoded.placement.unfitted);
