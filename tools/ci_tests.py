@@ -44,6 +44,7 @@ PARTS = {
     "chances": ["test_window.Window.test_damage_by_chance"],
     "design": ["test_window.Window.test_square_frames", "test_window.Window.test_header",
                "test_window.Window.test_native_regions"],
+    "display": ["test_window.Window.test_display_corners"],
     "tools": ["test_check_native", "test_check_design", "test_guide", "test_ci", "test_store"],
     "acts": ["test_use.Use.test_acts", "test_use.Use.test_long_acts"],
     "use": ["test_use.Use.test_leaks_are_named", "test_use.Use.test_an_act_that_does_not_happen_is_named", "test_use.Use.test_a_slow_leak_is_named",

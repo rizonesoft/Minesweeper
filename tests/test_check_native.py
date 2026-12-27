@@ -169,22 +169,22 @@ class Native(unittest.TestCase):
 
     def test_menus(self):
         for state in ("difficulty-menu", "more-menu"):
-            self.check(state, "--below-title", target="*", success=True)
-            output = self.check(state, "--below-title", fault="menu-item", target="*", ready=state)
+            self.check(state, target="*", success=True)
+            output = self.check(state, fault="menu-item", target="*", ready=state)
             self.assertIn("Failed comparison for " + state, output)
 
     def test_hint(self):
-        self.check("practice-hint", "--below-title", target="*", success=True)
-        output = self.check("practice-hint", "--below-title", fault="answer", target="*", ready="practice-hint")
+        self.check("practice-hint", target="*", success=True)
+        output = self.check("practice-hint", fault="answer", target="*", ready="practice-hint")
         self.assertIn("Failed comparison for practice-hint", output)
 
     def test_dialogs(self):
         for state, names in (("statistics", ("41 (64%)", "Reset\u2026")), ("how-to-play", ("Flag", "Close")),
                              ("settings", ("Sounds", "card", "knob")),
                              ("custom-board", ("Width", "5 to 47", "Start"))):
-            self.check(state, "--below-title", target="*", success=True)
+            self.check(state, target="*", success=True)
             for name in names:
-                output = self.check(state, "--below-title", fault="move:" + name, target="*", ready=state)
+                output = self.check(state, fault="move:" + name, target="*", ready=state)
                 self.assertIn("Failed comparison for " + state, output)
 
     def test_full_scratch(self):

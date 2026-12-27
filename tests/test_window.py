@@ -165,8 +165,8 @@ class Window(unittest.TestCase):
         exe = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve() / "Minesweeper-capture.exe"
         for args in (["Ready", "Playing", "Medium", "Hexagon tiles"],
                      ["Lost", "Cleared", "Paused"],
-                     ["Difficulty menu", "More menu", "Practice hint", "--below-title"],
-                     ["Statistics", "How to play", "Settings", "Custom board", "--below-title"]):
+                     ["Difficulty menu", "More menu", "Practice hint"],
+                     ["Statistics", "How to play", "Settings", "Custom board"]):
             subprocess.run([sys.executable, ROOT / "tools/check_native.py", "--program", exe, *args], check=True)
 
     def test_launch_and_capture(self):
@@ -174,6 +174,54 @@ class Window(unittest.TestCase):
 
     def test_chosen_sizes(self):
         self.observe("--choices")
+
+    @staticmethod
+    def _set_display_resolution(width, height):
+        """Set the Windows display resolution (hosted CI only) and verify it directly from Windows."""
+        import ctypes as ct
+        from ctypes import wintypes as w
+
+        user = ct.WinDLL("user32")
+        user.SetThreadDpiAwarenessContext.restype = w.HANDLE
+        if not user.SetThreadDpiAwarenessContext(w.HANDLE(-4)):
+            raise AssertionError("SetThreadDpiAwarenessContext failed")
+        shell = shutil.which("pwsh") or shutil.which("powershell") or "powershell"
+        # Set-DisplayResolution emits UTF-16: keep stdout/stderr as bytes and read size from Windows.
+        done = subprocess.run(
+            [shell, "-NoProfile", "-Command", f"Set-DisplayResolution -Width {int(width)} -Height {int(height)} -Force"],
+            capture_output=True, timeout=60)
+        if done.returncode != 0:
+            detail = done.stderr.decode("utf-16-le", errors="replace").strip() or done.stderr.decode("utf-8", errors="replace").strip()
+            raise AssertionError(f"Set-DisplayResolution {width}x{height} failed ({done.returncode}): {detail}")
+        deadline = time.monotonic() + 5.0
+        while True:
+            got = (user.GetSystemMetrics(0), user.GetSystemMetrics(1))
+            if got == (int(width), int(height)):
+                return got
+            if time.monotonic() >= deadline:
+                raise AssertionError(f"expected display resolution {width}x{height}, got {got[0]}x{got[1]}")
+            time.sleep(0.1)
+
+    def test_display_corners(self):
+        """Open first and last squares of Custom 40x24 and Hard 24x16 with zero post-selection resize."""
+        if os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true":
+            import ctypes as ct
+            from ctypes import wintypes as w
+
+            user = ct.WinDLL("user32")
+            user.SetThreadDpiAwarenessContext.restype = w.HANDLE
+            self.assertTrue(user.SetThreadDpiAwarenessContext(w.HANDLE(-4)))
+            orig_w, orig_h = user.GetSystemMetrics(0), user.GetSystemMetrics(1)
+            self._set_display_resolution(1280, 720)
+            try:
+                self.observe("--display-corners", "--expect-size", "1280x720")
+            finally:
+                self._set_display_resolution(orig_w, orig_h)
+        else:
+            self.observe("--display-corners")
+
+    def display_corners(self, build, folder, expect_size=None):
+        self.choices(build, folder, mode="display-corners", expect_size=expect_size)
 
     def observe(self, *options):
         build = Path(os.environ["IMPOSSIBLE_BUILD"]).resolve()
@@ -192,7 +240,7 @@ class Window(unittest.TestCase):
         # On the desktop that is shown, GitHub's too, Windows tells a window of the real pointer, which ends a press.
         runner.run([*command, "--expect-private", *options], timeout=180, check=True, force_private=True)
 
-    def choices(self, build, folder):
+    def choices(self, build, folder, mode="choices", expect_size=None):
         """Choose boards in the built program and measure its window."""
         import ctypes as ct
         from ctypes import wintypes as w
@@ -349,6 +397,10 @@ class Window(unittest.TestCase):
                 for have, want in zip(copy.size(), size, strict=True):
                     self.assertLess(abs(have - want), 1.01, (copy.size(), size))
 
+        if mode == "display-corners":
+            self._run_display_corners(launch, user, work_area, expected_tile_size, board_size_dip, levels, saved, opened, expect_size)
+            return
+
         with launch() as game:
             size = wanted(0, 0)
             measure(game, size)
@@ -448,13 +500,110 @@ class Window(unittest.TestCase):
         self.custom(launch, target, user)
         self.offset_hard(launch, target, user, work_area, expected_tile_size, board_size_dip, levels, saved, marks, opened)
 
+    def _run_display_corners(self, launch, user, work_area, expected_tile_size, board_size_dip, levels, saved, opened, expect_size):
+        """Live menu/dialog selection of Custom 40x24 and Hard 24x16 with zero post-selection resize."""
+        import ctypes as ct
+        from ctypes import wintypes as w
+
+        if expect_size is not None:
+            got = (user.GetSystemMetrics(0), user.GetSystemMetrics(1))
+            self.assertEqual(got, expect_size)
+
+        def open_matrix(game, cols, rows, fx, fy, clx, cly):
+            last = cols*rows - 1
+            game.key(113)
+            game.key(36)
+            game.key(33)
+            game.click(fx, fy)
+            self.assertEqual(saved()[4], 1)
+            self.assertIn(0, opened())
+            game.key(113)
+            game.key(36)
+            game.key(33)
+            game.key(32)
+            self.assertEqual(saved()[4], 1)
+            self.assertIn(0, opened())
+            game.key(113)
+            game.key(35)
+            game.key(34)
+            game.key(32)
+            self.assertEqual(saved()[4], 1)
+            self.assertIn(last, opened())
+            game.key(113)
+            game.key(35)
+            game.key(34)
+            game.click(clx, cly)
+            self.assertEqual(saved()[4], 1)
+            self.assertIn(last, opened())
+            game.key(113)
+
+        def corner_coords(width, height, cols, rows, side):
+            bw, bh = board_size_dip(0, cols, rows, side)
+            over_x = bw > width - 28
+            over_y = bh > height - 174
+            pad_r = 14 if over_y else 0
+            pad_b = 14 if over_x else 0
+            wrap_w = min(width - 28, bw + pad_r)
+            wrap_h = min(height - 174, bh + pad_b)
+            fx = (width - wrap_w)/2 + 6 + side/2
+            fy = 134 + 6 + side/2
+            lx = (width + wrap_w)/2 - pad_r - 6 - side/2
+            ly = 134 + wrap_h - pad_b - 6 - side/2
+            return bw, bh, fx, fy, lx, ly
+
+        rect = w.RECT()
+        with launch() as game:
+            # Case 1: Custom 40x24 with 180 mines chosen from the live menu with zero post-selection resize.
+            game.choose(3)
+            for text in ("40", "24", "180"):
+                for ch in text:
+                    user.SendMessageW(game.window, 0x102, ord(ch), 1)
+                game.key(9)
+            game.key(13)
+            game.paint()
+            self.assertEqual(saved()[:4], (3, 0, 40, 24))
+            wl, wt, wr, wb, _ = work_area(game)
+            user.GetWindowRect(game.window, ct.byref(rect))
+            self.assertGreaterEqual(rect.left, wl)
+            self.assertGreaterEqual(rect.top, wt)
+            self.assertLessEqual(rect.right, wr)
+            self.assertLessEqual(rect.bottom, wb)
+            w2, h2 = game.size()
+            side2 = expected_tile_size(0, 40, 24, w2 - 28, h2 - 174, False)
+            _, bh2, fx2, fy2, lx2, ly2 = corner_coords(w2, h2, 40, 24, side2)
+            if expect_size == (1280, 720):
+                self.assertEqual(wr - wl, 1280)
+                self.assertLessEqual(wb - wt, 720)
+                self.assertEqual(side2, 24)
+                self.assertGreater(bh2, h2 - 174)
+            open_matrix(game, 40, 24, fx2, fy2, lx2, ly2)
+
+            # Case 2: Hard 24x16 chosen from bottom-right Easy with zero post-selection resize.
+            game.choose(0)
+            wl, wt, wr, wb, _ = work_area(game)
+            user.GetWindowRect(game.window, ct.byref(rect))
+            ow, oh = rect.right - rect.left, rect.bottom - rect.top
+            user.SetWindowPos(game.window, None, max(wl, wr - ow - 4), max(wt, wb - oh - 4), ow, oh, 0x15)
+            game.paint()
+            game.choose(2, tap=121)
+            self.assertEqual(saved(), (2, 0, *levels[2][:2], 0))
+            user.GetWindowRect(game.window, ct.byref(rect))
+            self.assertGreaterEqual(rect.left, wl)
+            self.assertGreaterEqual(rect.top, wt)
+            self.assertLessEqual(rect.right, wr)
+            self.assertLessEqual(rect.bottom, wb)
+            wh, hh = game.size()
+            side_h = expected_tile_size(0, levels[2][0], levels[2][1], wh - 28, hh - 174, False)
+            _, _, fxh, fyh, lxh, lyh = corner_coords(wh, hh, levels[2][0], levels[2][1], side_h)
+            if expect_size == (1280, 720):
+                self.assertLess(side_h, 36)
+            open_matrix(game, levels[2][0], levels[2][1], fxh, fyh, lxh, lyh)
+
     # Display-mode testing boundary:
-    # Inside: live menu-selected Hard and Custom 40x24 fitting within the host monitor's rcWork and opening
-    # both first and last squares by pointer and keyboard (offset_hard), plus exact 1920x1080 at 150% DPI
-    # (Hard) and 1280x720 at 100% DPI (Custom 40x24) driven through the real Level menu / Custom dialog ->
-    # fit() -> im_window_set_placement pipeline (tests/zoom_tests.c:open_corners_matrix).
-    # Outside: mutating the host OS display mode or system DPI (ChangeDisplaySettings), because Windows CI
-    # and shared desktop sessions run at fixed display settings.
+    # test_display_corners sets 1280x720 live on hosted CI via Set-DisplayResolution (never on shared local
+    # desktops) and runs Custom 40x24 and Hard 24x16 with zero post-selection resize; live 144-DPI (150%)
+    # hosted-runner verification is tracked in D01 T01 §43 because Set-DisplayResolution leaves DPI at 96
+    # and Windows win32k blocks cross-process WM_DPICHANGED.
     def offset_hard(self, launch, target, user, work_area, expected_tile_size, board_size_dip, levels, saved, marks, opened):
         """Offset Easy window placed bottom-right chooses Hard and stays inside rcWork with reachable corners and zoom."""
         import ctypes as ct
@@ -589,7 +738,7 @@ class Window(unittest.TestCase):
                 game.key(113)
 
             open_matrix(columns, rows, left + side/2, top + side/2, lx, ly)
-            # Custom 40x24 with 180 mines inside <= 1280x720 viewport.
+            # Custom 40x24 with 180 mines chosen live with zero post-selection resize.
             game.choose(3)
             for text, tab in (("40", True), ("24", True), ("180", True)):
                 for ch in text:
@@ -599,22 +748,15 @@ class Window(unittest.TestCase):
             game.key(13)
             game.paint()
             self.assertEqual(saved()[:4], (3, 0, 40, 24))
-            wl, wt, wr, wb, dpi = work_area(game)
+            wl, wt, wr, wb, _ = work_area(game)
             user.GetWindowRect(game.window, ct.byref(rect))
             self.assertGreaterEqual(rect.left, wl)
             self.assertGreaterEqual(rect.top, wt)
             self.assertLessEqual(rect.right, wr)
             self.assertLessEqual(rect.bottom, wb)
-            w_fit, h_fit = game.size()
-            side2 = expected_tile_size(0, 40, 24, w_fit - 28, h_fit - 174, False)
-            if wr - wl > round(1280*dpi/96) or wb - wt > round(720*dpi/96):
-                want_w = min(wr - wl, round(1280*dpi/96))
-                want_h = min(wb - wt, round(720*dpi/96))
-                user.SetWindowPos(game.window, None, wl, wt, want_w, want_h, 0x14)
-                game.paint()
             w2, h2 = game.size()
+            side2 = expected_tile_size(0, 40, 24, w2 - 28, h2 - 174, False)
             bw2, bh2 = board_size_dip(0, 40, 24, side2)
-            step2 = side2 + 3
             over_x2 = bw2 > w2 - 28
             over_y2 = bh2 > h2 - 174
             pad_r2 = 14 if over_y2 else 0
@@ -623,12 +765,8 @@ class Window(unittest.TestCase):
             wrap_h2 = min(h2 - 174, bh2 + pad_b2)
             fx2 = (w2 - wrap_w2)/2 + 6 + side2/2
             fy2 = 134 + 6 + side2/2
-            if not over_x2 and not over_y2:
-                lx2 = (w2 - wrap_w2)/2 + 6 + 39*step2 + side2/2
-                ly2 = 134 + 6 + 23*step2 + side2/2
-            else:
-                lx2 = (w2 + wrap_w2)/2 - pad_r2 - 6 - side2/2
-                ly2 = 134 + wrap_h2 - pad_b2 - 6 - side2/2
+            lx2 = (w2 + wrap_w2)/2 - pad_r2 - 6 - side2/2
+            ly2 = 134 + wrap_h2 - pad_b2 - 6 - side2/2
             open_matrix(40, 24, fx2, fy2, lx2, ly2)
 
     def custom(self, launch, target, user):
@@ -1570,5 +1708,14 @@ if __name__ == "__main__":
         if not desktop or not active or desktop.casefold() == active.casefold():
             raise SystemExit("Window proof did not reach a private desktop")
     with tempfile.TemporaryDirectory() as directory:
-        proof = Window().choices if "--choices" in sys.argv else Window().exercise
-        proof(Path(sys.argv[1]).resolve(), Path(directory))
+        if "--display-corners" in sys.argv:
+            expect_size = None
+            if "--expect-size" in sys.argv:
+                raw = sys.argv[sys.argv.index("--expect-size") + 1]
+                w_s, h_s = raw.split("x", 1)
+                expect_size = (int(w_s), int(h_s))
+            Window().display_corners(Path(sys.argv[1]).resolve(), Path(directory), expect_size)
+        elif "--choices" in sys.argv:
+            Window().choices(Path(sys.argv[1]).resolve(), Path(directory))
+        else:
+            Window().exercise(Path(sys.argv[1]).resolve(), Path(directory))

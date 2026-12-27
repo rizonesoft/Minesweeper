@@ -150,6 +150,7 @@ void zoom_screen_room(const im_window *window, const View *v, int *out_w, int *o
 void zoom_init(View *v) {
     if (v->pane_ready) return;
     im_scroll_pane_init(&v->board_pane,&v->style.palette);
+    im_scroll_pane_set_clear_track(&v->board_pane,true);
     v->board_pane.view.centred = true;
     v->board_pane.view.scroller.zoom_enabled = true;
     v->board_pane.view.scroller.rails = false;
@@ -244,6 +245,7 @@ void zoom_sync_style(View *v, const im_appearance *system) {
     look.palette = v->style.palette;
     uint32_t at = !v->pane_palette_set ? 0u : (uint32_t)v->now;
     im_scroll_pane_set_appearance(&v->board_pane,&look,at);
+    im_scroll_pane_set_clear_track(&v->board_pane,true);
     v->pane_palette = v->style.palette;
     v->pane_reduced_motion = system->reduced_animation;
     v->pane_always_bars = system->always_show_scroll_bars;
@@ -503,79 +505,6 @@ static im_fixed scale_px(im_fixed dip, im_fixed scale) {
     return (im_fixed)(((int64_t)dip*scale+IM_ONE/2)>>16);
 }
 
-static uint32_t fade_argb(uint32_t argb, im_fixed opacity) {
-    im_fixed op = clamp_fixed(opacity,0,IM_ONE);
-    uint32_t alpha = (uint32_t)(((int64_t)(argb>>24)*op+IM_ONE/2)>>16);
-    return (argb<<8>>8) | (alpha<<24);
-}
-
-static bool draw_board_bar(const View *v, const im_scroll_bar *bar, im_surface *s, im_allocator alloc, uint32_t now) {
-    if (v->style.palette.theme == IM_CONTRAST) return im_scroll_bar_draw(bar,s,alloc,now);
-    im_palette p;
-    if (!im_engine_states_palette(&bar->sm,&p)) return false;
-    im_fixed all = im_engine_states_sample_fixed(&bar->sm,"Root","Opacity",now,IM_ONE);
-    bool mouse = bar->always_show || bar->mode == IM_SCROLL_BAR_MOUSE_INDICATOR;
-    if (!mouse) {
-        im_rect lr;
-        if (im_scroll_bar_line_rect(bar,&lr)) {
-            const char *line_name = bar->horizontal ? "HorizontalPanningRoot" : "VerticalPanningRoot";
-            im_fixed o = im_engine_states_sample_fixed(&bar->sm,line_name,"Opacity",now,0);
-            im_fixed op = (im_fixed)((int64_t)o*all/IM_ONE);
-            enum im_brush_id id = bar->is_enabled ? IM_BRUSH_ScrollBarPanningThumbBackground :
-                                                    IM_BRUSH_ScrollBarPanningThumbBackgroundDisabled;
-            uint32_t ink = fade_argb(im_brush_over(&p,id,0,IM_ONE,IM_ONE),op);
-            if (ink>>24) {
-                im_rect pr = {scale_px(lr.left,s->scale),scale_px(lr.top,s->scale),
-                              scale_px(lr.right,s->scale),scale_px(lr.bottom,s->scale)};
-                im_fill_argb(s,pr,(im_radii){0},ink);
-            }
-        }
-        return true;
-    }
-    /* Keep track transparent in dark/light themes so gutters and corner read as one L-shaped MS_base surface. */
-    bool ok = true;
-    for (int more = 0; more < 2; more++) {
-        im_scroll_bar_part part = more ? IM_SCROLL_BAR_SMALL_INCREASE : IM_SCROLL_BAR_SMALL_DECREASE;
-        const char *part_name = bar->horizontal ? (more ? "HorizontalSmallIncrease" : "HorizontalSmallDecrease") :
-                                                  (more ? "VerticalSmallIncrease" : "VerticalSmallDecrease");
-        im_rect ar;
-        if (!im_scroll_bar_part_rect(bar,part,&ar)) continue;
-        im_fixed o = im_engine_states_sample_fixed(&bar->sm,part_name,"Opacity",now,0);
-        im_fixed op = (im_fixed)((int64_t)o*all/IM_ONE);
-        if (op <= 0) continue;
-        enum im_brush_id brush = !bar->is_enabled ? IM_BRUSH_ScrollBarButtonArrowForegroundDisabled :
-            (bar->pressed == part && bar->hot == part) ? IM_BRUSH_ScrollBarButtonArrowForegroundPressed :
-            bar->hot == part ? IM_BRUSH_ScrollBarButtonArrowForegroundPointerOver :
-            IM_BRUSH_ScrollBarPanningThumbBackground;
-        uint32_t ink = fade_argb(im_brush_over(&p,brush,0,IM_ONE,IM_ONE),op);
-        if (!(ink>>24)) continue;
-        im_icon_id icon = bar->horizontal ? (more ? IM_ICON_CARET_RIGHT_SOLID_8 : IM_ICON_CARET_LEFT_SOLID_8) :
-                                            (more ? IM_ICON_CARET_DOWN_SOLID_8 : IM_ICON_CARET_UP_SOLID_8);
-        im_fixed cx = (ar.left+ar.right)/2, cy = (ar.top+ar.bottom)/2, half = 8*IM_ONE;
-        im_rect pr = {scale_px(cx-half,s->scale),scale_px(cy-half,s->scale),
-                      scale_px(cx+half,s->scale),scale_px(cy+half,s->scale)};
-        im_surface dev = *s;
-        dev.scale = IM_ONE;
-        ok = im_icon_draw_grid(&dev,alloc,icon,IM_ICON_REGULAR,IM_ICON_GRID_20,pr,ink,ink,false) && ok;
-    }
-    im_rect tr;
-    if (bar->is_enabled && im_scroll_bar_thumb_ink(bar,now,&tr)) {
-        const char *thumb_name = bar->horizontal ? "HorizontalThumb" : "VerticalThumb";
-        im_fixed o = im_engine_states_sample_fixed(&bar->sm,thumb_name,"Opacity",now,0);
-        im_fixed op = (im_fixed)((int64_t)o*all/IM_ONE);
-        uint32_t ink = im_engine_states_sample_color(&bar->sm,thumb_name,"Background",now,
-                                                     im_brush_over(&p,IM_BRUSH_ScrollBarPanningThumbBackground,0,IM_ONE,IM_ONE));
-        uint32_t col = fade_argb(ink,op);
-        if (col>>24) {
-            im_rect pr = {scale_px(tr.left,s->scale),scale_px(tr.top,s->scale),
-                          scale_px(tr.right,s->scale),scale_px(tr.bottom,s->scale)};
-            im_fixed pw = pr.right-pr.left, ph = pr.bottom-pr.top, rad = (pw < ph ? pw : ph)/2;
-            im_fill_argb(s,pr,(im_radii){rad,rad,rad,rad},col);
-        }
-    }
-    return ok;
-}
-
 bool zoom_draw_board(View *v, im_surface *s, const Element *wrap, int title, bool active) {
     im_fixed scale = s->scale;
     im_rect r = view_placed(v,wrap,scale,title);
@@ -623,7 +552,7 @@ bool zoom_draw_board(View *v, im_surface *s, const Element *wrap, int title, boo
             copy.ended = NULL;
             copy.bounds.top += shift;
             copy.bounds.bottom += shift;
-            ok = draw_board_bar(v,&copy,s,alloc,now) && ok;
+            ok = im_scroll_bar_draw(&copy,s,alloc,now) && ok;
         }
     }
     return ok;

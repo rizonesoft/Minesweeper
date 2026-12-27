@@ -74,6 +74,7 @@ title: "TODO-01 -- Minesweeper"
 | 40 | §40 | Issue action to request repair rerun | §35 | [ ] |
 | 41 | §41 | Percentage-based mine density in Custom board | §17 | [ ] |
 | 42 | §42 | Fullscreen board presentation | §24 | [ ] |
+| 43 | §43 | Live 150% DPI hosted runner verification | §24 | [ ] |
 
 ## 1. Board and rules
 > **Started:** 2026-12-17T02:51:41Z
@@ -1154,6 +1155,8 @@ A board of 40 by 24 on a small screen, and a small one on a large screen.
 - [x] Verify all 28 approved design frames and run the Claude Opus visual check (`docs/design-check-prompt.md`) on light and dark PNGs of maximised Easy, large 40x24 scrolled on 1280x720, zoomed board with scroll bars, and shrunk Hard at 150% on 1920x1080. Done when: `python3 tools/check_native.py` exits 0 on all 28 frames and Opus returns `DESIGN: clean` (logging any approved-design flaws in `docs/design-proposals.md`). Cheaper substitute: visual spot-checking by eye or skipping dark mode. Source: `design/SPEC.md` "Acceptance", `docs/design-check-prompt.md`.
 - [ ] Commit: `window: large boards and zoom`
 
+> **Deferred:** Live 144-DPI (150 percent) Hard 24x16 display verification on hosted GitHub Windows runners cannot run today because Set-DisplayResolution changes pixel resolution only (DPI remains 96), Windows win32k silently rejects cross-process WM_DPICHANGED (SendMessageTimeoutW returns 0 and PostMessageW fails with error 1159 ERROR_MESSAGE_SYNC_ONLY, verified live), and hosted runners have no supported non-interactive per-monitor DPI scale switch; CI Test on Windows (display) exercises live 1280x720 (exact Custom 40x24 screen and equivalent 1280x720 DIP work area for Hard) with zero post-selection resize, while tests/zoom_tests.c:open_corners_matrix exercises exact 1920x1080 at 144 DPI through fit(), and live 144-DPI hosted-runner coverage is tracked in its own row -> XREF: D01 T01 §43
+
 **Test checkpoint:** `python3 tools/check_native.py && python3 -m unittest tests.test_guide tests.test_measure_input && bosun run -- python3 ../SDK/tools/prove.py .` exits 0 after the commit, the Claude Opus design check returns `DESIGN: clean` on light and dark PNGs of every new state, and the new `zoom-tests`, `test_guide`, and `test_window.py` checks fail when their production change is reverted.
 
 ## 25. Screen reader
@@ -1817,6 +1820,28 @@ Filed from D01 T01 §24 completion review gap 5 (`docs/reviews/01-minesweeper/D0
 - [ ] Commit: `window: fullscreen board presentation`
 
 **Test checkpoint:** `IMPOSSIBLE_BUILD=build/linux python3 -m unittest tests.test_window tests.test_guide` exits 0 on WSL and Windows, and Claude Opus visual check returns `DESIGN: clean`.
+
+## 43. Live 150% DPI hosted runner verification
+
+Filed from D01 T01 §24 reconciliation work. Hosted GitHub Windows runners (`windows-2025`) stay at 96 DPI: `Set-DisplayResolution` changes pixel resolution only, Windows `win32k` silently rejects cross-process `WM_DPICHANGED` (`SendMessageTimeoutW` returns 0 even with a bogus pointer or remote-allocated `RECT`, and `PostMessageW` fails with error 1159 `ERROR_MESSAGE_SYNC_ONLY`, verified live on Windows 11), and there is no supported non-interactive per-monitor DPI scale switch without signing out. CI `Test on Windows (display)` covers live `1280x720` at 96 DPI (Custom `40x24` exact screen and equivalent `1280x720` DIP room for Hard `24x16`) with zero post-selection resize, while `tests/zoom_tests.c:open_corners_matrix` covers exact `1920x1080` at 144 DPI through `fit()`.
+
+**Phase:** 3
+**Needs:** windows-host, display-session
+**Surface:** no
+**Threat model:** Hosted GitHub Windows runners (`windows-2025`) running `tests/test_window.py` with `Set-DisplayResolution` and a supported 150% (144 DPI) display session; no network credentials or persistent OS state outside the ephemeral runner; restore display resolution and DPI cleanly in `finally:`.
+
+**Build order:**
+
+1. Confirm a supported non-interactive 150% (144 DPI) runner mechanism (hosted image, self-hosted 144-DPI Windows runner, or documented Windows API). Done when: `user32.GetDpiForSystem()` returns `144` on a `1920x1080` runner display without signing out.
+2. Extend `tests/test_window.py:test_display_corners` and `display_corners` to run live Hard `24x16` corner openings at `1920x1080` and `144 DPI` with zero post-selection resize and restore original display settings in `finally:`. Done when: `test_display_corners` asserts `dpi == 144`, `wr - wl == 1920`, `wb - wt <= 1080`, `side_h < 36`, and all 4 corner openings succeed.
+3. Update `.github/workflows/build.yml` and `tests/test_ci.py` (keeping all `test_ci.py` policy checks green) and verify CI runs the live 144-DPI check. Done when: `Test on Windows (display)` passes in GitHub Actions and reports `144 DPI` from Windows directly.
+
+- [ ] Identify and record a supported non-interactive way to run a `1920x1080` display at `144 DPI` (150 percent) on a Windows CI runner without cross-process `WM_DPICHANGED` injection. Done when: `GetDpiForWindow` returns `144` for `Minesweeper.exe` on that runner and the mechanism is documented in `docs/building.md`. Cheaper substitute: faking DPI in a test helper.
+- [ ] Extend `Window.test_display_corners` and `Window._run_display_corners` in `tests/test_window.py` to select Hard `24x16` live at `1920x1080` and `144 DPI` with zero post-selection resize, verify `rcWork` containment and `side_h < 36`, open both first and last squares by pointer and keyboard, and restore display settings in `finally:`. Done when: the test passes on the 144-DPI runner and fails if `fit()` does not shrink Hard. Cheaper substitute: resizing the window after choosing Hard.
+- [ ] Wire the live 144-DPI check into `tools/ci_tests.py` and `.github/workflows/build.yml` while keeping `tests/test_ci.py` policy rules green, then update the deferral note in §24 when live coverage lands. Done when: `python3 -m unittest tests.test_ci` and GitHub Actions `Build` (`Test on Windows (display)`) exit 0. Cheaper substitute: leaving the 144-DPI check manual only.
+- [ ] Commit: `ci: live 150 percent DPI corner verification`
+
+**Test checkpoint:** `python3 -m unittest tests.test_ci && python3 -m unittest tests.test_window.Window.test_display_corners` exits 0 on the 144-DPI `1920x1080` runner with `GetDpiForWindow == 144`, and GitHub Actions `Build` passes.
 
 ## Verification
 
