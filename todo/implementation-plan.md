@@ -29,7 +29,7 @@ Sections: 6 | Checklist items: 38
 
 ### Phase 2: Window
 
-Sections: 27 | Checklist items: 240
+Sections: 28 | Checklist items: 244
 
 | Status | Reference   | Deliverable                                 | Needs                                 | Items |
 | ------ | ----------- | ------------------------------------------- | ------------------------------------- | ----- |
@@ -49,7 +49,7 @@ Sections: 27 | Checklist items: 240
 | [x]    | D01 T01 §21 | The game that waits                         | display-session, placement            | 7     |
 | [x]    | D01 T01 §22 | Sounds                                      | display-session, sound                | 9     |
 | [x]    | D01 T01 §23 | Motion                                      | display-session                       | 11    |
-| [ ]    | D01 T01 §24 | Large boards, zoom and maximise             | display-session, scroll               | 10    |
+| [x]    | D01 T01 §24 | Large boards, zoom and maximise             | display-session, scroll               | 10    |
 | [ ]    | D01 T01 §25 | Screen reader                               | display-session, uia                  | 8     |
 | [ ]    | D01 T01 §26 | Every scale, contrast and size              | display-session                       | 7     |
 | [x]    | D01 T01 §29 | Redraw only what changed                    | display-session                       | 15    |
@@ -60,10 +60,11 @@ Sections: 27 | Checklist items: 240
 | [x]    | D01 T01 §34 | Website                                     | site-kit                              | 6     |
 | [x]    | D01 T01 §35 | Drift checks and repair                     | site-kit                              | 9     |
 | [ ]    | D01 T01 §36 | Show a move before it is saved              | windows-host, display-session         | 8     |
+| [ ]    | D01 T01 §43 | Live 150% DPI hosted runner verification    | windows-host, display-session         | 4     |
 
 ### Phase 3: Endurance and release
 
-Sections: 7 | Checklist items: 28
+Sections: 6 | Checklist items: 24
 
 | Status | Reference   | Deliverable                                   | Needs                           | Items |
 | ------ | ----------- | --------------------------------------------- | ------------------------------- | ----- |
@@ -73,7 +74,6 @@ Sections: 7 | Checklist items: 28
 | [ ]    | D01 T01 §40 | Issue action to request repair rerun          | site-kit                        | 3     |
 | [ ]    | D01 T01 §41 | Percentage-based mine density in Custom board | display-session, dialog, number | 4     |
 | [ ]    | D01 T01 §42 | Fullscreen board presentation                 | display-session                 | 4     |
-| [ ]    | D01 T01 §43 | Live 150% DPI hosted runner verification      | windows-host, display-session   | 4     |
 
 ### Phase 99: Manual, operator only
 
@@ -84,6 +84,6 @@ Sections: 2 | Checklist items: 7
 | [ ]    | D01 T01 §28 | The operator's look           | operator | 4     |
 | [ ]    | D01 T01 §38 | Site kit inline code wrapping | operator | 3     |
 
-Progress: 30/43 verified sections, 6 ready to run now.
+Progress: 31/43 verified sections, 8 ready to run now.
 
-Checklist: 260/319 items completed (includes Commit items).
+Checklist: 261/319 items completed (includes Commit items).

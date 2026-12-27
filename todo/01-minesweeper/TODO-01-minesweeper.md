@@ -55,7 +55,7 @@ title: "TODO-01 -- Minesweeper"
 | 21 | §21 | The game that waits | §6, §14 | [x] |
 | 22 | §22 | Sounds | §20 | [x] |
 | 23 | §23 | Motion | §11, §12, §20 | [x] |
-| 24 | §24 | Large boards, zoom and maximise | §12, §17, §21 | [ ] |
+| 24 | §24 | Large boards, zoom and maximise | §12, §17, §21 | [x] |
 | 25 | §25 | Screen reader | §13, §15, §18, §20, §19, §17, §16 | [ ] |
 | 26 | §26 | Every scale, contrast and size | §23, §24, §18, §20, §19, §16, §10 | [ ] |
 | 27 | §27 | Endurance, notices and the archive | §25, §26, §22, §30, §31 | [ ] |
@@ -1153,11 +1153,14 @@ A board of 40 by 24 on a small screen, and a small one on a large screen.
 - [x] Grow tiles up to 52 px and centre the board horizontally and vertically inside `wrap_box` when maximised (`src/zoom.c`, `src/window.c`), pinning the footer to the bottom and placing messages below the board without moving it when room allows while restoring cleanly via `FIT_ON_RESTORE`. Done when: `zoom-tests` and live `tests/test_window.py` confirm Easy maximised at 1920x1080 has 52 px tiles centred horizontally and vertically and click hits match rendered tiles. Cheaper substitute: keeping 36 px tiles or anchoring the board in the top-left corner. Source: `design/SPEC.md` "Layout", `design/minesweeper.html`.
 - [x] Register `zoom-tests` in `CMakeLists.txt` and `tests/test_window.py` and document zoom keys, wheel, and pinch in `docs/guide/keys.md`, `docs/guide/accessibility.md`, and `tests/test_guide.py` (adding `"zoom"` to `KEY_SOURCES`, zoom VK names to `NAMES`, `Ctrl+Plus`/`Ctrl+Minus`/`Ctrl+0` rows in `KEYS`, `POINTER`, and `ACCESS`, and removing `NOT_YET["keys"]`). Done when: `python3 -m unittest tests.test_guide` exits 0 with rows verified against `src/zoom.c` and `tests/zoom_tests.c`. Cheaper substitute: keeping "The board cannot be zoomed yet.". Source: `tests/test_guide.py`, `design/SPEC.md` "Keyboard, touch and screen reader".
 - [x] Verify all 28 approved design frames and run the Claude Opus visual check (`docs/design-check-prompt.md`) on light and dark PNGs of maximised Easy, large 40x24 scrolled on 1280x720, zoomed board with scroll bars, and shrunk Hard at 150% on 1920x1080. Done when: `python3 tools/check_native.py` exits 0 on all 28 frames and Opus returns `DESIGN: clean` (logging any approved-design flaws in `docs/design-proposals.md`). Cheaper substitute: visual spot-checking by eye or skipping dark mode. Source: `design/SPEC.md` "Acceptance", `docs/design-check-prompt.md`.
-- [ ] Commit: `window: large boards and zoom`
+- [x] Commit: `window: large boards and zoom`
 
 > **Deferred:** Live 144-DPI (150 percent) Hard 24x16 display verification on hosted GitHub Windows runners cannot run today because Set-DisplayResolution changes pixel resolution only (DPI remains 96), Windows win32k silently rejects cross-process WM_DPICHANGED (SendMessageTimeoutW returns 0 and PostMessageW fails with error 1159 ERROR_MESSAGE_SYNC_ONLY, verified live), and hosted runners have no supported non-interactive per-monitor DPI scale switch; CI Test on Windows (display) exercises live 1280x720 (exact Custom 40x24 screen and equivalent 1280x720 DIP work area for Hard) with zero post-selection resize, while tests/zoom_tests.c:open_corners_matrix exercises exact 1920x1080 at 144 DPI through fit(), and live 144-DPI hosted-runner coverage is tracked in its own row -> XREF: D01 T01 §43
 
 **Test checkpoint:** `python3 tools/check_native.py && python3 -m unittest tests.test_guide tests.test_measure_input && bosun run -- python3 ../SDK/tools/prove.py .` exits 0 after the commit, the Claude Opus design check returns `DESIGN: clean` on light and dark PNGs of every new state, and the new `zoom-tests`, `test_guide`, and `test_window.py` checks fail when their production change is reverted.
+
+> **Verified:** 2026-12-27 | §24 | 590f8eb7ed045115375f5fc89ce9218de6520756
+> **Review:** `docs/reviews/d01-t01-s24.json`
 
 ## 25. Screen reader
 
@@ -1825,7 +1828,7 @@ Filed from D01 T01 §24 completion review gap 5 (`docs/reviews/01-minesweeper/D0
 
 Filed from D01 T01 §24 reconciliation work. Hosted GitHub Windows runners (`windows-2025`) stay at 96 DPI: `Set-DisplayResolution` changes pixel resolution only, Windows `win32k` silently rejects cross-process `WM_DPICHANGED` (`SendMessageTimeoutW` returns 0 even with a bogus pointer or remote-allocated `RECT`, and `PostMessageW` fails with error 1159 `ERROR_MESSAGE_SYNC_ONLY`, verified live on Windows 11), and there is no supported non-interactive per-monitor DPI scale switch without signing out. CI `Test on Windows (display)` covers live `1280x720` at 96 DPI (Custom `40x24` exact screen and equivalent `1280x720` DIP room for Hard `24x16`) with zero post-selection resize, while `tests/zoom_tests.c:open_corners_matrix` covers exact `1920x1080` at 144 DPI through `fit()`.
 
-**Phase:** 3
+**Phase:** 2
 **Needs:** windows-host, display-session
 **Surface:** no
 **Threat model:** Hosted GitHub Windows runners (`windows-2025`) running `tests/test_window.py` with `Set-DisplayResolution` and a supported 150% (144 DPI) display session; no network credentials or persistent OS state outside the ephemeral runner; restore display resolution and DPI cleanly in `finally:`.

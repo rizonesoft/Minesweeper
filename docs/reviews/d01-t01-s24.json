@@ -1,0 +1,118 @@
+{
+  "ref": "D01 T01 \u00a724",
+  "title": "Large boards, zoom and maximise",
+  "implementation_sha": "590f8eb7ed045115375f5fc89ce9218de6520756",
+  "date": "2026-12-27",
+  "reviews": [
+    {
+      "round": 1,
+      "report": "docs/reviews/01-minesweeper/D01-T01-s24.md",
+      "verdict": "fixed",
+      "writer_model": "gemini-pro-orchestrator-neon"
+    }
+  ],
+  "checks": [
+    "bare python3 tools/check_native.py -> 28 frames and 14 layouts match, and every planted difference is caught",
+    "Claude Opus visual check Round 6 (SDK 792efc2 clear-track scroll bars) -> DESIGN: clean (all 13 inputs)",
+    "bosun run -- python3 ../SDK/tools/prove.py /mnt/r/scratch/s24-prove/Minesweeper -> Ran 190 tests, OK (skipped=4), proved on Windows: Minesweeper 590f8eb",
+    "GitHub Actions Build 52118018680 (all 14 jobs incl. Test on Windows display and design) + Site 52118018917 + pre-commit 52118018706 on 590f8eb7ed045115375f5fc89ce9218de6520756 -> success"
+  ],
+  "completion": {
+    "report": "docs/reviews/01-minesweeper/D01-T01-s24.md",
+    "verdict": "capped",
+    "candidate": "590f8eb7ed045115375f5fc89ce9218de6520756",
+    "reviewer": "astra",
+    "model": "gpt-6.3-astra",
+    "filed": [
+      "D01 T01 \u00a743"
+    ],
+    "writer_model": "gemini-pro-orchestrator-neon"
+  },
+  "rounds_spent": 1,
+  "round_cap": 33,
+  "plan": {
+    "report": "docs/reviews/01-minesweeper/D01-T01-s24.md",
+    "candidate": "f655b813d0579a883234e2e4e8c33ba3561e215f",
+    "reviewer": "astra",
+    "model": "gpt-6.3-astra",
+    "effort": "medium",
+    "lenses": [
+      "plan"
+    ],
+    "writer_model": "gemini-pro-orchestrator-neon"
+  },
+  "schedule_sha": "f655b813d0579a883234e2e4e8c33ba3561e215f",
+  "schedule": {
+    "policy": "three-pass",
+    "pass_cap": 33,
+    "blocking": [
+      "P1",
+      "P2"
+    ],
+    "finding_classes": true,
+    "recurrence_cap": 3,
+    "replan_cap": 2,
+    "threat_model": true,
+    "plan": {
+      "effort": "medium",
+      "lenses": [
+        "plan"
+      ]
+    },
+    "rounds": [
+      {
+        "effort": "medium",
+        "lenses": [
+          "adversarial",
+          "integration",
+          "source-defect",
+          "consistency",
+          "quality",
+          "optimization",
+          "design"
+        ]
+      }
+    ],
+    "completion": {
+      "effort": "low",
+      "lenses": [
+        "plan-delivery",
+        "record",
+        "excellence"
+      ]
+    },
+    "reconciliation": {
+      "effort": "low",
+      "lenses": [
+        "adversarial",
+        "integration",
+        "plan-delivery",
+        "record"
+      ]
+    },
+    "lenses": {
+      "thread-safety": "Which state is reached from two threads (UI, worker, callback, timer) without one lock or atomic owning it, and which lock order, wait, cancellation or teardown can deadlock or run after its owner is gone?",
+      "memory-safety": "Which pointer, reference, view, handle or iterator can outlive what it refers to, and which size, index or cast is trusted unchecked?"
+    }
+  },
+  "passes_spent": 6,
+  "pass_cap": 33,
+  "writer_model": "gemini-pro-orchestrator-neon",
+  "reconciliations": [
+    {
+      "run": "2026-12-27T08:47:32Z",
+      "candidate": "e921eb955340481884876ab4e5f80db10ede1e9e",
+      "writer_model": "gemini-pro-orchestrator-neon"
+    },
+    {
+      "run": "2026-12-27T12:42:29Z",
+      "candidate": "62fa1f00ce381c29956870c0801db037d1988ac6",
+      "writer_model": "gemini-pro-orchestrator-neon"
+    },
+    {
+      "run": "2026-12-27T15:19:27Z",
+      "candidate": "590f8eb7ed045115375f5fc89ce9218de6520756",
+      "writer_model": "gemini-pro-orchestrator-neon"
+    }
+  ]
+}

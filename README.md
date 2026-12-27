@@ -113,7 +113,6 @@ A board is dealt when you open your first square, and it is kept only if the pro
 
 ## What is not there yet?
 
-- A larger view of the board. Until then, raise the scale of the display in Windows.
 - A screen reader is not told what is on the board.
 
 The [plan](todo/01-minesweeper/TODO-01-minesweeper.md) names what comes next and what is finished.
